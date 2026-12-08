@@ -1313,15 +1313,22 @@ function render() {
   }
 }
 
-const ROLE_LABEL = { tv: 'the big screen', phone: 'hosting on this phone', player: 'joining a room' };
 // The manual override for the remembered role: a three-way switch, so a wrong guess
-// (or a device that gets passed around) can be corrected in one tap. It only sets the
-// DEFAULT — every card below stays available, nothing is hidden or locked by it.
+// (or a device that gets passed around) can be corrected in one tap.
+//
+// Wording note: 'player' is "Join games", not "Join rooms". In this repo a ROOM is the
+// transport — the 4-letter code, the room lobby — while the GAME is the thing you join, and
+// every other game's home screen heads that card "Join a Game" with a "Join with your
+// phone" button. Two nouns for one action on the same screen is the kind of small
+// inconsistency that makes a UI feel unconsidered.
 const ROLE_OPTS = [
   { r: 'tv', icon: '📺', label: 'Big screen' },
   { r: 'phone', icon: '🗣️', label: 'Host here' },
-  { r: 'player', icon: '📱', label: 'Join rooms' }
+  { r: 'player', icon: '📱', label: 'Join games' }
 ];
+// the role strings themselves are no longer shown anywhere (the Continue button that used
+// them was removed), so this is a validity test, not a label map
+const isRole = r => ROLE_OPTS.some(o => o.r === r);
 
 function roleSegHTML(current) {
   return `<div class="seg">${ROLE_OPTS.map(o =>
@@ -1354,10 +1361,10 @@ function renderHome() {
   const app = $id('app');
   const fromQR = !!fCode;
   const roleNow = typeof savedRole === 'function' ? savedRole() : '';
-  const roleLabel = ROLE_LABEL[roleNow] || '';
+  const hasRole = isRole(roleNow);
   // Hidden when arriving on a ?room= link — you have already been told what to do.
   const roleCard = fromQR ? '' : `
-    <div class="card${roleLabel ? '' : ' flat'}"${roleLabel ? ' style="border-color:var(--spot)"' : ''}>
+    <div class="card${hasRole ? '' : ' flat'}"${hasRole ? ' style="border-color:var(--spot)"' : ''}>
       <div class="tag">This device is…</div>
       <div style="margin-top:8px">${roleSegHTML(roleNow)}</div>
       <p class="tag" style="margin:9px 0 0; line-height:1.5">Remembered on this device. Switch it if this screen is doing something else today.</p>
@@ -1410,7 +1417,7 @@ function renderHome() {
   // On a ?room= link the role card is hidden, so the remembered role must be ignored
   // ENTIRELY here too — otherwise a device remembered as 'tv' that follows a join link
   // would promote the TV card and disable the Join card it was sent to use.
-  const activeRole = (fromQR || !roleLabel) ? '' : roleNow;
+  const activeRole = (fromQR || !hasRole) ? '' : roleNow;
 
   // Which cards each role actually needs. Everything else is dimmed and made inert:
   // visible enough to know it exists and why it is off, but not clickable. The switch
