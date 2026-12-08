@@ -263,6 +263,59 @@ test('home screen offers the same standardised choices whatever role it remember
                 .toMatch(PROMOTED[c.role]);
         }
 
+        // 5. the role's own cards stay usable and the rest are inert — dimmed, buttons
+        //    disabled, still present so you can see what the device is not for.
+        const state = await p.evaluate(() => {
+            const cards = [...document.querySelectorAll('.wrap > .card')];
+            const tag = c => (c.querySelector('.tag') || {}).textContent || '';
+            return {
+                switchEnabled: [...cards[0].querySelectorAll('button')].every(b => !b.disabled),
+                byTag: Object.fromEntries(cards.slice(1).map(x => [tag(x), {
+                    inert: x.classList.contains('inert'),
+                    live: [...x.querySelectorAll('button')].some(b => !b.disabled)
+                }]))
+            };
+        });
+        // the switch is the ONLY way back, so it must never be caught by its own rule
+        expect(state.switchEnabled,
+            `role=${c.role}: the switch must never be disabled — it is the escape hatch`).toBe(true);
+        const EXPECT_LIVE = {
+            null: ['TV / Big Screen', 'Who are you?', 'Join a game', 'Start a game'],
+            tv: ['TV / Big Screen'],
+            phone: ['Who are you?', 'Start a game'],
+            player: ['Who are you?', 'Join a game']
+        }[String(c.role)];
+        for (const [tag, info] of Object.entries(state.byTag)) {
+            const shouldBeLive = EXPECT_LIVE.includes(tag);
+            expect(info.live, `role=${c.role}: "${tag}" should be ${shouldBeLive ? 'usable' : 'inert'}`)
+                .toBe(shouldBeLive);
+            expect(info.inert, `role=${c.role}: "${tag}" inert flag should be ${!shouldBeLive}`)
+                .toBe(!shouldBeLive);
+        }
+
         await ctx.close();
     }
+});
+
+// The one-card-per-role rules must NOT apply when the page was opened as a link. The role
+// card is hidden on a ?room= link, so a device remembered as 'tv' has no visible way to
+// change its mind — if the role still disabled cards, the Join card it was sent here to use
+// would be greyed out with the switch nowhere to be seen.
+test('a remembered role never disables the join flow on a ?room= link', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: PHONE });
+    await ctx.addInitScript(() => { try { localStorage.setItem('games-role', 'tv'); } catch (e) {} });
+    const p = await ctx.newPage();
+    await p.goto('/bigmouth.html?room=ABCD', { waitUntil: 'domcontentloaded' });
+
+    await expect(p.locator('.card.inert'),
+        'nothing may be inert when arriving on a room link').toHaveCount(0);
+    await expect(p.getByRole('button', { name: /Join with your phone/ }),
+        'the join button must be usable even on a device remembered as the TV').toBeEnabled();
+    await expect(p.getByRole('button', { name: /Host & play on this phone/ })).toBeEnabled();
+    await expect(p.locator('button[onclick^="setRole"]'),
+        'the role card is hidden on a room link, so nothing may depend on it').toHaveCount(0);
+    // and the code from the link is still what the join button will use
+    await expect(p.locator('input[placeholder="4-letter code"]').last()).toHaveValue('ABCD');
+
+    await ctx.close();
 });

@@ -62,6 +62,9 @@ h1,h2,h3{ font-family:'Fraunces',Georgia,serif; font-weight:900; letter-spacing:
   padding:16px; margin-bottom:12px; box-shadow:var(--sh)}
 .card.flat{box-shadow:none}
 .card.promoted{border-color:var(--spot); box-shadow:var(--sh), 0 0 0 2px var(--spot) inset}
+/* cards this device's role does not use: legible, obviously off, not clickable */
+.card.inert{opacity:.45; filter:saturate(.45)}
+.card.inert *{pointer-events:none}
 label.fld{display:block; font-size:.72rem; text-transform:uppercase; letter-spacing:.14em;
   color:var(--cream-dim); margin-bottom:6px; font-weight:800}
 input,textarea,select{width:100%; font-family:inherit; font-weight:700; font-size:1.05rem;
@@ -1312,9 +1315,9 @@ function renderHome() {
   // Hidden when arriving on a ?room= link — you have already been told what to do.
   const roleCard = fromQR ? '' : `
     <div class="card${roleLabel ? '' : ' flat'}"${roleLabel ? ' style="border-color:var(--spot)"' : ''}>
-      <div class="tag">This device is usually…</div>
+      <div class="tag">This device is…</div>
       <div style="margin-top:8px">${roleSegHTML(roleNow)}</div>
-      <p class="tag" style="margin:9px 0 0; line-height:1.5">Remembered on this device — it moves what this device usually does to the top. Nothing is hidden.</p>
+      <p class="tag" style="margin:9px 0 0; line-height:1.5">Remembered on this device. Switch it if this screen is doing something else today.</p>
     </div>`;
   const tvCard = `
     <div class="card">
@@ -1366,14 +1369,33 @@ function renderHome() {
     phone: ['you', 'host', 'join', 'tv'],
     player: ['you', 'join', 'host', 'tv']
   };
-  const order = ORDER_BY_ROLE[roleNow] || ORDER_BY_ROLE[''];
-  // Accent the card your role actually promotes — not simply whatever sits first, since for
-  // phone/player the name card is hoisted above it and would otherwise take the highlight.
+  // On a ?room= link the role card is hidden, so the remembered role must be ignored
+  // ENTIRELY here too — otherwise a device remembered as 'tv' that follows a join link
+  // would promote the TV card and disable the Join card it was sent to use.
+  const activeRole = (fromQR || !roleLabel) ? '' : roleNow;
+
+  // Which cards each role actually needs. Everything else is dimmed and made inert:
+  // visible enough to know it exists and why it is off, but not clickable. The switch
+  // above is never inert, so it always remains the one-tap way out.
+  const ENABLED_BY_ROLE = { tv: ['tv'], phone: ['you', 'host'], player: ['you', 'join'] };
   const ROLE_CARD = { tv: 'tv', phone: 'host', player: 'join' };
+
+  const order = ORDER_BY_ROLE[activeRole] || ORDER_BY_ROLE[''];
+  const enabled = ENABLED_BY_ROLE[activeRole] || null;
   const cards = order.map(k => {
-    const html = CARD_BY_KEY[k];
-    return (roleLabel && k === ROLE_CARD[roleNow])
-      ? html.replace('<div class="card', '<div class="card promoted') : html;
+    let html = CARD_BY_KEY[k];
+    if (activeRole && k === ROLE_CARD[activeRole]) {
+      // Accent what the role promotes — not simply whatever sits first, since for
+      // phone/player the name card is hoisted above it and would take the highlight.
+      return html.replace(/<div class="card"/, '<div class="card promoted"');
+    }
+    if (enabled && !enabled.includes(k)) {
+      return html
+        .replace(/<div class="card"/, '<div class="card inert" aria-disabled="true"')
+        .replace(/<button /g, '<button disabled ')
+        .replace(/<input /g, '<input disabled ');
+    }
+    return html;
   }).join('');
   setHTML(app, `<div class="wrap">
     ${hdrHTML('a shouting match')}
