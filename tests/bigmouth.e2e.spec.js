@@ -388,11 +388,14 @@ test('two phones remembering the same face still get different seats', async ({ 
     const cast = await tv.evaluate(() => AVATARS);
     avatars.forEach(a => expect(cast, `"${a}" must be in the cast`).toContain(a));
 
-    // and the reassignment is a SEAT, not a preference: the phones still remember 🦊
-    for (const { p } of phones) {
-        expect(await p.evaluate(() => localStorage.getItem('games-avatar')),
-            'the room must not rewrite the remembered face').toBe('🦊');
-    }
+    // the reassignment is durable: each phone now remembers the face it was actually given,
+    // so a group where somebody always takes 🦊 does not re-roll everyone else every session
+    const remembered = await Promise.all(phones.map(({ p }) =>
+        p.evaluate(() => localStorage.getItem('games-avatar'))));
+    expect(remembered, `phones should remember their assigned seats, got ${JSON.stringify(remembered)}`)
+        .toEqual(avatars);
+    expect(remembered.filter(a => a === '🦊'), 'exactly one keeps the requested face')
+        .toHaveLength(1);
 
     await Promise.all([tv, ...phones.map(x => x.ctx)].map(x => x.close ? x.close() : x));
 });

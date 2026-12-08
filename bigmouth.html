@@ -492,8 +492,8 @@ function hostAddPlayer(id, name, avatar) {
   // of it: without it a second join from the same phone could produce two rows for one person.
   if (H.players.find(p => p.id === id) || H.players.length >= MAX_PLAYERS) return;
   const taken = new Set(H.players.map(p => p.avatar));
-  // This is a SEAT assignment, not a preference: it must never be written back to
-  // games-avatar, or one crowded room would permanently change the face you get everywhere.
+  // The seat's face is authoritative: the phone is told about it (see the join handler) and
+  // records it as its own, so being moved to 🐢 in a crowded room sticks for next time.
   const av = (avatar && !taken.has(avatar)) ? avatar : (AVATARS.find(a => !taken.has(a)) || '🙂');
   H.players.push({ id, name: String(name).slice(0, 16), avatar: av, score: 0, wins: 0, dups: 0, lashGot: 0, cid: null });
 }
@@ -687,6 +687,10 @@ function setupGuestConn(conn) {
         const p2 = playerBy(conn.peer);
         if (p2 && msg.cid) p2.cid = msg.cid;
         if (!p2) { send(conn, lobbyMsg()); break; }
+        // The seat's face is decided here, so tell the phone what it got: the host cannot
+        // write another device's storage. Sent unconditionally (same face or not) so the
+        // phone's own record is populated the first time it plays anywhere.
+        if (p2.avatar) send(conn, { type: 'assigned', avatar: p2.avatar });
         if (H.phase === 'lobby') broadcastLobby();
         else { send(conn, phaseSnapshotFor(p2)); tvHostSync(); }
         break;
@@ -1191,6 +1195,17 @@ function applyMsg(msg) {
     case 'lash_reveal': D = msg; ui = 'lash_reveal'; stopClientTimers(); render(); return;
     case 'podium': D = msg; ui = 'podium'; stopClientTimers(); render(); return;
     case 'wait': D = msg; ui = 'vote'; render(); return;
+    // The room assigned my seat (my pick was taken, or this is the first time I have played).
+    // Deliberately unconditional: one face everywhere, so a crowded room that hands you 🐢
+    // makes you 🐢 from then on rather than only for that evening. Written to both keys.
+    case 'assigned': {
+      if (msg.avatar) {
+        fAvatar = msg.avatar;
+        try { localStorage.setItem('bm-avatar', msg.avatar); } catch (e) {}
+        if (typeof saveAvatar === 'function') saveAvatar(msg.avatar);
+      }
+      return;   // no render: the seat's face is already drawn from the host's data
+    }
     // host says this phone is running an older copy — say so plainly, offer the reload
     case 'version': if (typeof showStaleBuild === 'function') showStaleBuild(msg.host); return;
   }
@@ -1454,9 +1469,9 @@ function resolveAvatar() {
   // face changed on every single refresh until the player deliberately tapped one.
   const picked = AVATARS[Math.floor(Math.random() * AVATARS.length)];
   try { localStorage.setItem('bm-avatar', picked); } catch (e) {}
-  // Written to this game's own key ONLY, deliberately not saveAvatar(): the shared key may
-  // legitimately hold a token from another game's cast (🐄 from herdmind), and overwriting it
-  // here would destroy that player's choice in the game that actually understands it.
+  // This is the local, first-visit pick — not a room assignment — so it stays on this game's
+  // key. A face the ROOM assigns is recorded everywhere instead (see the 'assigned' message),
+  // because that is the face the player actually plays with.
   return picked;
 }
 
