@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Fauxgallery — draw it badly, title it beautifully</title>
+<meta name="description" content="Everyone draws a nonsense prompt. Then each drawing is hung on the wall and the room invents a title for it — and votes for the one that sounds real.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%2328362f' width='100' height='100' rx='20'/><text x='50' y='70' font-size='50' text-anchor='middle'>🖼️</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="common.js?v=20261209-a530c4b"></script><script src="fx.js?v=20261209-a530c4b"></script><script src="ambient.js?v=20261209-a530c4b"></script>
+<script src="p2p.js?v=20261209-a530c4b"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Nunito:wght@600;800;900&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+/* ═══════════ A CHEAP MUNICIPAL GALLERY, AFTER HOURS ═══════════
+   Deep green-grey wall, one warm work-light, gold frames slightly out of true,
+   brass plaques and laminated catalogue labels. The drawing is the only bright
+   thing in the room, which is why the joke lands: the art is bad, the wall
+   treats it as permanent collection. */
+:root{
+    --wall: #28362f; --wall2: #17211c; --wall3: #33443b;
+    --paper: #fffdf5; --paper2: #f2ecdb;
+    --ink: #191d22; --ink-soft: #5d665f;
+    --gold: #c9a227; --brass: #b08d57; --frame1: #8a6a2f; --frame2: #55401a;
+    --red: #b3352c; --ok: #4f9d69; --hot: #ffcf5c;
+    --txt: #f1ece0; --dim: #a3a99f;
+    --line: rgba(233,226,205,.18);
+}
+body.day{
+    --wall: #efe8d8; --wall2: #e2d9c4; --wall3: #d9cfb6;
+    --txt: #2a2620; --dim: #6f695c;
+    --line: rgba(42,38,32,.16);
+    --ink-soft: #6f695c;
+}
+*{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; min-height: 100%; }
+body{
+    font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+    color: var(--txt);
+    background:
+        radial-gradient(120% 80% at 50% -10%, rgba(255,214,140,.10), rgba(0,0,0,0) 60%),
+        repeating-linear-gradient(92deg, rgba(255,255,255,.014) 0 3px, rgba(0,0,0,.014) 3px 6px),
+        linear-gradient(172deg, var(--wall) 0%, var(--wall2) 100%);
+    background-attachment: fixed;
+    min-height: 100vh; overflow-x: hidden;
+}
+/* the wall's own hairline cracks — two thin diagonal faults, never centred */
+body::before{
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+        linear-gradient(74deg, transparent 46.6%, rgba(255,255,255,.05) 46.8%, rgba(255,255,255,.05) 47%, transparent 47.2%),
+        linear-gradient(104deg, transparent 71.4%, rgba(0,0,0,.16) 71.5%, transparent 71.8%);
+}
+body.day::before{ opacity: .5; }
+
+.wrap{ max-width: 540px; margin: 0 auto; padding: 14px 14px 34px; }
+.top{ display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 2px 0 12px; }
+.brand{ font-family: 'Archivo Black', sans-serif; font-size: 1.3rem; letter-spacing: -.02em; text-transform: uppercase; }
+.brand em{ font-style: normal; color: var(--gold); }
+.top .tag{ margin: 0; }
+
+.tag{ font-family: 'Special Elite', 'Courier New', monospace; font-size: .74rem; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); line-height: 1.45; }
+.err{ background: rgba(179,53,44,.16); border: 2px solid var(--red); color: #ffd9d3; border-radius: 10px; padding: 10px 12px; font-size: .88rem; font-weight: 800; margin-bottom: 10px; }
+body.day .err{ color: #6d1a14; }
+
+/* labels are laminated card, not glass: paper, ink, a thick edge, a bad rotation */
+.card{
+    position: relative;
+    background: var(--paper); color: var(--ink);
+    border-radius: 8px; padding: 13px 14px; margin-bottom: 11px;
+    box-shadow: 0 8px 22px rgba(0,0,0,.38), inset 0 0 0 1px rgba(0,0,0,.10);
+}
+.card::after{ content: ''; position: absolute; left: 12px; right: 12px; top: 0; height: 3px; background: rgba(0,0,0,.10); border-radius: 0 0 3px 3px; }
+.card .tag{ color: var(--ink-soft); }
+.card.flat{ box-shadow: 0 3px 10px rgba(0,0,0,.28), inset 0 0 0 1px rgba(0,0,0,.08); }
+.card.notice{ transform: rotate(-1.2deg); background: var(--paper2); }
+.card.notice .tag{ color: var(--red); font-weight: 700; }
+
+h1,h2,h3{ font-family: 'Archivo Black', sans-serif; margin: 0; letter-spacing: -.01em; line-height: 1.05; }
+.room-code{ font-family: 'Special Elite', monospace; font-size: 2.5rem; letter-spacing: .16em; text-align: center; color: var(--red); }
+
+input[type=text], textarea{
+    width: 100%; font-family: 'Nunito', sans-serif; font-size: 1.02rem; font-weight: 700;
+    padding: 12px 13px; border-radius: 10px; border: 2px solid rgba(25,29,34,.28);
+    background: #fff; color: var(--ink); outline: none;
+}
+input[type=text]:focus, textarea:focus{ border-color: var(--red); box-shadow: 0 0 0 3px rgba(179,53,44,.16); }
+textarea{ min-height: 92px; resize: vertical; font-size: 1.06rem; }
+.fld{ display: block; font-family: 'Special Elite', monospace; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 10px 0 5px; }
+.card .fld{ color: var(--ink-soft); }
+
+/* buttons: thick ink outline, paper stock, and they physically move */
+.btn{
+    display: block; width: 100%; font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 1rem;
+    padding: 14px 16px; border: 2px solid var(--ink); border-radius: 11px; cursor: pointer;
+    background: var(--gold); color: var(--ink);
+    box-shadow: 0 4px 0 rgba(0,0,0,.45);
+    transition: transform .06s, box-shadow .06s;
+}
+.btn:active{ transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.45); }
+.btn:disabled{ opacity: .45; cursor: not-allowed; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+.btn.ghost{ background: transparent; color: var(--txt); border-color: var(--line); box-shadow: none; font-weight: 800; }
+.card .btn.ghost{ color: var(--ink); border-color: rgba(25,29,34,.25); }
+.btn.sm{ font-size: .9rem; padding: 11px 13px; }
+.btn.dark{ background: var(--ink); color: var(--paper); }
+
+.row{ display: flex; align-items: center; gap: 9px; padding: 5px 0; }
+.row .av{ width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; background: rgba(0,0,0,.16); border-radius: 8px; flex-shrink: 0; }
+.row .nm{ flex: 1; font-weight: 800; font-size: .95rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sc{ font-family: 'Special Elite', monospace; font-size: .86rem; color: var(--gold); font-weight: 700; }
+.card .row .av{ background: rgba(25,29,34,.10); }
+.card .row .sc{ color: var(--ink-soft); }
+.row.me{ background: rgba(201,162,39,.14); border-radius: 8px; }
+
+.wait{ text-align: center; color: var(--dim); font-weight: 800; font-size: .9rem; padding: 10px 0; }
+.dots::after{ content: ''; animation: dots 1.2s steps(4, end) infinite; }
+@keyframes dots{ 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
+
+.timer{ display: flex; align-items: center; gap: 10px; margin: 0 0 11px; }
+.timer .tb{ flex: 1; height: 10px; border-radius: 6px; background: rgba(0,0,0,.28); overflow: hidden; border: 1px solid var(--line); }
+.timer .tb i{ display: block; height: 100%; background: linear-gradient(90deg, var(--brass), var(--gold)); transition: width .2s linear; }
+.timer .tb.low i, .timer.low .tb i{ background: linear-gradient(90deg, var(--red), #e0714a); }
+.timer .tn{ font-family: 'Special Elite', monospace; font-size: 1rem; min-width: 2.6em; text-align: right; color: var(--hot); }
+.timer.low .tn{ color: #ff8f74; }
+
+/* ── the wall label: catalogue metadata only, never the title ── */
+.label{ display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.label .no{ font-family: 'Special Elite', monospace; font-size: .8rem; color: var(--brass); font-weight: 700; letter-spacing: .06em; }
+.label .md{ font-family: 'Special Elite', monospace; font-size: .74rem; color: var(--dim); }
+
+/* ── the frame: heavy gold, slightly out of true, paper inside ── */
+.frame{
+    background: linear-gradient(158deg, var(--frame1), var(--frame2));
+    padding: 10px; border-radius: 3px; transform: rotate(-.7deg);
+    box-shadow: 0 14px 32px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,240,200,.22), inset 0 0 26px rgba(0,0,0,.4);
+    position: relative;
+}
+.frame.tilt-r{ transform: rotate(.9deg); }
+.frame .sheet{ background: var(--paper); box-shadow: inset 0 0 0 2px rgba(0,0,0,.22); border-radius: 1px; overflow: hidden; }
+canvas.sketch{ display: block; width: 100%; background: var(--paper); touch-action: none; }
+.frame .rope{ position: absolute; left: -6%; right: -6%; bottom: -13px; height: 5px; border-radius: 4px; background: repeating-linear-gradient(90deg, #8c6b1f 0 7px, #c9a227 7px 14px); opacity: .55; }
+
+/* ── brass plaque ── */
+.plaque{
+    margin-top: 9px; background: linear-gradient(180deg, #e6cf92, var(--brass));
+    color: #2a2110; border-radius: 3px; padding: 7px 10px;
+    font-family: 'Special Elite', monospace; font-size: .82rem; line-height: 1.35;
+    box-shadow: 0 3px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.5);
+    transform: rotate(.5deg);
+}
+.plaque.true{ background: linear-gradient(180deg, #ffe9a8, var(--gold)); box-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 18px rgba(201,162,39,.5), inset 0 1px 0 rgba(255,255,255,.6); }
+.plaque .vt{ float: right; font-weight: 700; color: #6d1a14; }
+
+/* ── drawing toolbar ── */
+.toolbar{ display: flex; gap: 7px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.pen{ width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(25,29,34,.20); cursor: pointer; flex-shrink: 0; background-clip: padding-box; }
+.pen.sel{ border-color: var(--ink); box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--ink); }
+.tool{ width: 42px; height: 34px; border-radius: 9px; border: 2px solid rgba(25,29,34,.22); background: var(--paper2); color: var(--ink); font-size: .95rem; cursor: pointer; font-weight: 900; }
+.tool.sel{ outline: 3px solid var(--red); }
+
+/* ── vote wall (phone) ── */
+.entry{
+    display: block; width: 100%; text-align: left; margin-bottom: 8px; cursor: pointer;
+    background: var(--paper); color: var(--ink); border: 2px solid rgba(25,29,34,.22);
+    border-radius: 9px; padding: 12px 13px; font-family: 'Nunito', sans-serif;
+    font-size: 1rem; font-weight: 700; box-shadow: 0 3px 0 rgba(0,0,0,.3);
+}
+.entry:disabled{ opacity: .7; box-shadow: none; }
+.entry.picked{ border-color: var(--red); background: #fff4f1; box-shadow: 0 0 0 3px rgba(179,53,44,.22); }
+.entry.mine{ opacity: .62; }
+.entry .who{ display: block; font-family: 'Special Elite', monospace; font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: var(--red); margin-top: 5px; }
+
+/* ── phone reveal ── */
+.delta{ font-family: 'Archivo Black', sans-serif; font-size: 1.5rem; color: var(--ok); }
+.delta.zero{ color: var(--dim); }
+.card .delta{ color: #1f7a44; }
+.card .delta.zero{ color: var(--ink-soft); }
+
+/* ═══════════ THE BIG SCREEN ═══════════ */
+.tv{ position: fixed; inset: 0; display: flex; flex-direction: column; padding: 2.4vmin 3vmin; gap: 1.4vmin; }
+.tv-head{ display: flex; align-items: baseline; justify-content: space-between; gap: 2vmin; }
+.tv-title{ font-family: 'Archivo Black', sans-serif; font-size: 3.2vmin; text-transform: uppercase; letter-spacing: -.01em; color: var(--txt); }
+.tv-sub{ font-family: 'Special Elite', monospace; font-size: 1.7vmin; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; }
+.tv-body{ flex: 1; display: flex; align-items: center; justify-content: center; gap: 3vmin; min-height: 0; }
+.tv-stage{ flex: 0 0 46%; max-width: 46%; display: flex; flex-direction: column; align-items: center; }
+.tv-stage .frame{ width: 100%; }
+.tv-wall{ flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1.1vmin; min-width: 0; }
+.tv-note{ font-family: 'Special Elite', monospace; font-size: 1.7vmin; color: var(--dim); text-align: center; letter-spacing: .06em; text-transform: uppercase; }
+.tv-empty{ font-family: 'Special Elite', monospace; font-size: 1.9vmin; color: var(--dim); }
+.tv-frames{ display: grid; grid-template-columns: repeat(auto-fit, minmax(11vmin, 1fr)); gap: 1.6vmin; width: 100%; }
+.tv-frames .slot{ aspect-ratio: 4/3; border: .5vmin solid var(--frame2); background: rgba(0,0,0,.32); border-radius: .5vmin; display: flex; align-items: center; justify-content: center; font-size: 3.4vmin; box-shadow: inset 0 0 3vmin rgba(0,0,0,.6); }
+.tv-frames .slot.done{ background: var(--paper); color: var(--ink); border-color: var(--frame1); }
+.tv-plaque{ font-family: 'Special Elite', monospace; font-size: 1.9vmin; background: var(--paper); color: var(--ink); border-radius: .5vmin; padding: 1.2vmin 1.6vmin; box-shadow: 0 .5vmin 0 rgba(0,0,0,.45); display: flex; align-items: center; gap: 1.4vmin; }
+.tv-plaque.true{ background: linear-gradient(180deg, #ffe9a8, var(--gold)); box-shadow: 0 .5vmin 0 rgba(0,0,0,.45), 0 0 3vmin rgba(201,162,39,.55); }
+.tv-plaque .tx{ flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-plaque .vt{ font-family: 'Archivo Black', sans-serif; font-size: 2.1vmin; color: var(--red); }
+.tv-plaque .who{ font-size: 1.5vmin; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; }
+.tv-rail{ display: flex; gap: 1vmin; justify-content: center; flex-wrap: wrap; padding: .4vmin 0 1vmin; }
+.tv-rail .rp{ display: flex; align-items: center; gap: .6vmin; font-family: 'Special Elite', monospace; font-size: 1.6vmin; color: var(--dim); background: rgba(0,0,0,.25); border-radius: 5vmin; padding: .5vmin 1.2vmin; }
+.tv-rail .rp.me{ background: rgba(201,162,39,.22); color: var(--gold); }
+.podium-big{ display: flex; flex-direction: column; gap: 1.1vmin; width: 44vmin; }
+.podium-big .p{ display: flex; align-items: center; gap: 1.4vmin; background: var(--paper); color: var(--ink); border-radius: 1vmin; padding: 1.2vmin 1.8vmin; box-shadow: 0 .6vmin 0 rgba(0,0,0,.45); }
+.podium-big .rk{ font-family: 'Archivo Black', sans-serif; font-size: 2.2vmin; color: var(--red); min-width: 2.4vmin; }
+.podium-big .nm{ flex: 1; font-weight: 900; font-size: 2.1vmin; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.podium-big .sc{ font-family: 'Special Elite', monospace; font-size: 2vmin; }
+.awards{ display: flex; gap: 1.4vmin; justify-content: center; flex-wrap: wrap; }
+.award{ background: rgba(0,0,0,.3); border: .3vmin solid var(--line); border-radius: 1vmin; padding: 1.4vmin 2vmin; text-align: center; min-width: 18vmin; }
+.award .e{ font-size: 3vmin; }
+.award .tt{ font-family: 'Special Elite', monospace; font-size: 1.5vmin; text-transform: uppercase; letter-spacing: .1em; color: var(--brass); }
+.award .nn{ font-weight: 900; font-size: 2.1vmin; }
+.award .dd{ font-family: 'Special Elite', monospace; font-size: 1.4vmin; color: var(--dim); }
+
+#confetti-cv{ position: fixed; inset: 0; pointer-events: none; z-index: 60; display: none; }
+#sound-togs{ position: fixed; top: 10px; right: 10px; z-index: 70; display: flex; gap: 6px; }
+#sound-togs button{ width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: rgba(0,0,0,.35); color: var(--txt); font-size: 1rem; cursor: pointer; }
+#sound-togs button.off{ opacity: .35; filter: grayscale(1); }
+body.day #sound-togs button{ background: rgba(255,255,255,.9); color: var(--ink); }
+
+@media (max-width: 700px){
+    .tv{ position: static; padding: 10px; }
+    .tv-body{ flex-direction: column; }
+    .tv-stage{ flex: 1 1 auto; max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce){
+    .frame, .card.notice, .plaque{ transform: none; }
+    .dots::after{ animation: none; content: '…'; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<canvas id="confetti-cv"></canvas>
+<div id="sound-togs">
+    <button id="tog-music" title="Music on/off" onclick="toggleMusic()">🎵</button>
+    <button id="tog-sfx" title="Sound effects on/off" onclick="toggleSfx()">🔊</button>
+</div>
+<script>typeof mountScene === 'function' && mountScene('art');</script>
+<script>
+'use strict';
+
+const CONFETTI_COLS = ['#c9a227', '#b08d57', '#b3352c', '#fffdf5'];
+
+// ═══════════════════════════════════════════════════════════════
+// THE PERMANENT COLLECTION — nonsense prompts, each hung with a deadpan
+// catalogue label. One subject, one impossible verb, no background: these
+// have to be drawable with a fat finger in under two minutes.
+// The label deliberately carries date and medium but NOT the title — the
+// title is the answer, so it is the one thing the wall never says early.
+// ═══════════════════════════════════════════════════════════════
+const PROMPTS = [
+    { p: 'a bear in a lift',                cat: 'Catalogue No. 44', date: '1998', med: 'biro on napkin' },
+    { p: 'a piano falling in love',         cat: 'Catalogue No. 7',  date: '1971', med: 'crayon on receipt' },
+    { p: 'a shark at the dentist',          cat: 'Catalogue No. 52', date: '2004', med: 'felt tip on menu' },
+    { p: 'a pigeon on a business call',     cat: 'Catalogue No. 18', date: '1983', med: 'ink on envelope' },
+    { p: 'a horse in a ballgown',           cat: 'Catalogue No. 61', date: '2011', med: 'pencil on card' },
+    { p: 'a fridge with a secret',          cat: 'Catalogue No. 3',  date: '1968', med: 'chalk on chipboard' },
+    { p: 'grandma on a skateboard',         cat: 'Catalogue No. 77', date: '2016', med: 'marker on tile' },
+    { p: 'a cactus wearing pyjamas',        cat: 'Catalogue No. 25', date: '1991', med: 'biro on flyer' },
+    { p: 'a knight ordering a milkshake',   cat: 'Catalogue No. 39', date: '1996', med: 'crayon on napkin' },
+    { p: 'a snail late for something',      cat: 'Catalogue No. 12', date: '1977', med: 'ink on till roll' },
+    { p: 'two crabs arguing',               cat: 'Catalogue No. 48', date: '2001', med: 'pencil on postcard' },
+    { p: 'a cow on a trampoline',           cat: 'Catalogue No. 9',  date: '1974', med: 'crayon on wallpaper' },
+    { p: 'a wizard stuck in traffic',       cat: 'Catalogue No. 66', date: '2013', med: 'biro on ticket' },
+    { p: 'an octopus doing its hair',       cat: 'Catalogue No. 31', date: '1987', med: 'felt tip on box' },
+    { p: 'a ghost at the bus stop',         cat: 'Catalogue No. 56', date: '2007', med: 'pencil on envelope' },
+    { p: 'a dog reading the news',          cat: 'Catalogue No. 21', date: '1981', med: 'ink on serviette' },
+    { p: 'a wasp in a waistcoat',           cat: 'Catalogue No. 70', date: '2015', med: 'marker on plaster' },
+    { p: 'a toaster with opinions',         cat: 'Catalogue No. 14', date: '1979', med: 'biro on plaster' },
+    { p: 'a penguin in a sauna',            cat: 'Catalogue No. 58', date: '2009', med: 'crayon on paper bag' },
+    { p: 'a ladder to nowhere',             cat: 'Catalogue No. 33', date: '1989', med: 'pencil on card' },
+    { p: 'a frog driving a taxi',           cat: 'Catalogue No. 41', date: '1997', med: 'marker on voucher' },
+    { p: 'a sheep in a phone box',          cat: 'Catalogue No. 6',  date: '1971', med: 'chalk on slate' },
+    { p: 'a robot crying at a wedding',     cat: 'Catalogue No. 63', date: '2012', med: 'ink on label' },
+    { p: 'a mermaid in a queue',            cat: 'Catalogue No. 27', date: '1985', med: 'biro on wrapper' },
+    { p: 'a bat at a birthday party',       cat: 'Catalogue No. 45', date: '1999', med: 'crayon on card' },
+    { p: 'a giraffe with a haircut',        cat: 'Catalogue No. 11', date: '1976', med: 'pencil on ticket' },
+    { p: 'a sandwich with a plan',          cat: 'Catalogue No. 37', date: '1994', med: 'biro on receipt' },
+    { p: 'an owl in a hurry',               cat: 'Catalogue No. 29', date: '1986', med: 'ink on napkin' },
+    { p: 'a cat asleep in a printer',       cat: 'Catalogue No. 54', date: '2005', med: 'marker on card' },
+    { p: 'a crocodile brushing its teeth',  cat: 'Catalogue No. 16', date: '1980', med: 'pencil on flyer' },
+    { p: 'a bee at a job interview',        cat: 'Catalogue No. 49', date: '2002', med: 'biro on envelope' },
+    { p: 'a werewolf at the barber',        cat: 'Catalogue No. 68', date: '2014', med: 'crayon on menu' },
+    { p: 'a sunburnt snowman',              cat: 'Catalogue No. 23', date: '1982', med: 'ink on card' },
+    { p: 'a tortoise winning a race',       cat: 'Catalogue No. 35', date: '1992', med: 'pencil on receipt' },
+    { p: 'a very small dragon',             cat: 'Catalogue No. 5',  date: '1969', med: 'chalk on card' },
+    { p: 'a spider on a diet',              cat: 'Catalogue No. 71', date: '2015', med: 'marker on napkin' },
+    { p: 'a knight in a paddling pool',     cat: 'Catalogue No. 43', date: '1998', med: 'biro on ticket' },
+    { p: 'a duck on a date',                cat: 'Catalogue No. 19', date: '1983', med: 'pencil on card' },
+    { p: 'a panda doing karaoke',           cat: 'Catalogue No. 62', date: '2011', med: 'crayon on flyer' },
+    { p: 'a phone afraid of heights',       cat: 'Catalogue No. 1',  date: '1965', med: 'ink on postcard' }
+];
+
+// Invented titles for a phone that runs out of time, and for the bots. They read
+// like real exhibition titles on purpose — that is what makes the wall hard.
+const SAFETY_TITLES = [
+    'Study for a Sunday', 'Man Eating a Hat', 'The Argument, unfinished',
+    'Portrait of the Artist as a Small Dog', 'Still Life with Regret',
+    'Figure at a Window, Waiting', 'Composition in Beige',
+    'Untitled (the neighbour)', 'Self Portrait, Badly',
+    'Woman With an Unhelpful Owl', 'The Queue', 'Two Hours I Will Not Get Back',
+    'Monday', 'Content Warning', 'A Bit of a Do'
+];
+
+const PFX = 'FGAL-';
+const MAX_PLAYERS = 8, MIN_PLAYERS = 3;
+const AVATARS = (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : [
+    '🦊','🐼','🦁','🐸','🐙','🦄','🐝','🐶','🐨','🐯','🐢','🦉'
+];
+const DRAW_SECS = 110, TITLE_SECS = 35, VOTE_SECS = 20, REVEAL_MS = 7000;
+const MAX_ROUNDS = 2;
+
+// Canvas space — 4:3, the proportion of every cheap frame in the building.
+const CV_W = 1000, CV_H = 750;
+const PENS = ['#2b3442', '#b3352c', '#2f6fb5', '#1f8a5b', '#e0912a', '#7a4bb5'];
+const PEN_W = 9, ERASER_W = 46;
+
+// ═══════════════════════════════════════════════════════════════
+// SCORING — pure functions, unit-tested.
+//
+// Borrowed from fibbers' truth+fooled engine, with one deliberate change:
+// fibbers floors an unfooled lie at 10 points. Here the floor is wrong and is
+// NOT adopted — with exactly one author per caption, a floor would pay out for
+// writing volume, and the whole point is that a better lie beats more lies.
+// Zero votes earns zero.
+// ═══════════════════════════════════════════════════════════════
+const TRUTH_PTS = 100, LIE_PER_VOTE = 60, ART_PER_VOTE = 40;
+function truthPoints() { return TRUTH_PTS; }
+function liePoints(votes) { const n = Math.max(0, Math.floor(Number(votes) || 0)); return LIE_PER_VOTE * n; }
+function artistPoints(votes) { const n = Math.max(0, Math.floor(Number(votes) || 0)); return ART_PER_VOTE * n; }
+
+// Untrusted strokes, clamped exactly as brokenpencil does: bounded stroke count,
+// bounded total points, integer pen index, coordinates inside the canvas space.
+function sanitizeStrokes(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    let points = 0;
+    for (const st of raw.slice(0, 220)) {
+        if (!st || !Array.isArray(st.p)) continue;
+        const c = Number.isInteger(st.c) && st.c >= -1 && st.c < PENS.length ? st.c : 0;
+        // x clamps to the canvas WIDTH and y to its HEIGHT — brokenpencil clamps both
+        // to CV_W, which quietly lets y drift 250 units below the paper
+        const p = st.p.slice(0, Math.max(0, (4200 - points) * 2))
+            .map((n, i) => {
+                const v = Math.round(Number(n) || 0);
+                return Math.max(0, Math.min(i % 2 ? CV_H : CV_W, v));
+            });
+        if (p.length < 2) continue;
+        if (p.length % 2) p.pop();
+        points += p.length / 2;
+        out.push({ c, p });
+        if (points >= 4200) break;
+    }
+    return out;
+}
+
+// ── canvas painting (TV and phone share this; strokes are resolution-independent) ──
+function drawStrokes(cv, strokes) {
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    const sx = cv.width / CV_W, sy = cv.height / CV_H;
+    ctx.fillStyle = '#fffdf5';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const st of (strokes || [])) {
+        if (!st || !st.p || st.p.length < 2) continue;
+        ctx.strokeStyle = st.c < 0 ? '#fffdf5' : (PENS[st.c] || PENS[0]);
+        ctx.lineWidth = (st.c < 0 ? ERASER_W : PEN_W) * sx;
+        ctx.beginPath();
+        ctx.moveTo(st.p[0] * sx, st.p[1] * sy);
+        if (st.p.length === 2) ctx.lineTo(st.p[0] * sx + 0.5, st.p[1] * sy + 0.5);
+        for (let i = 2; i < st.p.length; i += 2) ctx.lineTo(st.p[i] * sx, st.p[i + 1] * sy);
+        ctx.stroke();
+    }
+}
+function sizeCanvas(cv) {
+    if (!cv) return;
+    const w = cv.clientWidth || 300;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(w * (CV_H / CV_W) * dpr);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// AUDIO — ambient.js profile (one profile per game; never audio.js too)
+// ═══════════════════════════════════════════════════════════════
+const AMBIENT_CHORDS = [
+    [110.00, 164.81, 220.00], [98.00, 146.83, 196.00],
+    [123.47, 185.00, 246.94], [87.31, 130.81, 174.61]
+];
+let musicOn = localStorage.getItem('fgl-music') !== '0';
+let sfxOn = localStorage.getItem('fgl-sfx') !== '0';
+function playTone(f, d, type, vol) { if (!sfxOn) return; try { tone(f, d, type || 'sine', 0, vol == null ? 0.2 : vol); } catch (e) {} }
+function noiseHit(dur, vol, hp) {
+    if (!sfxOn) return;
+    try {
+        const ctx = ac(); if (!ctx) return;
+        const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp || 2400;
+        const g = ctx.createGain(); g.gain.value = vol == null ? 0.06 : vol;
+        src.connect(f); f.connect(g); g.connect(sfxGain || ctx.destination);
+        src.start();
+    } catch (e) {}
+}
+function sJoin()    { playTone(523, .09, 'triangle', .18); setTimeout(() => playTone(784, .12, 'triangle', .16), 70); }
+function sScribble(){ noiseHit(0.06, 0.05, 2600); }
+function sPage()    { noiseHit(0.13, 0.1, 2000); setTimeout(() => noiseHit(0.16, 0.07, 3600), 80); }
+function sSubmit()  { playTone(660, .07, 'square', .12); setTimeout(() => playTone(990, .09, 'square', .10), 60); }
+function sVote()    { playTone(430, .08, 'triangle', .15); }
+function sReveal()  { [523, 659, 784].forEach((f, i) => setTimeout(() => playTone(f, .15, 'triangle', .16), i * 85)); }
+function sPlaque()  { playTone(196, .1, 'square', .13); setTimeout(() => playTone(392, .22, 'triangle', .16), 60); }
+function sWin()     { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, .2, 'sine', .18), i * 95)); }
+function sTick()    { playTone(1244, .04, 'square', .07); }
+function toggleMusic() {
+    musicOn = !musicOn; localStorage.setItem('fgl-music', musicOn ? '1' : '0');
+    const b = $id('tog-music'); if (b) b.classList.toggle('off', !musicOn);
+    if (musicOn) startPad(); else stopPad();
+}
+function toggleSfx() {
+    sfxOn = !sfxOn; localStorage.setItem('fgl-sfx', sfxOn ? '1' : '0');
+    const b = $id('tog-sfx'); if (b) b.classList.toggle('off', !sfxOn);
+}
+function unlockAudio() { try { ac(); if (musicOn) startPad(); } catch (e) {} }
+
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+let peer = null, myId = '', myName = '', myAvatar = '', isHost = false, isTvHost = false, isViewer = false, roomCode = '';
+let hostConn = null, guestConns = {}, viewerConns = {};
+let ui = 'home', uiErr = '';
+let fName = (typeof savedName === 'function' ? savedName() : '');
+let fAvatar = (typeof resolveAvatarChoice === 'function')
+    ? resolveAvatarChoice('fgl', AVATARS)
+    : (localStorage.getItem('fgl-avatar') || AVATARS[0]);
+let fCode = '', fVCode = '';
+let D = null, vD = null;
+let drafts = {};
+function setDraft(k, v) { drafts[k] = v; }
+let _phaseTimeout = null, _clientTick = null, _vTick = null, _lastTickSec = -1;
+let simTimer = null, simMode = '';
+
+// drawing state on this phone
+let myStrokes = [], curStroke = null, curPen = 0, isEraser = false, drawLocked = false;
+
+let H = {
+    phase: 'lobby',        // lobby|draw|title|vote|reveal|podium
+    round: 0, rounds: 1,
+    prompts: {},           // playerId -> {p,cat,date,med}
+    draws: {},             // playerId -> strokes[]   (never broadcast wholesale)
+    order: [],             // exhibit order: player ids
+    ex: -1,                // which exhibit we are on
+    keys: [],              // the vote wall for this exhibit: {text,isTruth,author,votes}
+    wall: [],              // the story so far, for the TV rail
+    lastReveal: null,
+    players: []            // {id,name,avatar,score,truths,fools,artVotes,title,vote}
+};
+
+function $id(id) { return document.getElementById(id); }
+function playerBy(id) { return H.players.find(p => p.id === id); }
+function esc2(s) { return typeof esc === 'function' ? esc(s) : String(s == null ? '' : s); }
+function artistOf() { return H.order[H.ex] || null; }
+// The prompt bank is written in lower case (the drawer is told "a cow on a trampoline"),
+// which made the real title the ONLY lower-case entry on a wall of capitalised lies — a
+// dead giveaway for anyone paying attention, and a playtest found it immediately. The
+// catalogue title is therefore shown capitalised, on the wall and at the reveal alike, so
+// casing carries no information. The drawer's own prompt stays lower case.
+function capTitle(s) {
+    const t = String(s == null ? '' : s);
+    return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+function drawPrompt() { return PROMPTS[Math.floor(Math.random() * PROMPTS.length)]; }
+function promptFor(id) {
+    // assigned on demand, so a phone that joins mid-draw still gets a subject
+    if (!H.prompts[id]) H.prompts[id] = drawPrompt();
+    return H.prompts[id];
+}
+
+// ═══════════════════════════════════════════════════════════════
+// NET PLUMBING (the house pattern, unchanged)
+// ═══════════════════════════════════════════════════════════════
+function send(conn, msg) { try { conn.send(msg); } catch (e) { console.warn('send err', e); } }
+function broadcastViewers(msg) { Object.values(viewerConns).forEach(c => send(c, msg)); }
+function broadcastPlayers(fn) {
+    H.players.forEach(p => {
+        if (p.id === myId) { if (isHost && !isTvHost) applyMsg(fn(p)); return; }
+        const c = guestConns[p.id]; if (c) send(c, fn(p));
+    });
+}
+function connectedPlayers() {
+    return typeof presentPlayers === 'function'
+        ? presentPlayers(H.players, guestConns, myId, isHost && !isTvHost)
+        : H.players.filter(p => p.id === myId || guestConns[p.id]);
+}
+function capName() { return isTvHost ? (capPlayer()?.name || null) : null; }
+function capSync(prevId) {
+    if (!isTvHost) return;
+    const nowCap = capPlayer()?.id || null;
+    if (nowCap !== prevId) { broadcastLobby(); tvHostSync(); }
+}
+function capt() { return { tvHost: isTvHost, captain: capName() }; }
+function isCaptain() { return !!(vD && vD.tvHost && vD.captain && vD.captain === myName); }
+function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
+function joinURL() { return location.origin + location.pathname + '?room=' + roomCode; }
+
+function hostAddPlayer(id, name, avatar) {
+    if (H.players.find(p => p.id === id) || H.players.length >= MAX_PLAYERS) return;
+    const taken = new Set(H.players.map(p => p.avatar));
+    const av = (avatar && !taken.has(avatar)) ? avatar : (AVATARS.find(a => !taken.has(a)) || '🙂');
+    H.players.push({
+        id, name: String(name).slice(0, 16), avatar: av,
+        score: 0, truths: 0, fools: 0, artVotes: 0, title: null, vote: null, lastDelta: 0
+    });
+}
+// A returning device (same cid, new peer id) keeps its seat, so every place the host keyed
+// state by the OLD id has to follow it. Without this a refresh mid-game drops the player's
+// prompt and artwork, and their exhibit either vanishes or is credited to nobody.
+function hostRekeyPlayer(player, newId) {
+    const old = player.id;
+    if (!old || old === newId) return;
+    player.id = newId;
+    if (typeof rekeyPlayerId === 'function') {
+        rekeyPlayerId(H, old, newId, { maps: ['prompts', 'draws'], arrays: ['order'] });
+    }
+    H.keys.forEach(k => { if (k.author === old) k.author = newId; });
+}
+
+function standings() {
+    return H.players.map(p => ({ name: p.name, avatar: p.avatar, score: p.score, id: p.id }))
+        .sort((a, b) => b.score - a.score);
+}
+function medalsFor(st) {
+    if (typeof rankByScore !== 'function') return st.map((_, i) => i);
+    return rankByScore(st, 'score');
+}
+function railPlayers() { return H.players.map(p => ({ name: p.name, avatar: p.avatar, score: p.score, id: p.id })); }
+function lobbyMsg() {
+    return {
+        type: 'lobby', room: roomCode, players: railPlayers(),
+        settings: { rounds: H.rounds }, min: MIN_PLAYERS, max: MAX_PLAYERS,
+        canStart: connectedPlayers().length >= MIN_PLAYERS, ...capt()
+    };
+}
+function broadcastLobby() {
+    const msg = lobbyMsg();
+    broadcastPlayers(() => msg);
+    broadcastViewers({ ...msg, type: 'viewer_lobby' });
+    if (isTvHost) tvHostSync();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MESSAGES
+// ═══════════════════════════════════════════════════════════════
+function drawMsgFor(p) {
+    const pr = p ? promptFor(p.id) : PROMPTS[0];
+    return {
+        type: 'draw_phase', round: H.round + 1, rounds: H.rounds,
+        prompt: pr.p, cat: pr.cat, date: pr.date, med: pr.med,
+        seconds: DRAW_SECS, locked: !!(p && H.draws[p.id]), ...capt()
+    };
+}
+function titleMsgFor(p) {
+    const artist = artistOf();
+    const pr = artist ? promptFor(artist) : PROMPTS[0];
+    const eligible = connectedPlayers().filter(x => x.id !== artist);
+    return {
+        type: 'title_phase', exhibit: H.ex + 1, total: H.order.length,
+        rounds: H.rounds, round: H.round + 1,
+        strokes: (artist && H.draws[artist]) || [],
+        cat: pr.cat, date: pr.date, med: pr.med,       // never the title itself
+        isArtist: !!(p && p.id === artist),
+        placeholder: 'Untitled (three words)',
+        locked: !!(p && p.title), seconds: TITLE_SECS,
+        filled: eligible.filter(x => x.title).length, need: eligible.length,
+        ...capt()
+    };
+}
+function voteMsgFor(p) {
+    const artist = artistOf();
+    const pr = artist ? promptFor(artist) : PROMPTS[0];
+    const entries = H.keys.map((k, i) => ({ key: i, text: k.text }));
+    const mineIdx = p ? H.keys.findIndex(k => !k.isTruth && k.author === p.id) : -1;
+    return {
+        type: 'vote_phase', exhibit: H.ex + 1, total: H.order.length,
+        rounds: H.rounds, round: H.round + 1,
+        strokes: (artist && H.draws[artist]) || [],
+        cat: pr.cat, date: pr.date, med: pr.med,
+        isArtist: !!(p && p.id === artist),
+        entries, myKey: mineIdx >= 0 ? mineIdx : null,
+        myVote: p ? p.vote : null, seconds: VOTE_SECS, ...capt()
+    };
+}
+function revealFor(p) {
+    const artist = artistOf();
+    const A = artist ? playerBy(artist) : null;
+    const voted = p && p.vote !== null ? H.keys[p.vote] : null;
+    const mine = p ? H.keys.find(k => !k.isTruth && k.author === p.id) : null;
+    const fooledBy = (voted && !voted.isTruth)
+        ? (playerBy(voted.author) || {}).name || null
+        : null;
+    return {
+        ...H.lastReveal, type: 'reveal', ...capt(),
+        my: p ? {
+            votedText: voted ? voted.text : null,
+            votedTruth: !!(voted && voted.isTruth),
+            fooledBy,
+            myLieVotes: mine ? mine.votes : 0,
+            isArtist: p.id === artist,
+            artistName: A ? A.name : null,
+            delta: p.lastDelta || 0
+        } : null
+    };
+}
+function podiumMsg() {
+    const top = k => H.players.filter(p => p[k] > 0).sort((a, b) => b[k] - a[k])[0];
+    const awards = [];
+    const a1 = top('artVotes');
+    if (a1) awards.push({ emoji: '🎨', title: 'Artist of Chaos', name: a1.name, detail: a1.artVotes + ' votes on lies about their art' });
+    const a2 = top('truths');
+    if (a2) awards.push({ emoji: '🕵️', title: 'Truth Hound', name: a2.name, detail: a2.truths + '× found the real entry' });
+    const a3 = top('fools');
+    if (a3) awards.push({ emoji: '🖋️', title: 'Silver Tongue', name: a3.name, detail: a3.fools + ' fooled' });
+    const win = H.players.slice().sort((x, y) => y.score - x.score)[0];
+    return { type: 'podium', standings: standings(), awards, winner: win ? win.name : '', players: railPlayers(), ...capt() };
+}
+function viewerSnapshot() {
+    const base = { ...capt(), players: railPlayers(), round: H.round + 1, rounds: H.rounds, phase: H.phase };
+    const artist = artistOf();
+    const pr = artist ? promptFor(artist) : null;
+    switch (H.phase) {
+        case 'lobby': return { ...lobbyMsg(), type: 'viewer_lobby' };
+        case 'draw': return {
+            type: 'viewer_draw', filled: Object.keys(H.draws).length, total: connectedPlayers().length,
+            seconds: DRAW_SECS, ...base
+        };
+        case 'title': {
+            const eligible = connectedPlayers().filter(x => x.id !== artist);
+            return {
+                type: 'viewer_title', strokes: H.draws[artist] || [],
+                exhibit: H.ex + 1, total: H.order.length,
+                cat: pr.cat, date: pr.date, med: pr.med,
+                filled: eligible.filter(x => x.title).length, need: eligible.length,
+                seconds: TITLE_SECS, ...base
+            };
+        }
+        case 'vote': {
+            const m = voteMsgFor({ id: '__tv__' });
+            return { ...m, type: 'viewer_vote' };
+        }
+        case 'reveal': return { ...H.lastReveal, type: 'viewer_reveal', my: null, ...base };
+        case 'podium': return { ...podiumMsg(), type: 'viewer_podium' };
+        default: return { ...lobbyMsg(), type: 'viewer_lobby' };
+    }
+}
+function phaseSnapshotFor(p) {
+    switch (H.phase) {
+        case 'lobby': return lobbyMsg();
+        case 'draw': return drawMsgFor(p);
+        case 'title': return titleMsgFor(p);
+        case 'vote': return voteMsgFor(p);
+        case 'reveal': return revealFor(p);
+        case 'podium': return podiumMsg();
+        default: return lobbyMsg();
+    }
+}
+function tvHostSync() { if (isTvHost) applyViewerMsg(viewerSnapshot()); }
+function hostSyncSelf(msg) { if (isTvHost) { tvHostSync(); return; } if (isHost && msg) applyMsg(msg); }
+
+// ═══════════════════════════════════════════════════════════════
+// HOST: connections
+// ═══════════════════════════════════════════════════════════════
+function setupGuestConn(conn) {
+    conn.on('open', () => { conn._role = null; });
+    conn.on('data', msg => {
+        if (conn._role === null && msg.type === 'join_viewer') {
+            conn._role = 'viewer'; viewerConns[conn.peer] = conn;
+            send(conn, viewerSnapshot()); return;
+        }
+        if (conn._role === null) { conn._role = 'player'; guestConns[conn.peer] = conn; }
+        const player = playerBy(conn.peer);
+        if (typeof notePresence === 'function') notePresence(player);
+
+        switch (msg.type) {
+            case 'join': {
+                if (typeof warnIfStale === 'function') warnIfStale(conn, msg, send);
+                const prevCap = capPlayer()?.id || null;
+                setTimeout(() => capSync(prevCap), 0);
+                const zombie = typeof claimSeat === 'function'
+                    ? claimSeat(H.players, msg, conn.peer, guestConns, H.phase === 'lobby')
+                    : H.players.find(p => msg.cid && p.cid === msg.cid && p.id !== conn.peer);
+                if (zombie) { hostRekeyPlayer(zombie, conn.peer); sJoin(); }
+                else { hostAddPlayer(conn.peer, String(msg.name || 'Player').slice(0, 16), msg.avatar); sJoin(); }
+                const p2 = playerBy(conn.peer);
+                if (p2 && msg.cid) p2.cid = msg.cid;
+                if (!p2) { send(conn, lobbyMsg()); break; }
+                if (p2.avatar) send(conn, { type: 'assigned', avatar: p2.avatar });
+                if (H.phase === 'lobby') broadcastLobby();
+                else { send(conn, phaseSnapshotFor(p2)); tvHostSync(); }
+                break;
+            }
+            case 'draw':  if (player) hostDraw(player, msg.strokes, conn); break;
+            case 'title': if (player) hostTitle(player, msg.text, conn); break;
+            case 'vote':  if (player) hostVote(player, msg.key, conn); break;
+            case 'ctl': {
+                if (!isTvHost || !player || player.id !== capPlayer()?.id) break;
+                hostCtl(msg.action, msg); break;
+            }
+        }
+    });
+    conn.on('close', () => {
+        const prevCap = capPlayer()?.id || null;
+        setTimeout(() => capSync(prevCap), 0);
+        delete guestConns[conn.peer]; delete viewerConns[conn.peer];
+        if (H.phase === 'lobby') {
+            const i = H.players.findIndex(p => p.id === conn.peer);
+            if (i >= 0) { H.players.splice(i, 1); broadcastLobby(); }
+        } else hostPresenceRecheck();
+    });
+    conn.on('error', e => console.warn('conn err', e));
+}
+
+function hostCtl(action, msg) {
+    if (action === 'start' && H.phase === 'lobby') hostStartGame();
+    else if (action === 'next' && H.phase === 'reveal') { clearHostTimers(); startExhibit(); }
+    else if (action === 'again' && H.phase === 'podium') hostNewGame();
+    else if (action === 'set' && H.phase === 'lobby' && msg.rounds) {
+        H.rounds = Math.max(1, Math.min(MAX_ROUNDS, Number(msg.rounds) || 1));
+        broadcastLobby();
+    }
+}
+function guestCtl(action, extra) {
+    if (isHost && !isTvHost) { hostCtl(action, extra || {}); return; }
+    if (hostConn) send(hostConn, { type: 'ctl', action, ...(extra || {}) });
+}
+function hostPresenceRecheck() {
+    if (!isHost) return;
+    if (H.phase === 'draw') maybeEndDraw();
+    else if (H.phase === 'title') maybeEndTitle();
+    else if (H.phase === 'vote') maybeEndVote();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ROOM + JOIN
+// ═══════════════════════════════════════════════════════════════
+function makeRoom(onOpen) {
+    forgetRoom();
+    roomCode = makeRoomCode();
+    peer = hostPeer(PFX + roomCode, {
+        onOpen: id => { myId = id; isHost = true; if (typeof watchPresence === 'function') watchPresence(hostPresenceRecheck); onOpen(); },
+        onConnection: conn => setupGuestConn(conn),
+        onFatalError: e => {
+            uiErr = 'Connection error: ' + e.message;
+            isHost = false; isTvHost = false;
+            document.body.classList.remove('viewer-mode');
+            ui = 'home'; render();
+        }
+    });
+}
+function hostGame(name) {
+    if (typeof saveRole === 'function') saveRole('phone');
+    myName = (name || '').trim().slice(0, 16) || 'Host';
+    myAvatar = fAvatar || AVATARS[0];
+    saveName(myName); localStorage.setItem('fgl-avatar', myAvatar);
+    uiErr = ''; ui = 'creating'; render();
+    makeRoom(() => { hostAddPlayer(myId, myName, myAvatar); ui = 'lobby_h'; render(); unlockAudio(); });
+}
+function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
+    uiErr = ''; ui = 'creating'; render();
+    makeRoom(() => {
+        isTvHost = true; ui = 'viewer';
+        document.body.classList.add('viewer-mode');
+        tvHostSync(); render(); unlockAudio();
+    });
+}
+function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
+    myName = (name || '').trim().slice(0, 16) || 'Player';
+    myAvatar = fAvatar || AVATARS[Math.floor(Math.random() * AVATARS.length)];
+    saveName(myName); localStorage.setItem('fgl-avatar', myAvatar);
+    uiErr = ''; ui = 'connecting'; render();
+    let connected = false;
+    joinPeer({
+        hostFullId: PFX + code.trim().toUpperCase(), attempts: 3, delayMs: 700,
+        isConnected: () => connected,
+        onReady: (p, id, hc) => {
+            peer = p; myId = id; isHost = false; hostConn = hc;
+            hostConn.on('open', () => {
+                connected = true;
+                rememberRoom(code.trim().toUpperCase(), 'player');
+                send(hostConn, { type: 'join', cid: clientId(), build: typeof BUILD !== 'undefined' ? BUILD : null, name: myName, avatar: myAvatar });
+                if (typeof startHeartbeat === 'function') startHeartbeat(() => { try { send(hostConn, { type: 'hb' }); } catch (e) {} });
+            });
+            hostConn.on('data', msg => applyMsg(msg));
+        },
+        onLost: () => { connected = false; },
+        onGiveUp: wasIn => {
+            forgetRoom();
+            uiErr = wasIn ? 'Lost connection to the game — tap Join to get back in.' : 'Could not reach room "' + code.toUpperCase() + '". Check the code and try again.';
+            ui = 'home'; D = null; render();
+        }
+    });
+}
+function joinAsViewer(code) {
+    isViewer = true; uiErr = ''; ui = 'connecting'; render();
+    let connected = false;
+    joinPeer({
+        hostFullId: PFX + code.trim().toUpperCase(), attempts: 2, delayMs: 600,
+        isConnected: () => connected,
+        onReady: (p, id, hc) => {
+            peer = p; myId = id; hostConn = hc;
+            hostConn.on('open', () => { connected = true; rememberRoom(code.trim().toUpperCase(), 'viewer'); send(hostConn, { type: 'join_viewer' }); });
+            hostConn.on('data', msg => applyViewerMsg(msg));
+        },
+        onLost: () => { connected = false; },
+        onGiveUp: wasIn => {
+            forgetRoom();
+            uiErr = wasIn ? 'Lost connection to the game.' : 'Could not reach room "' + code.toUpperCase() + '".';
+            isViewer = false; vD = null;
+            document.body.classList.remove('viewer-mode');
+            ui = 'home'; render();
+        }
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HOST FLOW
+//   lobby → draw → [ title → vote → reveal ] × one exhibit per player → podium
+// ═══════════════════════════════════════════════════════════════
+function clearHostTimers() { clearTimeout(_phaseTimeout); _phaseTimeout = null; }
+
+function hostStartGame() {
+    if (connectedPlayers().length < MIN_PLAYERS) {
+        uiErr = 'Need at least ' + MIN_PLAYERS + ' players.';
+        if (ui === 'lobby_h') render();
+        return;
+    }
+    clearHostTimers();
+    H.round = 0;
+    H.rounds = Math.max(1, Math.min(MAX_ROUNDS, H.rounds || 1));
+    H.players.forEach(p => { p.score = 0; p.truths = 0; p.fools = 0; p.artVotes = 0; p.lastDelta = 0; });
+    startDraw();
+}
+
+function startDraw() {
+    clearHostTimers();
+    H.prompts = {}; H.draws = {}; H.order = []; H.ex = -1; H.keys = []; H.lastReveal = null;
+    H.players.forEach(p => { p.title = null; p.vote = null; });
+    H.phase = 'draw';
+    sPage();
+    broadcastPlayers(p => drawMsgFor(p));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : drawMsgFor(playerBy(myId)));
+    _phaseTimeout = setTimeout(endDraw, DRAW_SECS * 1000 + 1200);
+}
+
+function hostDraw(player, strokes, conn) {
+    if (H.phase !== 'draw' || H.draws[player.id]) return;
+    H.draws[player.id] = sanitizeStrokes(strokes);
+    if (conn) send(conn, { type: 'draw_ack' });
+    else if (player.id === myId) applyMsg({ type: 'draw_ack' });
+    sSubmit();
+    broadcastViewers(viewerSnapshot()); tvHostSync();
+    maybeEndDraw();
+}
+function maybeEndDraw() {
+    if (H.phase !== 'draw') return;
+    const active = connectedPlayers();
+    if (active.length && active.every(p => H.draws[p.id])) {
+        clearHostTimers(); _phaseTimeout = setTimeout(endDraw, 800);
+    }
+}
+function endDraw() {
+    if (H.phase !== 'draw') return;
+    clearHostTimers();
+    const active = connectedPlayers();
+    // an empty frame is still a frame: nobody stalls the gallery by drawing nothing
+    active.forEach(p => { if (!H.draws[p.id]) H.draws[p.id] = []; });
+    H.order = shuffle(active.map(p => p.id));
+    H.ex = -1;
+    startExhibit();
+}
+
+function startExhibit() {
+    clearHostTimers();
+    H.ex += 1;
+    if (H.ex >= H.order.length) { endRound(); return; }
+    H.keys = [];
+    H.players.forEach(p => { p.title = null; p.vote = null; });
+    H.phase = 'title';
+    sPage();
+    broadcastPlayers(p => titleMsgFor(p));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : titleMsgFor(playerBy(myId)));
+    _phaseTimeout = setTimeout(endTitle, TITLE_SECS * 1000 + 1200);
+}
+function endRound() {
+    clearHostTimers();
+    if (H.round + 1 >= H.rounds) { showPodium(); return; }
+    H.round += 1;
+    startDraw();
+}
+
+function hostTitle(player, text, conn) {
+    if (H.phase !== 'title') return;
+    if (player.id === artistOf()) return;            // the artist never titles their own
+    if (player.title) return;
+    const t = String(text || '').trim().slice(0, 60);
+    if (!t) return;
+    player.title = t;
+    if (conn) send(conn, { type: 'title_ack' });
+    else if (player.id === myId) applyMsg({ type: 'title_ack' });
+    sSubmit();
+    broadcastViewers(viewerSnapshot()); tvHostSync();
+    maybeEndTitle();
+}
+function maybeEndTitle() {
+    if (H.phase !== 'title') return;
+    const eligible = connectedPlayers().filter(p => p.id !== artistOf());
+    if (eligible.length && eligible.every(p => !!p.title)) {
+        clearHostTimers(); _phaseTimeout = setTimeout(endTitle, 700);
+    }
+}
+function endTitle() {
+    if (H.phase !== 'title') return;
+    clearHostTimers();
+    const artist = artistOf();
+    const pr = promptFor(artist);
+    const eligible = connectedPlayers().filter(p => p.id !== artist);
+    // fill the gaps so the wall is always a full set of lies
+    eligible.forEach(p => { if (!p.title) p.title = SAFETY_TITLES[Math.floor(Math.random() * SAFETY_TITLES.length)]; });
+    const lies = eligible.map(p => ({ text: p.title, isTruth: false, author: p.id, votes: 0 }));
+    H.keys = shuffle([...lies, { text: capTitle(pr.p), isTruth: true, author: null, votes: 0 }]);
+    H.players.forEach(p => { p.vote = null; });
+    H.phase = 'vote';
+    broadcastPlayers(p => voteMsgFor(p));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : voteMsgFor(playerBy(myId)));
+    _phaseTimeout = setTimeout(endVote, VOTE_SECS * 1000 + 900);
+}
+function hostVote(player, key, conn) {
+    if (H.phase !== 'vote') return;
+    if (player.id === artistOf()) return;            // no voting on your own exhibit
+    const idx = Number(key);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= H.keys.length) return;
+    if (H.keys[idx].author === player.id) return;    // no voting for your own lie
+    if (player.vote !== null) return;
+    player.vote = idx;
+    if (conn) send(conn, { type: 'vote_ack', key: idx });
+    else if (player.id === myId) applyMsg({ type: 'vote_ack', key: idx });
+    sVote();
+    broadcastViewers(viewerSnapshot()); tvHostSync();
+    maybeEndVote();
+}
+function maybeEndVote() {
+    if (H.phase !== 'vote') return;
+    const eligible = connectedPlayers().filter(p => p.id !== artistOf());
+    if (eligible.length && eligible.every(p => p.vote !== null)) {
+        clearHostTimers(); _phaseTimeout = setTimeout(endVote, 700);
+    }
+}
+function endVote() {
+    if (H.phase !== 'vote') return;
+    clearHostTimers();
+    const artist = artistOf();
+    const A = playerBy(artist);
+    const pr = promptFor(artist);
+
+    H.keys.forEach(k => { k.votes = 0; });
+    connectedPlayers().forEach(p => {
+        if (p.id === artist || p.vote === null) return;
+        const k = H.keys[p.vote];
+        if (!k || k.author === p.id) return;
+        k.votes += 1;
+    });
+
+    H.players.forEach(p => { p.lastDelta = 0; });
+    connectedPlayers().forEach(p => {
+        if (p.id === artist) return;
+        let d = 0;
+        const voted = p.vote === null ? null : H.keys[p.vote];
+        if (voted && voted.isTruth) { d += truthPoints(); p.truths += 1; }
+        const mine = H.keys.find(k => !k.isTruth && k.author === p.id);
+        if (mine && mine.votes) { d += liePoints(mine.votes); p.fools += mine.votes; }
+        p.lastDelta = d; p.score += d;
+    });
+    // the artist is paid for confusion: a drawing that invites lies is a good drawing
+    const artVotes = H.keys.filter(k => !k.isTruth).reduce((s, k) => s + k.votes, 0);
+    if (A) {
+        const d = artistPoints(artVotes);
+        A.artVotes += artVotes; A.lastDelta = d; A.score += d;
+    }
+
+    const order = H.keys.filter(k => !k.isTruth).sort((a, b) => a.votes - b.votes)
+        .concat(H.keys.filter(k => k.isTruth));
+    const winner = H.keys.slice().sort((a, b) => b.votes - a.votes)[0];
+
+    H.lastReveal = {
+        exhibit: H.ex + 1, total: H.order.length,
+        round: H.round + 1, rounds: H.rounds,
+        strokes: H.draws[artist] || [],
+        cat: pr.cat, date: pr.date, med: pr.med,
+        truth: capTitle(pr.p),
+        artist: A ? { name: A.name, avatar: A.avatar } : null,
+        artVotes,
+        entries: order.map(k => ({
+            text: k.text, isTruth: k.isTruth, votes: k.votes,
+            author: k.author ? { name: (playerBy(k.author) || {}).name, avatar: (playerBy(k.author) || {}).avatar } : null
+        })),
+        winner: winner ? winner.text : '',
+        winnerIsTruth: !!(winner && winner.isTruth),
+        standings: standings(),
+        isLastExhibit: H.ex >= H.order.length - 1,
+        isLastRound: H.round + 1 >= H.rounds,
+        players: railPlayers()
+    };
+    H.phase = 'reveal';
+    sReveal();
+    broadcastPlayers(p => revealFor(p));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : revealFor(playerBy(myId)));
+    _phaseTimeout = setTimeout(startExhibit, REVEAL_MS);
+}
+
+function showPodium() {
+    clearHostTimers();
+    H.phase = 'podium';
+    const msg = podiumMsg();
+    broadcastPlayers(() => msg);
+    broadcastViewers({ ...msg, type: 'viewer_podium' });
+    hostSyncSelf(isTvHost ? null : msg);
+    sWin();
+    const cv = $id('confetti-cv');
+    if (cv && !REDUCED) { cv.style.display = 'block'; startConfetti(3400, CONFETTI_COLS); setTimeout(() => { cv.style.display = 'none'; }, 3600); }
+}
+function hostNewGame() {
+    clearHostTimers();
+    H.phase = 'lobby'; H.round = 0;
+    H.prompts = {}; H.draws = {}; H.order = []; H.ex = -1; H.keys = []; H.lastReveal = null;
+    H.players.forEach(p => {
+        p.score = 0; p.truths = 0; p.fools = 0; p.artVotes = 0;
+        p.title = null; p.vote = null; p.lastDelta = 0;
+    });
+    H.players = H.players.filter(p => p.id === myId ? (isHost && !isTvHost) : !!guestConns[p.id]);
+    broadcastLobby();
+    if (isHost && !isTvHost) { ui = 'lobby_h'; render(); }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHONE
+// ═══════════════════════════════════════════════════════════════
+function stopClientTimers() { clearInterval(_clientTick); _clientTick = null; }
+function startCountdown(seconds) {
+    stopClientTimers();
+    const ends = Date.now() + seconds * 1000;
+    _lastTickSec = -1;
+    _clientTick = setInterval(() => {
+        const left = Math.max(0, ends - Date.now());
+        const bar = $id('q-timebar'), num = $id('q-timenum');
+        const sec = Math.ceil(left / 1000);
+        const low = left <= 8000;
+        if (bar) bar.style.width = (left / (seconds * 1000) * 100) + '%';
+        if (num) num.textContent = sec;
+        const box = $id('q-timer');
+        if (box) box.classList.toggle('low', low);
+        if (sec !== _lastTickSec) { _lastTickSec = sec; if (low && sec > 0) sTick(); }
+        if (left <= 0) {
+            stopClientTimers();
+            if (ui === 'draw' && !drawLocked) submitDrawing();
+            else if (ui === 'title' && !(D && D.locked)) submitTitle();
+        }
+    }, 200);
+}
+function applyMsg(msg) {
+    if (!msg || !msg.type) return;
+    switch (msg.type) {
+        case 'lobby': D = msg; ui = 'lobby_g'; break;
+        case 'assigned': {
+            if (msg.avatar) {
+                fAvatar = msg.avatar;
+                try { localStorage.setItem('fgl-avatar', msg.avatar); } catch (e) {}
+                if (typeof saveAvatar === 'function') saveAvatar(msg.avatar);
+            }
+            return;
+        }
+        case 'draw_phase':
+            D = msg; ui = 'draw';
+            myStrokes = []; curStroke = null; drawLocked = !!msg.locked;
+            if (msg.locked) myStrokes = [];      // host already has it; nothing to redraw
+            render(); startCountdown(msg.seconds); return;
+        case 'draw_ack': drawLocked = true; if (D) D.locked = true; stopClientTimers(); render(); return;
+        case 'title_phase': D = msg; ui = 'title'; drafts = {}; render(); startCountdown(msg.seconds); return;
+        case 'title_ack': if (D) D.locked = true; stopClientTimers(); render(); return;
+        case 'vote_phase': D = msg; ui = 'vote'; render(); startCountdown(msg.seconds); return;
+        case 'vote_ack': if (D) D.myVote = msg.key; stopClientTimers(); render(); return;
+        case 'reveal': D = msg; ui = 'reveal'; stopClientTimers(); render(); sPlaque(); return;
+        case 'podium': D = msg; ui = 'podium'; stopClientTimers(); render(); return;
+        case 'version': if (typeof showStaleBuild === 'function') showStaleBuild(msg.host); return;
+    }
+    render();
+}
+
+// ── phone canvas input (brokenpencil's, unchanged: same stroke format) ──
+function logicalXY(cv, e) {
+    const r = cv.getBoundingClientRect();
+    return [
+        Math.max(0, Math.min(CV_W, Math.round((e.clientX - r.left) / r.width * CV_W))),
+        Math.max(0, Math.min(CV_H, Math.round((e.clientY - r.top) / r.height * CV_H)))
+    ];
+}
+function redrawSketch() {
+    const cv = $id('draw-cv');
+    if (!cv) return;
+    drawStrokes(cv, curStroke ? myStrokes.concat([curStroke]) : myStrokes);
+}
+function initSketchCanvas() {
+    const cv = $id('draw-cv');
+    if (!cv) return;
+    sizeCanvas(cv);
+    redrawSketch();
+    if (drawLocked) return;
+    cv.onpointerdown = e => {
+        if (drawLocked) return;
+        e.preventDefault();
+        try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+        const [x, y] = logicalXY(cv, e);
+        curStroke = { c: isEraser ? -1 : curPen, p: [x, y] };
+        sScribble();
+    };
+    cv.onpointermove = e => {
+        if (!curStroke) return;
+        e.preventDefault();
+        const [x, y] = logicalXY(cv, e);
+        const n = curStroke.p.length;
+        const dx = x - curStroke.p[n - 2], dy = y - curStroke.p[n - 1];
+        if (dx * dx + dy * dy < 16) return;
+        curStroke.p.push(x, y);
+        const ctx = cv.getContext('2d');
+        const sx = cv.width / CV_W, sy = cv.height / CV_H;
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.strokeStyle = curStroke.c < 0 ? '#fffdf5' : (PENS[curStroke.c] || PENS[0]);
+        ctx.lineWidth = (curStroke.c < 0 ? ERASER_W : PEN_W) * sx;
+        ctx.beginPath();
+        ctx.moveTo(curStroke.p[n - 2] * sx, curStroke.p[n - 1] * sy);
+        ctx.lineTo(x * sx, y * sy);
+        ctx.stroke();
+    };
+    const up = () => {
+        if (!curStroke) return;
+        if (curStroke.p.length === 2) curStroke.p.push(curStroke.p[0] + 1, curStroke.p[1] + 1);
+        myStrokes.push(curStroke);
+        curStroke = null;
+        redrawSketch();
+    };
+    cv.onpointerup = up;
+    cv.onpointercancel = up;
+}
+function setPen(i) { curPen = i; isEraser = false; syncToolbar(); }
+function setEraser() { isEraser = true; syncToolbar(); }
+function undoStroke() { myStrokes.pop(); redrawSketch(); }
+function clearSketch() { myStrokes = []; redrawSketch(); }
+function syncToolbar() {
+    document.querySelectorAll('.pen').forEach((el, i) => el.classList.toggle('sel', !isEraser && i === curPen));
+    const er = $id('tool-eraser');
+    if (er) er.classList.toggle('sel', isEraser);
+}
+function submitDrawing() {
+    if (drawLocked || ui !== 'draw') return;
+    if (!myStrokes.length) { uiErr = 'Draw something first — even one line is a statement.'; render(); return; }
+    uiErr = '';
+    const payload = myStrokes;
+    if (isHost && !isTvHost) hostDraw(playerBy(myId), payload, null);
+    else if (hostConn) send(hostConn, { type: 'draw', round: D ? D.round : 1, strokes: payload });
+    drawLocked = true; stopClientTimers(); render();
+}
+function submitTitle() {
+    const el = $id('title-in');
+    const text = el ? el.value.trim() : String(drafts['title-in'] || '').trim();
+    if (!text) { if (el) el.focus(); return; }
+    if (isHost && !isTvHost) hostTitle(playerBy(myId), text, null);
+    else if (hostConn) send(hostConn, { type: 'title', exhibit: D ? D.exhibit : 1, text });
+    if (D) D.locked = true;
+    stopClientTimers(); render();
+}
+function castVote(key) {
+    if (!D) return;
+    if (isHost && !isTvHost) hostVote(playerBy(myId), key, null);
+    else if (hostConn) { send(hostConn, { type: 'vote', key }); D.myVote = key; render(); }
+}
+
+// ── painting exhibits on a phone (title / vote / reveal) ──
+function paintExhibit() {
+    const cv = $id('ex-cv');
+    if (cv && D) { sizeCanvas(cv); drawStrokes(cv, D.strokes || []); }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TV
+// ═══════════════════════════════════════════════════════════════
+function stopViewerTimers() { clearInterval(_vTick); _vTick = null; }
+function startViewerCountdown(seconds) {
+    stopViewerTimers();
+    const ends = Date.now() + seconds * 1000;
+    _vTick = setInterval(() => {
+        const left = Math.max(0, ends - Date.now());
+        const bar = $id('tv-timebar'), num = $id('tv-timenum');
+        if (bar) bar.style.width = (left / (seconds * 1000) * 100) + '%';
+        if (num) num.textContent = Math.ceil(left / 1000);
+        const box = $id('tv-timer');
+        if (box) box.classList.toggle('low', left <= 8000);
+        if (left <= 0) stopViewerTimers();
+    }, 200);
+}
+function applyViewerMsg(msg) {
+    if (!msg || !msg.type) return;
+    vD = msg; ui = 'viewer';
+    stopViewerTimers();
+    document.body.classList.add('viewer-mode');
+    render();
+    if (msg.seconds) startViewerCountdown(msg.seconds);
+}
+function paintTvFrame() {
+    const cv = $id('tv-frame-cv');
+    if (cv && vD) { sizeCanvas(cv); drawStrokes(cv, vD.strokes || []); }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════════
+function hdrHTML(sub) {
+    return `<div class="top"><div class="brand">faux<em>gallery</em></div>
+        <div class="tag">${sub ? esc2(sub) : ''}</div></div>`;
+}
+function timerHTML(d, secs) {
+    return `<div class="timer" id="q-timer"><div class="tb"><i id="q-timebar" style="width:100%"></i></div>
+        <div class="tn" id="q-timenum">${d.seconds || secs}</div></div>`;
+}
+function labelHTML(d) {
+    return `<div class="label"><span class="no">${esc2(d.cat || '')}</span>
+        <span class="md">${esc2(d.date || '')} · ${esc2(d.med || '')}</span></div>`;
+}
+function frameHTML(inner, tilt) {
+    return `<div class="frame${tilt ? ' tilt-r' : ''}"><div class="sheet">${inner}</div><div class="rope"></div></div>`;
+}
+function standingsHTML(st, meName) {
+    const ranks = medalsFor(st || []);
+    return (st || []).map((r, i) => `<div class="row${r.name === meName ? ' me' : ''}">
+        <span class="av">${esc2(r.avatar || '🙂')}</span>
+        <span class="nm">${esc2(r.name)}</span>
+        <span class="sc">${(ranks[i] || 0) + 1}. ${r.score}</span></div>`).join('');
+}
+
+function render() {
+    const app = $id('app');
+    if (!app) return;
+    document.body.dataset.phase = ui;
+    if (isTvHost || isViewer || (document.body.classList.contains('viewer-mode') && vD)) { renderViewer(); return; }
+    switch (ui) {
+        case 'creating': case 'connecting':
+            return setHTML(app, `<div class="wrap"><div class="wait"><h2 style="font-size:1.3rem">${ui === 'creating' ? 'Opening the gallery' : 'Walking in'}</h2><p class="dots"></p></div></div>`);
+        case 'lobby_g': return renderLobbyG();
+        case 'lobby_h': return renderLobbyH();
+        case 'draw': return renderDraw();
+        case 'title': return renderTitle();
+        case 'vote': return renderVote();
+        case 'reveal': return renderReveal();
+        case 'podium': return renderPodium();
+        default: return renderHome();
+    }
+}
+
+function codeField(o) {
+    if (typeof roomCodeInputHTML === 'function') return roomCodeInputHTML(o);
+    return `<input id="${o.id}" type="text" maxlength="4" placeholder="4-letter code" data-room-code="${o.role}"` +
+        ` value="${esc2(o.value || '')}" style="text-transform:uppercase; letter-spacing:.3em; font-family:'Special Elite',monospace"` +
+        ` oninput="${o.setter}=this.value=this.value.toUpperCase()"` +
+        (o.onEnter ? ` onkeydown="if(event.key==='Enter'){${o.onEnter}}"` : '') + `>`;
+}
+function avatarPickerHTML() {
+    if (typeof avatarPicker === 'function') {
+        return avatarPicker({ store: 'fgl', current: fAvatar, pool: AVATARS, cls: 'avtok', label: '', btnCls: 'btn ghost sm' });
+    }
+    return `<div class="avrow">${AVATARS.slice(0, 12).map(a =>
+        `<button class="avtok${a === fAvatar ? ' sel' : ''}" style="width:44px;height:44px" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
+}
+function pickAvatar(a) {
+    fAvatar = a;
+    if (typeof saveAvatar === 'function') saveAvatar(a);
+    try { localStorage.setItem('fgl-avatar', a); } catch (e) {}
+    render();
+}
+function renderHome() {
+    const app = $id('app');
+    const fromQR = !!fCode;
+    const roleCard = typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : '';
+    const tvCard = `
+        <div class="card">
+            <div class="tag">TV / Big screen</div>
+            <button class="btn" style="margin-top:8px" onclick="hostOnTV()">🖼️ Host the gallery on this TV</button>
+            <p class="tag" style="text-align:center; margin:8px 0 10px; line-height:1.5">Shows a big QR — the first phone to join becomes 👑 Captain</p>
+            <label class="fld">…or show an existing game</label>
+            ${codeField({ role: 'viewer', id: 'home-vcode', value: fVCode, setter: 'fVCode', onEnter: 'joinAsViewer(fVCode)' })}
+            <button class="btn ghost sm" style="margin-top:8px" onclick="if(fVCode.trim()){joinAsViewer(fVCode.trim())}else{uiErr='Enter a room code.';render()}">🖼️ Open TV screen</button>
+        </div>`;
+    const youCard = `
+        <div class="card">
+            <div class="tag">Who are you?</div>
+            <input id="home-name" data-save-name maxlength="16" placeholder="Enter name" value="${esc2(fName)}"
+                ${fromQR ? 'autofocus' : ''} oninput="fName=this.value">
+            <div style="margin-top:12px">${avatarPickerHTML()}</div>
+        </div>`;
+    const joinCard = `
+        <div class="card">
+            <div class="tag">Join a gallery</div>
+            ${codeField({ role: 'player', id: 'home-code', value: fCode, setter: 'fCode', onEnter: "$id('btn-join').click()" })}
+            <button id="btn-join" class="btn" style="margin-top:12px"
+                onclick="if(fName.trim()&&fCode.trim()){joinGame(fCode,fName)}else{uiErr='Enter your name and the room code.';render()}">📱 Join with your phone</button>
+        </div>`;
+    const hostCard = `
+        <div class="card">
+            <div class="tag">Start a game</div>
+            <button class="btn" onclick="if(fName.trim()){hostGame(fName)}else{uiErr='Enter your name first.';render()}">🎨 Host &amp; play on this phone</button>
+            <p class="tag" style="text-align:center; margin:8px 0 0; line-height:1.5">3–8 players. Draw it badly. Then title it beautifully.</p>
+        </div>`;
+    const cards = typeof homeCardsHTML === 'function'
+        ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR })
+        : tvCard + youCard + joinCard + hostCard;
+    setHTML(app, `<div class="wrap">
+        ${hdrHTML('draw it badly')}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        ${roleCard}${cards}
+        <p class="tag" style="text-align:center; line-height:1.5">Everyone draws a nonsense prompt. Each drawing is hung, and the room invents a title for it — then votes for the one that sounds real.</p>
+    </div>`);
+}
+
+function renderLobbyH() {
+    const app = $id('app');
+    const n = connectedPlayers().length, can = n >= MIN_PLAYERS;
+    setHTML(app, `<div class="wrap">
+        ${hdrHTML('hosting · code ' + roomCode)}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        <div class="card">
+            <div class="tag">Room code</div>
+            <div class="room-code">${esc2(roomCode)}</div>
+            <div class="tag" style="text-align:center">Players ${n} / ${MAX_PLAYERS}</div>
+        </div>
+        <div class="card"><div class="tag" style="margin-bottom:6px">In the room</div>
+            ${H.players.map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span></div>`).join('') || '<div class="wait">Nobody yet</div>'}
+        </div>
+        ${typeof shareRoomHTML === 'function' ? shareRoomHTML(roomCode, joinURL()) : ''}
+        <div class="card flat"><div class="tag">One canvas each · every drawing gets its own exhibition</div></div>
+        <div class="card">
+            <div class="tag">Rounds</div>
+            <div class="toolbar" style="margin-top:8px">
+                <button class="tool${H.rounds === 1 ? ' sel' : ''}" style="width:auto; padding:0 12px" onclick="guestCtl('set',{rounds:1})">1 round</button>
+                <button class="tool${H.rounds === 2 ? ' sel' : ''}" style="width:auto; padding:0 12px" onclick="guestCtl('set',{rounds:2})">2 rounds</button>
+            </div>
+        </div>
+        <button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">${can ? 'Open the gallery' : 'Need ' + MIN_PLAYERS + ' players'}</button>
+    </div>`);
+}
+
+function renderLobbyG() {
+    const app = $id('app');
+    const can = D && D.canStart, cap = D && D.captain;
+    const rounds = (D && D.settings && D.settings.rounds) || 1;
+    setHTML(app, `<div class="wrap">
+        ${hdrHTML('room ' + (D ? D.room : ''))}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        <div class="card"><div class="tag">Players</div>
+            ${(D && D.players || []).map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span>${p.name === cap ? '<span class="sc">👑</span>' : ''}</div>`).join('') || '<div class="wait">Waiting…</div>'}
+        </div>
+        ${typeof shareRoomHTML === 'function' ? shareRoomHTML(D && D.room, joinURL()) : ''}
+        <div class="card flat"><div class="tag">${rounds} round${rounds === 1 ? '' : 's'} · one canvas each · titles, then votes</div></div>
+        ${cap === myName || (D && D.canStart && !cap)
+            ? `<button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">Open the gallery</button>`
+            : `<div class="wait">Waiting for ${esc2(cap || 'the host')} to start<span class="dots"></span></div>`}
+    </div>`);
+}
+
+function renderDraw() {
+    const app = $id('app');
+    const d = D || {};
+    const locked = drawLocked || d.locked;
+    setHTML(app, `<div class="wrap">
+        ${hdrHTML('draw · ' + (d.round || 1) + ' of ' + (d.rounds || 1))}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        ${locked ? '' : timerHTML(d, DRAW_SECS)}
+        <div class="card">
+            <div class="tag">Draw this</div>
+            <div style="font-family:'Archivo Black',sans-serif; font-size:1.32rem; line-height:1.15; margin:5px 0 8px; text-transform:uppercase">${esc2(d.prompt || '')}</div>
+            ${labelHTML(d)}
+        </div>
+        ${frameHTML(`<canvas id="draw-cv" class="sketch"></canvas>`)}
+        ${locked
+            ? `<div class="card" style="margin-top:12px"><div class="tag">Hung</div><p style="margin:6px 0 0; font-weight:800">Your canvas is on the wall. Now the room invents a title for it.</p></div>`
+            : `<div class="card" style="margin-top:12px">
+                <div class="toolbar">
+                    ${PENS.map((c, i) => `<button class="pen" style="background:${c}" onclick="setPen(${i})" aria-label="pen ${i + 1}"></button>`).join('')}
+                    <button class="tool" id="tool-eraser" onclick="setEraser()" aria-label="eraser">🧽</button>
+                    <button class="tool" onclick="undoStroke()" aria-label="undo">↶</button>
+                    <button class="tool" onclick="clearSketch()" aria-label="clear">✕</button>
+                </div>
+                <button class="btn" style="margin-top:11px" onclick="submitDrawing()">Hang it</button>
+               </div>`}
+    </div>`);
+    if (!locked) { initSketchCanvas(); syncToolbar(); }
+}
+
+function renderTitle() {
+    const app = $id('app');
+    const d = D || {};
+    if (d.isArtist) {
+        setHTML(app, `<div class="wrap">
+            ${hdrHTML('exhibit ' + (d.exhibit || 1) + ' of ' + (d.total || 1))}
+            ${timerHTML(d, TITLE_SECS)}
+            ${labelHTML(d)}
+            ${frameHTML(`<canvas id="ex-cv" class="sketch"></canvas>`)}
+            <div class="card" style="margin-top:12px"><div class="tag">Yours, unfortunately</div>
+                <p style="margin:6px 0 0; font-weight:800">You drew this, so you cannot title it. Watch what they come up with.</p>
+                <p class="tag" style="margin-top:8px">${d.filled || 0} / ${d.need || 0} titles in</p></div>
+        </div>`);
+        paintExhibit();
+        return;
+    }
+    setHTML(app, `<div class="wrap">
+        ${hdrHTML('exhibit ' + (d.exhibit || 1) + ' of ' + (d.total || 1))}
+        ${timerHTML(d, TITLE_SECS)}
+        ${labelHTML(d)}
+        ${frameHTML(`<canvas id="ex-cv" class="sketch"></canvas>`)}
+        ${d.locked
+            ? `<div class="card" style="margin-top:12px"><div class="tag">Plaque written</div><p style="margin:6px 0 0; font-weight:800">Now the room votes on which title is the real one.</p></div>`
+            : `<div class="card" style="margin-top:12px">
+                <div class="tag">What is it called?</div>
+                <input id="title-in" type="text" maxlength="60" placeholder="${esc2(d.placeholder || 'Untitled')}"
+                    oninput="setDraft('title-in', this.value)" value="${esc2(drafts['title-in'] || '')}">
+                <button class="btn sm" style="margin-top:9px" onclick="submitTitle()">Write the plaque</button>
+                <p class="tag" style="margin:9px 0 0">Make it sound like it belongs on a wall.</p>
+               </div>`}
+    </div>`);
+    paintExhibit();
+}
+
+function renderVote() {
+    const app = $id('app');
+    const d = D || { entries: [] };
+    if (d.isArtist) {
+        setHTML(app, `<div class="wrap">
+            ${hdrHTML('exhibit ' + (d.exhibit || 1) + ' of ' + (d.total || 1))}
+            ${timerHTML(d, VOTE_SECS)}
+            ${labelHTML(d)}
+            ${frameHTML(`<canvas id="ex-cv" class="sketch"></canvas>`)}
+            <div class="card" style="margin-top:12px"><div class="tag">Your exhibit</div>
+                <p style="margin:6px 0 0; font-weight:800">No vote from the artist. You still collect ${ART_PER_VOTE} points for every vote a fake title attracts.</p></div>
+        </div>`);
+        paintExhibit();
+        return;
+    }
+    const myVote = d.myVote;
+    setHTML(app, `<div class="wrap">
+        ${hdrHTML('exhibit ' + (d.exhibit || 1) + ' of ' + (d.total || 1))}
+        ${timerHTML(d, VOTE_SECS)}
+        ${labelHTML(d)}
+        ${frameHTML(`<canvas id="ex-cv" class="sketch"></canvas>`)}
+        <div class="card" style="margin-top:12px">
+            <div class="tag">Which one is the real title?</div>
+            <div style="margin-top:8px">
+            ${(d.entries || []).map(e => {
+                const mine = d.myKey === e.key;
+                return `<button class="entry${myVote === e.key ? ' picked' : ''}${mine ? ' mine' : ''}"
+                    ${mine || myVote !== null ? 'disabled' : ''} onclick="castVote(${e.key})">${esc2(e.text)}${mine ? '<span class="who">your lie — you can’t vote for it</span>' : ''}</button>`;
+            }).join('')}
+            </div>
+            ${myVote !== null ? '<div class="wait">Vote locked<span class="dots"></span></div>' : ''}
+        </div>
+    </div>`);
+    paintExhibit();
+}
+
+function renderReveal() {
+    const app = $id('app');
+    const d = D || { entries: [], standings: [], my: null };
+    const my = d.my || {};
+    const entries = (d.entries || []).slice();
+    let verdict = '';
+    if (my.isArtist) {
+        verdict = d.artVotes
+            ? `Your drawing attracted ${d.artVotes} vote${d.artVotes === 1 ? '' : 's'} — ${ART_PER_VOTE} points each.`
+            : 'Nobody fell for a lie about your drawing. Devastating.';
+    } else if (my.votedTruth) {
+        verdict = 'You found the real entry.';
+    } else if (my.fooledBy) {
+        verdict = `Fooled by ${my.fooledBy}.`;
+    } else {
+        verdict = 'No vote cast.';
+    }
+    setHTML(app, `<div class="wrap">
+        ${hdrHTML('exhibit ' + (d.exhibit || 1) + ' of ' + (d.total || 1))}
+        ${labelHTML(d)}
+        ${frameHTML(`<canvas id="ex-cv" class="sketch"></canvas>`)}
+        <div class="card" style="margin-top:12px">
+            <div class="tag">The real entry</div>
+            <p style="margin:5px 0 0; font-weight:900; font-size:1.06rem">“${esc2(d.truth || '')}”</p>
+            ${d.artist ? `<p class="tag" style="margin-top:6px">drawn by ${esc2(d.artist.avatar)} ${esc2(d.artist.name)}</p>` : ''}
+        </div>
+        ${entries.map(e => `<div class="plaque${e.isTruth ? ' true' : ''}">
+            <span class="vt">${e.votes}</span>“${esc2(e.text)}”${e.isTruth ? ' — the real one' : e.author ? ` — ${esc2(e.author.name)}` : ''}
+        </div>`).join('')}
+        <div class="card" style="margin-top:12px">
+            <div class="tag">${esc2(verdict)}</div>
+            <div class="delta${my.delta ? '' : ' zero'}" style="margin-top:5px">${my.delta ? '+' + my.delta : '+0'}</div>
+        </div>
+        <div class="card"><div class="tag" style="margin-bottom:6px">Scores</div>${standingsHTML(d.standings || [], myName)}</div>
+        ${d.isLastExhibit && d.isLastRound ? '<div class="wait">Final standings<span class="dots"></span></div>' : '<div class="wait">Next exhibit<span class="dots"></span></div>'}
+    </div>`);
+    paintExhibit();
+}
+
+function renderPodium() {
+    const app = $id('app');
+    const d = D || { standings: [], awards: [] };
+    const st = d.standings || [];
+    const ranks = medalsFor(st);
+    const medals = ['🥇', '🥈', '🥉'];
+    setHTML(app, `<div class="wrap">
+        ${hdrHTML('the gallery closes')}
+        <div class="card"><div class="tag" style="margin-bottom:6px">Final standing</div>
+            ${st.map((r, i) => `<div class="row${r.name === myName ? ' me' : ''}">
+                <span class="av">${medals[ranks[i]] || (ranks[i] + 1)}</span>
+                <span class="nm">${esc2(r.name)}${r.name === myName ? ' (you)' : ''}</span>
+                <span class="sc">${r.score}</span></div>`).join('')}
+        </div>
+        ${(d.awards || []).map(a => `<div class="card flat"><div class="tag">${esc2(a.emoji)} ${esc2(a.title)}</div>
+            <p style="margin:4px 0 0; font-weight:800">${esc2(a.name)} — ${esc2(a.detail)}</p></div>`).join('')}
+        ${canDrive() ? `<button class="btn" onclick="guestCtl('again')">Play again</button>` : '<div class="wait">Waiting for the host…</div>'}
+    </div>`);
+}
+
+// ── TV ───────────────────────────────────────────────────────
+function renderViewer() {
+    const app = $id('app');
+    if (!vD) {
+        setHTML(app, `<div class="tv"><div class="tv-head"><div class="tv-title">Fauxgallery</div>
+            <div class="tv-sub">connecting…</div></div><div class="tv-body"><div class="tv-note">waiting for the room</div></div></div>`);
+        return;
+    }
+    const d = vD;
+    const t = d.type || 'viewer_lobby';
+    const rail = () => `<div class="tv-rail">${(d.players || []).map(p =>
+        `<span class="rp"><span>${esc2(p.avatar || '🙂')}</span>${esc2(p.name)} <b>${p.score}</b></span>`).join('')}</div>`;
+    const timer = () => `<div class="timer" id="tv-timer" style="max-width:40vw; margin:1vmin auto 0"><div class="tb"><i id="tv-timebar" style="width:100%"></i></div>
+        <div class="tn" id="tv-timenum">${d.seconds}</div></div>`;
+    const stage = () => `<div class="tv-stage">
+        <div class="frame"><div class="sheet"><canvas id="tv-frame-cv" class="sketch"></canvas></div><div class="rope"></div></div>
+        <div class="plaque" style="width:100%">${esc2(d.cat || '')} · ${esc2(d.date || '')} · ${esc2(d.med || '')}</div>
+    </div>`;
+    let body = '';
+
+    if (t === 'viewer_lobby') {
+        body = tvLobby({
+            roomCode: d.room || roomCode, joinUrl: joinURL(),
+            players: d.players || [], isTvHost: isTvHost, captainName: d.captain || null,
+            title: 'FAUXGALLERY', scanHint: 'Scan, then draw something appalling',
+            settings: (d.settings && d.settings.rounds > 1 ? 'Two rounds' : 'One round'),
+            accent: '#c9a227'
+        });
+        setHTML(app, `<div class="tv">${body}</div>`);
+        return;
+    }
+    if (t === 'viewer_draw') {
+        const n = d.total || 0, filled = d.filled || 0;
+        const slots = Array.from({ length: n }, (_, i) =>
+            `<div class="slot${i < filled ? ' done' : ''}">${i < filled ? '🖼️' : ''}</div>`).join('');
+        body = `<div class="tv-head"><div class="tv-title">The collection is being made</div>
+            <div class="tv-sub">${filled} / ${n} canvases</div></div>
+          <div class="tv-body" style="flex-direction:column; gap:2vmin">
+            <div class="tv-frames" style="max-width:70vw">${slots}</div>
+            <div class="tv-note">everyone is drawing · keep it wrong</div>
+            ${timer()}
+          </div>`;
+    } else if (t === 'viewer_title') {
+        body = `<div class="tv-head"><div class="tv-title">Exhibit ${d.exhibit} of ${d.total}</div>
+            <div class="tv-sub">${d.filled} / ${d.need} titles in</div></div>
+          <div class="tv-body">
+            ${stage()}
+            <div class="tv-wall">
+              <div class="tv-empty">Everyone except the artist is inventing a title.<br>The real one is already on the wall — nobody knows which it is yet.</div>
+              ${timer()}
+            </div>
+          </div>`;
+    } else if (t === 'viewer_vote') {
+        body = `<div class="tv-head"><div class="tv-title">Exhibit ${d.exhibit} of ${d.total}</div>
+            <div class="tv-sub">which title is real?</div></div>
+          <div class="tv-body">
+            ${stage()}
+            <div class="tv-wall">
+              ${(d.entries || []).map(e => `<div class="tv-plaque"><span class="tx">“${esc2(e.text)}”</span></div>`).join('')}
+              <div class="tv-note" style="margin-top:.6vmin">vote on your phone</div>
+              ${timer()}
+            </div>
+          </div>`;
+    } else if (t === 'viewer_reveal') {
+        body = `<div class="tv-head"><div class="tv-title">Exhibit ${d.exhibit} of ${d.total}</div>
+            <div class="tv-sub">${d.artist ? 'drawn by ' + esc2(d.artist.name) : ''}</div></div>
+          <div class="tv-body">
+            ${stage()}
+            <div class="tv-wall">
+              ${(d.entries || []).map(e => `<div class="tv-plaque${e.isTruth ? ' true' : ''}">
+                <span class="vt">${e.votes}</span>
+                <span class="tx">“${esc2(e.text)}”</span>
+                <span class="who">${e.isTruth ? 'the real one' : (e.author ? esc2(e.author.name) : '')}</span>
+              </div>`).join('')}
+            </div>
+          </div>
+          ${rail()}`;
+    } else if (t === 'viewer_podium') {
+        const st = d.standings || [];
+        const ranks = medalsFor(st);
+        body = `<div class="tv-head"><div class="tv-title">The gallery closes</div><div class="tv-sub">final</div></div>
+          <div class="tv-body" style="gap:3vmin">
+            <div class="podium-big">
+              ${st.map((r, i) => `<div class="p"><span class="rk">${(ranks[i] || 0) + 1}</span>
+                <span style="font-size:2.2vmin">${esc2(r.avatar || '🙂')}</span>
+                <span class="nm">${esc2(r.name)}</span><span class="sc">${r.score}</span></div>`).join('')}
+            </div>
+            <div class="awards">${(d.awards || []).map(a => `<div class="award"><div class="e">${esc2(a.emoji)}</div>
+              <div class="tt">${esc2(a.title)}</div><div class="nn">${esc2(a.name)}</div>
+              <div class="dd">${esc2(a.detail)}</div></div>`).join('')}</div>
+          </div>`;
+    } else {
+        body = `<div class="tv-body"><div class="tv-empty">…</div></div>`;
+    }
+    setHTML(app, `<div class="tv">${body}</div>`);
+    if (t === 'viewer_title' || t === 'viewer_vote' || t === 'viewer_reveal') paintTvFrame();
+}
+
+// resizing re-rasters every live canvas from its stroke data, which is why the
+// strokes are stored normalised rather than as pixels
+function resizeCanvases() {
+    if (ui === 'draw' && !drawLocked) { const cv = $id('draw-cv'); if (cv) { sizeCanvas(cv); redrawSketch(); } }
+    paintExhibit();
+    paintTvFrame();
+}
+window.addEventListener('resize', resizeCanvases);
+
+// ═══════════════════════════════════════════════════════════════
+// SIMULATION — bots that actually draw, so `?mode=tvsimulation` exercises
+// the canvas path end to end rather than only the text path
+// ═══════════════════════════════════════════════════════════════
+const SIM_NAMES = ['Doreen', 'Big Kev', 'Shazza', 'Gary', 'Tracey', 'Baz', 'Nev', 'Debs'];
+const SIM_TITLES = [
+    'Study for a Sunday', 'The Argument', 'Man Eating a Hat',
+    'Portrait of My Landlord', 'Still Life With Regret',
+    'Untitled (the neighbour)', 'Woman With an Unhelpful Owl',
+    'Composition in Beige', 'Two Hours I Will Not Get Back',
+    'Self Portrait, Badly', 'Monday', 'The Queue'
+];
+
+// a wobbly circle, two dots and a mouth: enough that the frames are not blank
+function simStrokes(seed) {
+    const cx = 300 + (seed * 97) % 400, cy = 260 + (seed * 53) % 220;
+    const rx = 130 + (seed * 31) % 90, ry = 110 + (seed * 17) % 80;
+    const ring = [];
+    for (let i = 0; i <= 24; i++) {
+        const a = i / 24 * Math.PI * 2;
+        ring.push(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry));
+    }
+    const out = [{ c: (seed % PENS.length), p: ring }];
+    out.push({ c: 0, p: [cx - 60, cy - 30, cx - 52, cy - 30] });
+    out.push({ c: 0, p: [cx + 52, cy - 30, cx + 60, cy - 30] });
+    out.push({ c: (seed + 2) % PENS.length, p: [cx - 55, cy + 55, cx - 20, cy + 80, cx + 25, cy + 74, cx + 58, cy + 46] });
+    out.push({ c: (seed + 4) % PENS.length, p: [cx - rx, cy + ry + 40, cx, cy + ry + 20, cx + rx, cy + ry + 40] });
+    return sanitizeStrokes(out);
+}
+
+function startSimulation(nPlayers, mode) {
+    simMode = mode === 'player' ? 'player' : 'tv';
+    roomCode = 'DEMO';
+    H.players = []; guestConns = {}; viewerConns = {};
+    const n = Math.max(MIN_PLAYERS, Math.min(nPlayers || 5, MAX_PLAYERS));
+    if (simMode === 'tv') { isHost = true; isTvHost = true; myId = '__sim_host__'; document.body.classList.add('viewer-mode'); }
+    else { isHost = true; isTvHost = false; myName = 'You'; myId = '__you__'; myAvatar = AVATARS[0]; hostAddPlayer(myId, myName, myAvatar); }
+    for (let i = H.players.length; i < n; i++) {
+        const id = '__bot_' + i;
+        hostAddPlayer(id, SIM_NAMES[i % SIM_NAMES.length], AVATARS[(i + 1) % AVATARS.length]);
+        guestConns[id] = { peer: id, send() {} };
+    }
+    broadcastLobby(); render();
+    simTimer = setTimeout(() => { if (H.phase === 'lobby') { hostStartGame(); simDrive(); } }, 1600);
+}
+function simDrive() {
+    switch (H.phase) {
+        case 'draw':   simDrawStep();  simTimer = setTimeout(simDrive, 340 + Math.random() * 200); break;
+        case 'title':  simTitleStep(); simTimer = setTimeout(simDrive, 300 + Math.random() * 200); break;
+        case 'vote':   simVoteStep();  simTimer = setTimeout(simDrive, 260 + Math.random() * 200); break;
+        case 'reveal': simTimer = setTimeout(() => { if (H.phase === 'reveal') startExhibit(); simDrive(); }, 1500); break;
+        case 'podium': simTimer = setTimeout(simRestart, 4000); break;
+        default: simTimer = setTimeout(simDrive, 700);
+    }
+}
+function simDrawStep() {
+    if (H.phase !== 'draw') return;
+    const pending = connectedPlayers().filter(p => !H.draws[p.id]);
+    if (!pending.length) return;
+    const p = pending[Math.floor(Math.random() * pending.length)];
+    hostDraw(p, simStrokes(H.players.indexOf(p) + 1), null);
+}
+function simTitleStep() {
+    if (H.phase !== 'title') return;
+    const pending = connectedPlayers().filter(p => p.id !== artistOf() && !p.title);
+    if (!pending.length) return;
+    const p = pending[Math.floor(Math.random() * pending.length)];
+    hostTitle(p, SIM_TITLES[Math.floor(Math.random() * SIM_TITLES.length)], null);
+}
+function simVoteStep() {
+    if (H.phase !== 'vote') return;
+    const artist = artistOf();
+    const pending = connectedPlayers().filter(p => p.id !== artist && p.vote === null);
+    if (!pending.length) return;
+    const p = pending[Math.floor(Math.random() * pending.length)];
+    const choices = H.keys.map((k, i) => i).filter(i => H.keys[i].author !== p.id);
+    if (!choices.length) return;
+    hostVote(p, choices[Math.floor(Math.random() * choices.length)], null);
+}
+function simRestart() {
+    hostNewGame();
+    simTimer = setTimeout(() => { if (H.phase === 'lobby') { hostStartGame(); simDrive(); } }, 1400);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════════
+(function boot() {
+    const params = new URLSearchParams(location.search);
+    const mode = (params.get('mode') || '').toLowerCase();
+    const simPlayers = parseInt(params.get('players'), 10) || 5;
+    if (mode === 'tvsimulation' || mode === 'simulation') { startSimulation(simPlayers, 'tv'); return; }
+    if (mode === 'playersimulation') { startSimulation(simPlayers, 'player'); return; }
+
+    if (!fAvatar) fAvatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+    const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    if (room) fCode = room;
+
+    const back = typeof savedRoom === 'function' ? savedRoom() : null;
+    if (back && (!room || room === back.code)) {
+        if (back.role === 'viewer') { joinAsViewer(back.code); return; }
+        joinGame(back.code, (typeof savedName === 'function' && savedName()) || 'Player');
+        return;
+    }
+    render();
+})();
+
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+</script>
+</body>
+</html>

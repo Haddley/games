@@ -114,6 +114,16 @@ for (const spec of GAMES.filter(g => !g.noTvJoin)) {
         // a TV turns up afterwards and asks to watch a room that already exists
         const tv = await tvWatches(browser, spec, host.code);
         open.push(tv);
+        // Wait for the SNAPSHOT, not merely for markup. Every viewer draws a "connecting…"
+        // placeholder first, and any placeholder longer than 200 characters satisfies a pure
+        // length check BEFORE the socket has delivered anything (fauxgallery's was) — so the
+        // length assertion then fired against a half-connected page. Asking "did it render?"
+        // is not asking "is it connected?"; this file already says so further up, and this
+        // was the case that proved it again.
+        await expect.poll(() => tv.page.evaluate(() =>
+            !!((typeof vD !== 'undefined' && vD) || (typeof D !== 'undefined' && D))),
+            { timeout: 30_000, message: `${spec.g}: the TV must be handed a snapshot of the room` })
+            .toBe(true);
         await expect.poll(() => tv.page.evaluate(() => {
             const el = document.getElementById('app');
             return el ? el.innerHTML.length : 0;
@@ -177,6 +187,16 @@ for (const spec of GAMES.filter(g => !g.noTvJoin)) {
         // ONLY NOW does a TV turn up, asking to watch a room that is already under way
         const tv = await tvWatches(browser, spec, host.code);
         open.push(tv);
+        // Wait for the SNAPSHOT, not merely for markup. Every viewer draws a "connecting…"
+        // placeholder first, and any placeholder longer than 200 characters satisfies a pure
+        // length check BEFORE the socket has delivered anything (fauxgallery's was) — so the
+        // length assertion then fired against a half-connected page. Asking "did it render?"
+        // is not asking "is it connected?"; this file already says so further up, and this
+        // was the case that proved it again.
+        await expect.poll(() => tv.page.evaluate(() =>
+            !!((typeof vD !== 'undefined' && vD) || (typeof D !== 'undefined' && D))),
+            { timeout: 30_000, message: `${spec.g}: the TV must be handed a snapshot of the room` })
+            .toBe(true);
         await expect.poll(() => tv.page.evaluate(() => {
             const el = document.getElementById('app');
             return el ? el.innerHTML.length : 0;

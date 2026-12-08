@@ -50,8 +50,19 @@ function today() {
     return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const nextToken = process.argv[2] || `${today()}-${shortHash()}`;
-const record = { token: nextToken, digest: digest(), files: SHARED };
+// Deciding the token: an explicit argument wins. Otherwise, if the shared files are
+// byte-identical to what was recorded last time, KEEP the recorded token — the token's only
+// job is to bust the cache for a changed shared script, and the date+sha form it falls back to
+// changes on every commit. Without this check, running the script "just to be safe" rewrote
+// all 30 pages and committed 30 identical-looking diffs while the digest sat unchanged, which
+// is exactly the kind of noise that makes a real re-stamp hard to spot in a log.
+const digestNow = digest();
+let prevRecord = null;
+try { prevRecord = JSON.parse(fs.readFileSync(RECORD, 'utf8')); } catch (_) {}
+const unchanged = !!(prevRecord && prevRecord.token && prevRecord.digest === digestNow);
+const nextToken = process.argv[2]
+    || (unchanged ? prevRecord.token : `${today()}-${shortHash()}`);
+const record = { token: nextToken, digest: digestNow, files: SHARED };
 
 // rewrite every page that loads a shared script
 let touched = 0;
@@ -67,6 +78,7 @@ fs.readdirSync(ROOT).filter(f => f.endsWith('.html')).forEach(file => {
 });
 
 fs.writeFileSync(RECORD, JSON.stringify(record, null, 2) + '\n');
+if (unchanged && !process.argv[2]) console.log('shared scripts unchanged since the recorded token — keeping it');
 console.log(`token ${nextToken}`);
 console.log(`digest ${record.digest}`);
 console.log(`rewrote ${touched} page(s), recorded ${path.relative(ROOT, RECORD)}`);

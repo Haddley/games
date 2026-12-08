@@ -228,7 +228,7 @@ on content plus a phase graph.
 
 ## Part 5 — What this repo already covers
 
-Measured against the 25 games in the repo, not against ambition. "Adjacent" means the
+Measured against the 28 games in the repo, not against ambition. "Adjacent" means the
 mechanic exists but the scoring engine or the joke is different — usually worth a separate
 game rather than an extension.
 
@@ -248,18 +248,20 @@ game rather than an extension.
 | Secret roles, moderator on TV (Werewolf) | `moonlightvillage` | **covered** |
 | Auction / economy | `goinggone`, `cornerthemarket` | **covered** |
 | Shedding + trick + classic card games | `lastcard`, `kingscorner`, `gofish`, `idoubtit`, `blackjack`, `liarsdice` | **covered** |
-| **Draw + fake captions (truth + fooled, on art)** | — | **missing** |
+| Draw + fake captions (truth + fooled, on art) | `fauxgallery` | **covered** (new) |
 | **Survival trivia (wrong answer costs you)** | — | **missing** |
 | **Bracket of user-made artefacts** | — | **missing** (`bracket.js` exists, unused for this) |
 | **Ordering / sorting under time** | — | **missing** |
 | **Co-operative score vs a target** | — | **missing** |
-| **Inverted scoring (reward the even split)** | — | **missing** |
+| Inverted scoring (reward the even split) | `splitsville` | **covered** (new) |
 | **Constrained writing (build a joke from supplied parts)** | — | **missing** |
 | Monologue / improv for an audience | — | missing (needs voice; high effort) |
 | Rhythm | — | missing (probably skip) |
 | Microphone audio | — | missing (expensive: needs moderation) |
 
-Six real gaps, all of them reachable with the primitives and engines documented in Part 3.
+Five real gaps, all of them reachable with the primitives and engines documented in Part 3.
+(`bigmouth`, `splitsville`, `glossary` and `fauxgallery` have each closed one since this table
+was first drawn up — a row only stays "missing" until a game actually exists.)
 
 ---
 
@@ -269,7 +271,7 @@ Names, looks and words are **ours**; only the mechanic lineage is shared, which 
 this repo has followed throughout (`fibbers` ≠ Fibbage, `bigmouth` ≠ Quiplash, `doodleparty`
 ≠ skribbl). Effort ratings are my judgement, not measurements.
 
-### 1. `fauxgallery` — draw it badly, title it beautifully
+### 1. `fauxgallery` — draw it badly, title it beautifully  ✅ **BUILT** (`fauxgallery.html`)
 *Lineage: the bluff-caption drawing game (Drawful family).* **3–8 players · Effort M**
 Everyone gets a nonsense prompt and draws it on their phone; the TV shows each drawing and
 everyone else types a **fake title**. Votes go to a title; you score for picking the real
@@ -336,7 +338,7 @@ scores for catching them.
 *Look:* a pub quiz gone wrong; beer mats, a wonky projector, chalkboard scores.
 
 **Suggested order:** `splitsville` and `glossary` (both small, both a new engine, both reuse
-`bigmouth`'s phase machine), then `fauxgallery` and `threadbare` (the two art games the repo is
+`bigmouth`'s phase machine), **then `fauxgallery` (done) and `threadbare` (the two art games the repo is
 missing), then one of the medium builds, with `lastrites` last because each minigame is its own
 project.
 

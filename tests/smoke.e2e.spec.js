@@ -13,6 +13,7 @@ const GAMES = [
     'bigmouth',
     'splitsville',
     'glossary',
+    'fauxgallery',
 ];
 
 // noise we don't care about (offline broker, missing favicon, etc.)
