@@ -707,3 +707,36 @@ test('The Odd Sheep rekeys its id-keyed state too', () => {
     assert.match(sheep, /if \(zombie\) hostRekeyPlayer\(zombie, conn\.peer\)/);
     assert.doesNotMatch(sheep, /zombie\.id = conn\.peer/);
 });
+
+// ── the one game that keeps its own cast ─────────────────────────────────────
+test('plumptrek keeps its own piece picker, and this stays a decision rather than a gap', () => {
+    // Every other game draws from common.js's emoji POOL and remembers it in the shared avatar
+    // key. Plump Trek's token is a sprite with SEAT semantics (taken/mine, stacking, facing),
+    // so the shared pool genuinely cannot express it — see the comment above piecePickerHTML.
+    // These assertions are what stop a future "standardise all the pickers" pass from deleting
+    // the sprite art, and equally stop the exception spreading by accident.
+    //
+    // Comments are stripped first: the explanatory comment above the picker necessarily NAMES
+    // the shared picker and the shared key, and checking raw source would fail on its own
+    // documentation. (It did, once.)
+    const CODE = SCRIPT.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+
+    // 1. it does not use, or shadow, the shared emoji picker
+    assert.doesNotMatch(CODE, /avatarPicker\s*\(/,
+        'plumptrek must not call the shared emoji picker — its cast is sprites');
+    assert.doesNotMatch(CODE, /function\s+avatarPicker\w*\s*\(/,
+        'declaring the shared picker name would shadow common.js and defeat typeof guards');
+    assert.match(CODE, /function piecePickerHTML\(/, 'it keeps its own, distinctly named picker');
+
+    // 2. it does not read the shared emoji key — a piece is a seat, not a badge
+    assert.doesNotMatch(CODE, /games-avatar/);
+    assert.doesNotMatch(CODE, /savedAvatar\s*\(/);
+
+    // 3. what MUST follow a player everywhere is their name, and that uses the shared keys
+    assert.match(CODE, /savedName\(\)/, 'the shared name is the launcher promise');
+    assert.match(CODE, /saveName\(/, '…and it is written back');
+    assert.match(HTML, /data-save-name/, 'the name field is marked for the launcher round-trip');
+
+    // 4. the seat persists across sessions in this game's own key — same promise, own pool
+    assert.match(CODE, /trek-seat/, 'the chosen piece survives a refresh');
+});

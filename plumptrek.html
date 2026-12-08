@@ -2858,7 +2858,24 @@ function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
 // anyone else has, so nothing is disabled and the pick is a WISH — the host settles it (see
 // hostAddPlayer). In the lobby we do know, so taken pieces are shown crossed out and are
 // not tappable, and the piece you actually hold is the selected one. Same picker, told more.
-function avatarPickerHTML(opts) {
+//
+// WHY THIS GAME KEEPS ITS OWN CAST. Every other game picks from common.js's emoji POOL and
+// remembers it in `games-avatar`. This one cannot, and it is not an oversight:
+//   • the token is a sprite off sprites/trekkers.png, not an emoji, and the sprite IS the
+//     piece — it walks, flinches, faces its direction of travel and stacks on a square;
+//   • a piece is a SEAT, with taken/mine semantics, so it is chosen inside a room where the
+//     host settles collisions — an identity chip has none of that;
+//   • the cast is 30 pieces whose colours are spread around the colour wheel and pinned by
+//     unit tests, so a 54-emoji pool cannot express it.
+// What must still follow a player everywhere — their NAME — does: savedName / saveName /
+// data-save-name are the shared keys. The seat follows too, in this game's own `trek-seat`.
+// unit/plumptrek.test.js asserts both halves, so neither can drift quietly.
+//
+// It is called piecePickerHTML rather than sharing the emoji picker's name, because declaring
+// a function under that name would SHADOW common.js's. A `typeof picker === 'function'` guard
+// is the house idiom for surviving a stale shared script, and a shadowing declaration answers
+// it with the wrong implementation instead of falling through.
+function piecePickerHTML(opts) {
     const o = opts || {};
     const taken = new Set(o.taken || []);
     const mine = o.mine != null ? o.mine : fSeat;
@@ -2937,7 +2954,7 @@ function renderHome() {
             <input type="text" maxlength="16" placeholder="Enter name" value="${esc(fName)}"
                 ${fromQR ? 'autofocus' : ''} data-save-name oninput="fName=this.value">
         </div>
-        ${avatarPickerHTML()}
+        ${piecePickerHTML()}
     </div>`;
     const joinCard = `
     <div class="card${fromQR ? ' highlight' : ''}">
@@ -3018,7 +3035,7 @@ function renderLobbyH() {
         <div class="slbl">Players (${H.players.length}/${MAX_PLAYERS})</div>
         ${pList}
     </div>
-    <div class="card">${avatarPickerHTML({ taken: H.players.map(p => p.seat),
+    <div class="card">${piecePickerHTML({ taken: H.players.map(p => p.seat),
                                            mine: (H.players.find(p => p.id === myId) || {}).seat })}</div>
     <div class="card">
         <div class="slbl">Settings</div>
@@ -3043,7 +3060,7 @@ function renderLobbyG() {
         <div class="slbl">Room ${esc(D.roomCode || '')} — Players (${(D.players || []).length}/${MAX_PLAYERS})</div>
         ${pList}
     </div>
-    <div class="card">${avatarPickerHTML({ taken: D.taken || [], mine: mySeatNow(D) })}</div>
+    <div class="card">${piecePickerHTML({ taken: D.taken || [], mine: mySeatNow(D) })}</div>
     <div class="card">${typeof shareRoomHTML === 'function' ? shareRoomHTML(D.roomCode || roomCode, joinURL()) : ''}</div>
     ${cap ? `
     <div class="card highlight">

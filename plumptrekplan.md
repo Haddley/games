@@ -176,6 +176,26 @@ take a step or flinch. They're now frames off one CC0 sprite sheet, with:
 There is no emoji avatar any more; the sprite is the piece. Full reference:
 `llmwiki/sprites-and-licensing.md`.
 
+**So this is the one game that does NOT use common.js's shared emoji pool.** That is a
+decision, not a gap, and it is written down in the code too (above `piecePickerHTML`):
+
+- the token is a sprite, not an emoji, and the sprite *is* the piece — it walks, flinches,
+  faces its direction of travel and stacks on a square;
+- a piece is a **seat** with taken/mine semantics, settled by the host inside a room, which an
+  identity chip has no equivalent of;
+- the 30-piece cast has colours spread around the colour wheel and is pinned by unit tests, so
+  a 54-emoji pool cannot express it.
+
+What must follow a player into every game — their **name** — does: `savedName` / `saveName` /
+`data-save-name` are the shared keys. The chosen piece also survives a refresh, in this game's
+own `trek-seat`. `unit/plumptrek.test.js` asserts both halves, so a later "standardise the
+pickers" pass fails loudly instead of quietly deleting the sprite art.
+
+The picker is named `piecePickerHTML`, not `avatarPickerHTML`: declaring a function under the
+shared picker's name would shadow `common.js`'s, and a `typeof picker === 'function'` guard —
+the house idiom for surviving a stale shared script — would then be answered by the wrong
+implementation rather than falling through.
+
 **Staying on board.** The plan said "nothing may stall the room" and listed the timeouts;
 playing it for real found three ways it stalled anyway, all now fixed and tested:
 
