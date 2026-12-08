@@ -1081,6 +1081,7 @@ function makeRoom(onOpen) {
 }
 
 function hostGame(name) {
+    if (typeof saveRole === 'function') saveRole('phone');
     myName = name.trim().slice(0, 16) || 'Host';
     myAvatar = fAvatar || AVATARS[0];
     saveName(myName);
@@ -1094,6 +1095,7 @@ function hostGame(name) {
 }
 
 function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
     uiErr = ''; ui = 'creating'; render();
     makeRoom(() => {
         isTvHost = true;
@@ -1105,6 +1107,7 @@ function hostOnTV() {
 
 // ── Guest ──
 function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
     myName = name.trim().slice(0, 16) || 'Player';
     myAvatar = fAvatar || AVATARS[Math.floor(Math.random() * AVATARS.length)];
     saveName(myName);
@@ -1735,7 +1738,7 @@ function renderHome() {
     return `
     ${hdrHTML('2–12 players · read the story · answer in secret')}
     ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
-    ${tvCard}${youCard}${joinCard}${hostCard}`;
+    ${typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : ''}${typeof homeCardsHTML === 'function' ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR }) : tvCard + youCard + joinCard + hostCard}`;
 }
 
 function renderCustomEditorHTML() {

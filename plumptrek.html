@@ -1482,6 +1482,7 @@ function makeRoom(onOpen) {
     });
 }
 function hostGame(name) {
+    if (typeof saveRole === 'function') saveRole('phone');
     myName = name.trim().slice(0, 16) || 'Host';
     mySeat = fSeat;
     saveName(myName);
@@ -1489,10 +1490,12 @@ function hostGame(name) {
     makeRoom(() => { hostAddPlayer(myId, myName, mySeat); ui = 'lobby_h'; render(); });
 }
 function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
     uiErr = ''; ui = 'creating'; render();
     makeRoom(() => { isTvHost = true; document.body.classList.add('viewer-mode'); tvHostSync(); render(); });
 }
 function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
     myName = name.trim().slice(0, 16) || 'Player';
     mySeat = fSeat;
     saveName(myName);
@@ -2983,7 +2986,8 @@ function renderHome() {
     return `
     ${hdrHTML('roll · chaos · trophy')}
     ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
-    ${tvCard}${youCard}${joinCard}${hostCard}
+    ${typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : ''}
+    ${typeof homeCardsHTML === 'function' ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR }) : tvCard + youCard + joinCard + hostCard}
     <div class="credit">💡 Inspired by <b>Chungus Odyssey 2</b> — an original game, not affiliated with it.<br>
         Trekker sprites by <a href="https://kenney.nl" target="_blank" rel="noopener">Kenney</a> (CC0 1.0, public domain).</div>`;
 }

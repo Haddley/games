@@ -1643,6 +1643,7 @@ function setupGuestConn(conn) {
 
 // ── Host game ──
 function hostGame(name) {
+    if (typeof saveRole === 'function') saveRole('phone');
     myName = name.trim().slice(0, 16) || 'Host';
     saveName(myName);
     uiErr = '';
@@ -1660,6 +1661,7 @@ function hostGame(name) {
 
 // ── Guest ──
 function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
     myName = name.trim().slice(0, 16) || 'Player';
     saveName(myName);
     uiErr = '';
@@ -1776,6 +1778,7 @@ function joinAsViewer(code) {
 // ── TV host: this screen creates and runs the party; phones control it.
 //    The first player to join is the captain and starts rounds. ──
 function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
     uiErr = '';
     ui = 'creating';
     render();
@@ -2331,10 +2334,8 @@ function renderHome() {
     </div>`;
     return `
     ${hdrHTML('1–8 players · phones are controllers')}
-    ${tvCard}
-    ${youCard}
-    ${joinCard}
-    ${hostCard}
+    ${typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : ''}
+    ${typeof homeCardsHTML === 'function' ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR }) : tvCard + youCard + joinCard + hostCard}
     ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}`;
 }
 

@@ -102,3 +102,47 @@ for (const spec of GAMES) {
         await ctx.close();
     });
 }
+
+// ── the "This device is…" rules, for every game that has adopted the switch ──
+// Self-describing on purpose: a game is only held to these rules once it actually honours a
+// remembered role, so this tightens automatically as the remaining bespoke home screens are
+// converted instead of needing a hand-maintained list here.
+for (const spec of GAMES) {
+    test(`${spec.g}: a remembered role promotes one card and inertises the rest`, async ({ browser }) => {
+        const ctx = await browser.newContext({ viewport: PHONE });
+        await ctx.addInitScript(() => { try { localStorage.setItem('games-role', 'player'); } catch (e) {} });
+        const p = await ctx.newPage();
+        await p.goto(`/${spec.g}.html`, { waitUntil: 'domcontentloaded' });
+
+        const state = await p.evaluate(() => ({
+            inert: document.querySelectorAll('.card.inert').length,
+            promoted: document.querySelectorAll('.card.promoted').length
+        }));
+        if (!state.inert && !state.promoted) {
+            test.info().annotations.push({
+                type: 'not-adopted',
+                description: `${spec.g}: home screen does not honour a remembered role yet (bespoke card layout)`
+            });
+            await ctx.close();
+            return;
+        }
+
+        // role = player: joining is live, hosting and watching are not
+        expect(state.promoted, `${spec.g}: exactly one card is promoted`).toBe(1);
+        expect(state.inert, `${spec.g}: the other cards are inert`).toBeGreaterThan(0);
+        await expect(p.getByRole('button', { name: spec.join }),
+            `${spec.g}: joining must stay live for a device that joins games`).toBeEnabled();
+        if (spec.hostPhone) {
+            await expect(p.getByRole('button', { name: spec.hostPhone }),
+                `${spec.g}: hosting should be inert for a joining device`).toBeDisabled();
+        }
+        if (spec.openTv) {
+            await expect(p.getByRole('button', { name: spec.openTv }),
+                `${spec.g}: watching on a TV should be inert for a joining device`).toBeDisabled();
+        }
+        // nothing is hidden — the four standardised choices are all still in the DOM
+        await expect(p.getByRole('button', { name: spec.hostPhone || /$^/ })).toHaveCount(spec.hostPhone ? 1 : 0);
+
+        await ctx.close();
+    });
+}

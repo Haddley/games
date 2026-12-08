@@ -708,6 +708,97 @@ function hostInviteHTML(code, joinUrl) {
     return `<div class="qr-box">${qr}</div>${shareRoomHTML(c, url)}`;
 }
 // ═══════════════════════════════════════════════════════════════════════════
+// "THIS DEVICE IS…" — which of the four home-screen choices this device is for
+// ═══════════════════════════════════════════════════════════════════════════
+// The role is DECLARED, never sniffed: a browser cannot tell a TV from a desktop, and the
+// case that matters most — a laptop on an HDMI cable — is byte-for-byte a desktop. So each
+// game records the choice the player makes (see saveRole) and the home screen arranges
+// itself around it: the role's card is promoted and the rest go inert.
+//
+// Nothing is ever hidden. An inert card is dimmed and unclickable, so you can still see the
+// device has other modes and that the switch above is how to get to them. The switch is
+// never inert in any state — it is the only way back.
+const ROLE_KEYS = ['tv', 'phone', 'player'];
+const ROLE_META = {
+    tv:     { icon: '📺', label: 'Big screen', card: 'tv',   live: ['tv'] },
+    phone:  { icon: '🗣️', label: 'Host here',  card: 'host', live: ['you', 'host'] },
+    player: { icon: '📱', label: 'Join games', card: 'join', live: ['you', 'join'] }
+};
+const ROLE_ORDER = {
+    '':       ['tv', 'you', 'join', 'host'],
+    tv:       ['tv', 'you', 'join', 'host'],
+    phone:    ['you', 'host', 'join', 'tv'],
+    player:   ['you', 'join', 'host', 'tv']
+};
+function isRoleKey(r) { return ROLE_KEYS.indexOf(r) >= 0; }
+function currentRole() { const r = savedRole(); return isRoleKey(r) ? r : ''; }
+function setRoleGlobal(r) { saveRole(r); if (typeof render === 'function') render(); }
+
+function _ensureRoleStyle() {
+    if (typeof document === 'undefined' || document.getElementById('role-style')) return;
+    const st = document.createElement('style');
+    st.id = 'role-style';
+    st.textContent = `
+.role-card .role-seg { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.role-card .role-seg button { flex:1 1 auto; min-width:6.2rem; padding:9px 10px; font:inherit;
+  font-size:.85rem; font-weight:800; cursor:pointer; border-radius:10px;
+  border:2px solid var(--border2, rgba(255,255,255,.28));
+  background:var(--surface, rgba(255,255,255,.06)); color:var(--ink, #eee); }
+.role-card .role-seg button.on { border-color:var(--accent, #ffc531);
+  background:var(--accent, #ffc531); color:#20130a; }
+.role-card .role-hint { font-size:.72rem; opacity:.72; margin-top:9px; line-height:1.5; }
+.card.promoted { outline:2px solid var(--accent, #ffc531); outline-offset:-2px; }
+.card.inert { opacity:.45; filter:saturate(.45); }
+.card.inert * { pointer-events:none; }`;
+    document.head.appendChild(st);
+}
+
+// The switch card. Returns '' when hidden (e.g. arriving on a ?room= link, where the player
+// has already been told what to do).
+function roleSwitchHTML(opts) {
+    const o = opts || {};
+    if (o.hidden || typeof savedRole !== 'function') return '';
+    _ensureRoleStyle();
+    const cur = currentRole();
+    const btns = ROLE_KEYS.map(k => {
+        const m = ROLE_META[k];
+        return `<button type="button" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}"` +
+            ` onclick="setRoleGlobal('${k}')">${m.icon} ${m.label}</button>`;
+    }).join('');
+    return `<div class="card role-card${cur ? '' : ' flat'}">
+        <div class="slbl tag">This device is…</div>
+        <div class="role-seg">${btns}</div>
+        <div class="role-hint">Remembered on this device. Switch it if this screen is doing something else today.</div>
+    </div>`;
+}
+
+// Order the four standardised cards for the remembered role, promoting the role's own card
+// and making the rest inert. cards: { tv, you, join, host }.
+//   opts.silent — arriving on a ?room= link: ignore the remembered role entirely. The role
+//   card is hidden there, so a device remembered as 'tv' would otherwise have the Join card
+//   greyed out with no visible way to change it, and the link would be dead on arrival.
+function homeCardsHTML(cards, opts) {
+    const o = opts || {};
+    const role = o.silent ? '' : currentRole();
+    const order = ROLE_ORDER[role] || ROLE_ORDER[''];
+    const meta = role ? ROLE_META[role] : null;
+    return order.map(k => {
+        const html = (cards && cards[k]) || '';
+        if (!html) return '';
+        if (meta && k === meta.card) {
+            return html.replace('<div class="card', '<div class="card promoted');
+        }
+        if (meta && meta.live.indexOf(k) < 0) {
+            return html
+                .replace('<div class="card', '<div class="card inert" aria-disabled="true"')
+                .replace(/<button /g, '<button disabled ')
+                .replace(/<input /g, '<input disabled ');
+        }
+        return html;
+    }).join('');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // ROOM CODE FIELD — one widget, two destinations
 // ═══════════════════════════════════════════════════════════════════════════
 // Every home screen asks for a 4-letter code twice: once to WATCH an existing room on a
