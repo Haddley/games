@@ -1450,7 +1450,14 @@ function resolveAvatar() {
   const shared = typeof savedAvatar === 'function' ? savedAvatar() : '';
   const legacy = localStorage.getItem('bm-avatar') || '';
   for (const cand of [shared, legacy]) if (cand && AVATARS.indexOf(cand) >= 0) return cand;
-  return AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  // Nothing usable, so choose — and KEEP IT. The random pick used to be thrown away, so the
+  // face changed on every single refresh until the player deliberately tapped one.
+  const picked = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  try { localStorage.setItem('bm-avatar', picked); } catch (e) {}
+  // Written to this game's own key ONLY, deliberately not saveAvatar(): the shared key may
+  // legitimately hold a token from another game's cast (🐄 from herdmind), and overwriting it
+  // here would destroy that player's choice in the game that actually understands it.
+  return picked;
 }
 
 function renderLobbyH() {

@@ -396,3 +396,25 @@ test('two phones remembering the same face still get different seats', async ({ 
 
     await Promise.all([tv, ...phones.map(x => x.ctx)].map(x => x.close ? x.close() : x));
 });
+
+// Reported from use: the face changed on every refresh. The random pick was never written
+// anywhere, so a player who had not deliberately tapped a token got a new one each load.
+test('the assigned face survives a refresh', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: PHONE });
+    const p = await ctx.newPage();
+    const face = () => p.evaluate(() => (typeof fAvatar === 'string' ? fAvatar : null));
+
+    await p.goto('/bigmouth.html', { waitUntil: 'domcontentloaded' });
+    const first = await face();
+    expect(first, 'a face is assigned on first visit').toBeTruthy();
+
+    for (let i = 0; i < 3; i++) {
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        expect(await face(), `the face changed on reload #${i + 1}`).toBe(first);
+    }
+    // and the picker still shows it as the current choice
+    expect(await p.evaluate(() => [...document.querySelectorAll('.avtok.sel')].map(x => x.textContent.trim())),
+        'the picker must still mark the remembered face').toEqual([first]);
+
+    await ctx.close();
+});
