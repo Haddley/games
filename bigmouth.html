@@ -419,7 +419,7 @@ let ui = 'home';   // home|creating|connecting|lobby_h|lobby_g|write|vote|pair_r
 let uiErr = '';
 let fName = (typeof savedName === 'function' ? savedName() : '');
 let fAvatar = localStorage.getItem('bm-avatar') || '';
-let fCode = '';
+let fCode = '', fVCode = '';
 let D = null, vD = null;
 // In-progress typing. Every render rebuilds the DOM, so without this a phone that
 // re-renders mid-write (e.g. the ack for answer #1 arriving while #2 is half-typed)
@@ -762,6 +762,7 @@ function hostOnTV() {
   uiErr = ''; ui = 'creating'; render();
   makeRoom(() => {
     isTvHost = true;
+    ui = 'viewer';
     document.body.classList.add('viewer-mode');
     tvHostSync(); render(); unlockAudio();
   });
@@ -780,7 +781,7 @@ function joinGame(code, name) {
       hostConn.on('open', () => {
         connected = true;
         rememberRoom(code.trim().toUpperCase(), 'player');
-        send(hostConn, { type: 'join', cid: clientId(), name: myName, avatar: myAvatar });
+        send(hostConn, { type: 'join', cid: clientId(), build: typeof BUILD !== 'undefined' ? BUILD : null, name: myName, avatar: myAvatar });
         if (typeof startHeartbeat === 'function') startHeartbeat(() => { try { send(hostConn, { type: 'hb' }); } catch (e) {} });
       });
       hostConn.on('data', msg => applyMsg(msg));
@@ -1167,6 +1168,8 @@ function applyMsg(msg) {
     case 'lash_reveal': D = msg; ui = 'lash_reveal'; stopClientTimers(); render(); return;
     case 'podium': D = msg; ui = 'podium'; stopClientTimers(); render(); return;
     case 'wait': D = msg; ui = 'vote'; render(); return;
+    // host says this phone is running an older copy — say so plainly, offer the reload
+    case 'version': if (typeof showStaleBuild === 'function') showStaleBuild(msg.host); return;
   }
   render();
 }
@@ -1220,6 +1223,7 @@ function startViewerCountdown(seconds) {
 function applyViewerMsg(msg) {
   if (!msg || !msg.type) return;
   vD = msg;
+  ui = 'viewer';          // NOT 'connecting' — a TV that attached mid-game has arrived
   stopViewerTimers();
   document.body.classList.add('viewer-mode');
   render();
@@ -1271,25 +1275,53 @@ function render() {
   }
 }
 
+// Home screen follows the repo-wide standardised layout (commit 0cff424):
+// TV first, phone-host demoted, and the exact button wording every other game
+// uses — tests/games.js matches on "Host the party on this TV",
+// "Host & play on this phone", "Join with your phone" and "Open TV screen".
 function renderHome() {
   const app = $id('app');
-  const av = avatarPickerHTML();
+  const fromQR = !!fCode;
+  const tvCard = `
+    <div class="card">
+      <div class="tag">TV / Big Screen</div>
+      <button class="btn" style="margin-top:8px" onclick="hostOnTV()">📺 Host the party on this TV</button>
+      <p class="tag" style="text-align:center; margin:8px 0 10px; line-height:1.5">Shows a big QR code — the first phone to join becomes 👑 Captain</p>
+      <label class="fld">…or show an existing game</label>
+      <input id="home-vcode" maxlength="4" placeholder="4-letter code" value="${esc(fVCode)}"
+        oninput="fVCode=this.value=this.value.toUpperCase()"
+        onkeydown="if(event.key==='Enter')joinAsViewer(fVCode)">
+      <button class="btn ghost sm" style="margin-top:8px"
+        onclick="if(fVCode.trim()){joinAsViewer(fVCode.trim())}else{uiErr='Enter a room code.';render()}">📺 Open TV screen</button>
+    </div>`;
+  const youCard = `
+    <div class="card">
+      <div class="tag">Who are you?</div>
+      <input id="home-name" data-save-name maxlength="16" placeholder="Enter name" value="${esc(fName)}"
+        ${fromQR ? 'autofocus' : ''} oninput="fName=this.value">
+      <div style="margin-top:12px">${avatarPickerHTML()}</div>
+    </div>`;
+  const joinCard = `
+    <div class="card${fromQR ? ' flat' : ''}">
+      <div class="tag">Join a game</div>
+      <input id="home-code" maxlength="4" placeholder="4-letter code" value="${esc(fCode)}"
+        style="text-transform:uppercase; letter-spacing:.3em; font-family:'JetBrains Mono',monospace"
+        oninput="fCode=this.value=this.value.toUpperCase()"
+        onkeydown="if(event.key==='Enter')$id('btn-join').click()">
+      <button id="btn-join" class="btn" style="margin-top:12px"
+        onclick="if(fName.trim()&&fCode.trim()){joinGame(fCode,fName)}else{uiErr='Enter your name and the room code.';render()}">📱 Join with your phone</button>
+    </div>`;
+  const hostCard = `
+    <div class="card">
+      <div class="tag">Start a game</div>
+      <button class="btn" onclick="if(fName.trim()){hostGame(fName)}else{uiErr='Enter your name first.';render()}">🗣️ Host &amp; play on this phone</button>
+      <p class="tag" style="text-align:center; margin:8px 0 0; line-height:1.5">3–12 players (best with 5+). No TV? This phone hosts and plays.</p>
+    </div>`;
   setHTML(app, `<div class="wrap">
     ${hdrHTML('a shouting match')}
     ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
-    <div class="card">
-      <label class="fld">Your name</label>
-      <input id="home-name" data-save-name maxlength="16" placeholder="Who's talking?" value="${esc(fName)}">
-      <div style="margin-top:12px"><label class="fld">Pick a face</label>${av}</div>
-      <button class="btn" style="margin-top:14px" onclick="hostGame($id('home-name').value)">Host on this phone</button>
-      <button class="btn ghost sm" style="margin-top:8px" onclick="hostOnTV()">Put the game on a TV</button>
-    </div>
-    <div class="card">
-      <label class="fld">Room code</label>
-      <input id="home-code" maxlength="4" placeholder="ABCD" style="text-transform:uppercase; letter-spacing:.3em; font-family:'JetBrains Mono',monospace" value="${esc(fCode)}">
-      <button class="btn" style="margin-top:12px" onclick="joinGame($id('home-code').value, $id('home-name').value)">Join the room</button>
-    </div>
-    <p class="tag" style="text-align:center; line-height:1.5">3–12 players. Everyone writes, the room decides,<br>somebody's ego takes the hit.</p>
+    ${tvCard}${youCard}${joinCard}${hostCard}
+    <p class="tag" style="text-align:center; line-height:1.5">Everyone writes, the room decides,<br>somebody's ego takes the hit.</p>
   </div>`);
 }
 function avatarPickerHTML() {
@@ -1307,12 +1339,13 @@ function renderLobbyH() {
     ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
     <div class="card">
       <div class="tag">Room code</div>
-      <div style="font-family:'Fraunces',serif; font-size:2.6rem; letter-spacing:.16em; color:var(--spot); text-align:center; margin:4px 0 10px">${esc(roomCode)}</div>
+      <div class="room-code" style="font-family:'Fraunces',serif; font-size:2.6rem; letter-spacing:.16em; color:var(--spot); text-align:center; margin:4px 0 10px">${esc(roomCode)}</div>
       <div class="tag" style="text-align:center">Players ${n} / ${MAX_PLAYERS}</div>
     </div>
     <div class="card"><div class="tag" style="margin-bottom:6px">In the room</div>
       ${H.players.map(p => `<div class="row"><span class="av">${esc(p.avatar)}</span><span class="nm">${esc(p.name)}</span></div>`).join('') || '<div class="wait">Nobody yet</div>'}
     </div>
+    ${typeof shareRoomHTML === 'function' ? shareRoomHTML(roomCode, joinURL()) : ''}
     <div class="card"><label class="fld">Rounds before the Last Lash</label>
       <div class="seg">${[1, 2, 3].map(r => `<button class="${H.settings.rounds === r ? 'on' : ''}" onclick="ctlSet({rounds:${r}})">${r}</button>`).join('')}</div>
       <label class="fld" style="margin-top:12px">Deck</label>
@@ -1337,6 +1370,7 @@ function renderLobbyG() {
       ${(D && D.players || []).map(p => `<div class="row"><span class="av">${esc(p.avatar)}</span><span class="nm">${esc(p.name)}</span>${p.name === cap ? '<span class="sc">👑</span>' : ''}</div>`).join('') || '<div class="wait">Waiting…</div>'}
     </div>
     <div class="card flat"><div class="tag">Rounds: ${D ? D.settings.rounds : 2} · Deck: ${D ? D.settings.deck : 'family'}</div></div>
+    ${typeof shareRoomHTML === 'function' ? shareRoomHTML(D && D.room, joinURL()) : ''}
     ${cap === myName || (D && D.canStart && !cap)
       ? `<button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">Start the shouting</button>`
       : `<div class="wait">Waiting for ${esc(cap || 'the host')} to start<span class="dots"></span></div>`}

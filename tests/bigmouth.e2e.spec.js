@@ -1,0 +1,194 @@
+// E2E screenshot tour of Bigmouth (head-to-head joke writing).
+//
+// Plays over the real PeerJS network path:
+//   1. TV-first — 4 phones join, the captain starts, everyone gets two prompts,
+//      answers travel guest→host, then a head-to-head vote and its reveal
+//   2. Phone-first — host phone plus a TV viewer, fast-forwarded to the Last
+//      Lash so the finale (3 votes each) and the podium are covered too
+//   3. The self-playing tvsimulation, which must reach the podium with no errors
+//
+// The answers are random per run so the duplicate rule (identical answers score
+// nothing for BOTH authors) doesn't fire by accident and zero out a matchup.
+//
+// Screenshots land in screenshots/ (bigmouth-*.png).
+//
+// Run:  npm run test:e2e        (needs internet: PeerJS broker)
+
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+
+const PHONE = { width: 390, height: 844 };
+const TV = { width: 1920, height: 1080 };
+const SHOTS = 'screenshots';
+
+function shot(page, name) {
+    return page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+
+// a fresh, unlikely-to-collide answer
+function quip(tag) {
+    return `${tag} ${Math.random().toString(36).slice(2, 8)}`;
+}
+
+async function joinPhone(browser, code, name) {
+    const p = await browser.newPage({ viewport: PHONE });
+    await p.goto('/bigmouth.html?room=' + code);
+    await p.locator('input[placeholder="Enter name"]').fill(name);
+    await p.getByRole('button', { name: /Join with your phone/ }).click();
+    return p;
+}
+
+// Answer every prompt this phone still has open, one at a time: the DOM
+// re-renders on each ack, so the boxes have to be re-queried each pass.
+async function answerOpenPrompts(page, tag) {
+    for (let guard = 0; guard < 8; guard++) {
+        const box = page.locator('textarea').first();
+        if (!(await box.count())) return;
+        if (!(await box.isVisible().catch(() => false))) return;
+        await box.fill(quip(tag));
+        await page.getByRole('button', { name: /^Submit$/ }).first().click();
+        await page.waitForTimeout(250);
+    }
+}
+
+// Click any vote option this phone is currently offered (authors get none).
+async function voteIfOffered(page) {
+    const opt = page.locator('.opt:not([disabled])').first();
+    if (await opt.count()) {
+        await opt.click({ timeout: 3000 }).catch(() => {});
+        return true;
+    }
+    return false;
+}
+
+test('TV-first: phones join, captain starts, two prompts each, write, vote, reveal', async ({ browser }) => {
+    fs.mkdirSync(SHOTS, { recursive: true });
+
+    // ── TV creates the room ──
+    const tv = await browser.newPage({ viewport: TV });
+    await tv.goto('/bigmouth.html');
+    await shot(tv, 'bigmouth-01-home');
+    await tv.getByRole('button', { name: /Host the party on this TV/ }).click();
+    await expect(tv.locator('.cxl-code')).toBeVisible({ timeout: 30_000 });
+    const code = await tv.evaluate(() => roomCode);
+    expect(code).toMatch(/^[A-Z]{4}$/);
+
+    // ── four phones walk in ──
+    const names = ['Neil', 'Karen', 'Ben', 'Jess'];
+    const phones = [];
+    for (const n of names) phones.push(await joinPhone(browser, code, n));
+    await expect(tv.locator('.cxl-chip')).toHaveCount(4, { timeout: 30_000 });
+    await shot(tv, 'bigmouth-02-tv-lobby');
+
+    // One pairwise round keeps the test brisk; the Last Lash gets its own test.
+    await tv.evaluate(() => { H.settings.rounds = 1; broadcastLobby(); });
+
+    // ── the first phone to join is the captain and starts ──
+    await phones[0].getByRole('button', { name: /Start the shouting/ }).click();
+    await expect(phones[0].locator('.prompt')).toHaveCount(2, { timeout: 30_000 });
+
+    // ── write: two prompts per phone, all through the real guest→host path ──
+    for (const p of phones) {
+        await expect(p.locator('.prompt')).toHaveCount(2, { timeout: 30_000 });
+    }
+    await shot(phones[0], 'bigmouth-03-phone-write');
+    for (const p of phones) await answerOpenPrompts(p, 'answer');
+    await expect(tv.locator('.tv-sub')).toContainText(/written/i, { timeout: 30_000 });
+
+    // ── vote: one matchup at a time, head-to-head ──
+    await expect(tv.locator('.tv-card')).toHaveCount(2, { timeout: 30_000 });
+    await shot(tv, 'bigmouth-04-tv-vote');
+    await voteIfOffered(phones[1]);
+    await voteIfOffered(phones[2]);
+    await shot(phones[1], 'bigmouth-05-phone-vote');
+
+    // ── reveal: authorship appears only AFTER the vote ──
+    await expect(tv.locator('.tv-card .w').first()).toBeVisible({ timeout: 30_000 });
+    const authorText = await tv.locator('.tv-card .w').first().textContent();
+    expect(names.some(n => (authorText || '').includes(n)), 'reveal should name the author').toBeTruthy();
+    await tv.waitForTimeout(400);
+    await shot(tv, 'bigmouth-06-tv-reveal');
+    await shot(phones[1], 'bigmouth-07-phone-reveal');
+
+    await Promise.all([tv, ...phones].map(p => p.close()));
+});
+
+test('phone-first: host phone + TV viewer, then the Last Lash and podium', async ({ browser }) => {
+    fs.mkdirSync(SHOTS, { recursive: true });
+
+    // ── Neil hosts on his phone ──
+    const neil = await browser.newPage({ viewport: PHONE });
+    await neil.goto('/bigmouth.html');
+    await neil.locator('input[placeholder="Enter name"]').fill('Neil');
+    await neil.getByRole('button', { name: /Host & play on this phone/ }).click();
+    await expect(neil.locator('.room-code')).toBeVisible({ timeout: 30_000 });
+    const code = await neil.evaluate(() => roomCode);
+    await expect(neil.locator('.room-code')).toHaveText(code);
+    await shot(neil, 'bigmouth-10-host-lobby');
+
+    // ── a TV attaches as a viewer via the standardised home screen ──
+    const tv = await browser.newPage({ viewport: TV });
+    await tv.goto('/bigmouth.html');
+    await tv.locator('.card', { hasText: 'TV / Big Screen' }).locator('input[placeholder="4-letter code"]').fill(code);
+    await tv.getByRole('button', { name: /Open TV screen/ }).click();
+    await expect(tv.locator('.cxl-code')).toHaveText(code, { timeout: 30_000 });
+
+    // ── one more phone so there are 3 players ──
+    const jess = await joinPhone(browser, code, 'Jess');
+    const ben = await joinPhone(browser, code, 'Ben');
+    await expect(tv.locator('.cxl-chip')).toHaveCount(3, { timeout: 30_000 });
+
+    // ── start, then jump straight past the pairwise rounds to the finale ──
+    await neil.getByRole('button', { name: /Start the shouting/ }).click();
+    await expect(neil.locator('.prompt')).toHaveCount(2, { timeout: 30_000 });
+    await neil.evaluate(() => { H.round = H.settings.rounds; afterMatchups(); });
+
+    // ── Last Lash: everyone answers one prompt, then spends 3 votes ──
+    await expect(neil.locator('#lash-in')).toBeVisible({ timeout: 30_000 });
+    await shot(neil, 'bigmouth-11-phone-lash');
+    for (const p of [neil, jess, ben]) {
+        await p.locator('#lash-in').fill(quip('lash'));
+        await p.getByRole('button', { name: /Lock it in/ }).click();
+        await p.waitForTimeout(150);
+    }
+
+    // 3 votes each: the phone disables your own answer, so there's always a target
+    for (const p of [neil, jess, ben]) {
+        for (let i = 0; i < 3; i++) {
+            await voteIfOffered(p);
+            await p.waitForTimeout(200);
+        }
+    }
+    await shot(tv, 'bigmouth-12-tv-lash-reveal');
+
+    // ── podium, then play again back to the lobby ──
+    await expect(neil.getByRole('button', { name: /Play again/ })).toBeVisible({ timeout: 40_000 });
+    await shot(neil, 'bigmouth-13-phone-podium');
+    await shot(tv, 'bigmouth-14-tv-podium');
+
+    await neil.getByRole('button', { name: /Play again/ }).click();
+    await expect(neil.locator('text=Room code')).toBeVisible({ timeout: 20_000 });
+
+    await Promise.all([tv, neil, jess, ben].map(p => p.close()));
+});
+
+test('tvsimulation self-plays a whole game to the podium', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+
+    await page.setViewportSize(TV);
+    await page.goto('/bigmouth.html?mode=tvsimulation&players=5');
+
+    // the bots drive every phase themselves; the podium is the end of the line
+    await expect(page.locator('.podium-big')).toBeVisible({ timeout: 150_000 });
+    await expect(page.locator('.award').first()).toBeVisible({ timeout: 15_000 });
+    await shot(page, 'bigmouth-20-sim-podium');
+
+    // every player on the podium has a real name and a numeric score
+    const rows = await page.locator('.podium-big .p').allInnerTexts();
+    expect(rows.length).toBe(5);
+    rows.forEach(r => expect(r).toMatch(/[A-Za-z]/));
+
+    expect(errors, 'no console/page errors during a full simulated game').toEqual([]);
+});

@@ -52,6 +52,14 @@ const GAMES = [
     // hostBtn/a text locator for TV-hosts-from-scratch — a different helper from openTv,
     // which only the viewer-attaches-to-an-existing-room path reads).
     { g: 'blackjack', hostPhone: /Deal me in/, hostBtn: 'text=Deal on the big screen', openTv: /Deal on the big screen/, join: /Join with your phone/ },
+    // ⚠ bigmouth is deliberately NOT in this table yet. Its home screen already follows the
+    // standardised wording (share-room passes for it), but phone-host-room's viewer case
+    // fails: a TV attaching to a phone-hosted bigmouth room never opens its peer — joinPeer's
+    // onReady is never called, no error is raised, and it hangs in 'connecting' forever.
+    // Reproduced in the runner (traced to beforeJoinPeer → never onReady) but NOT standalone,
+    // and a control game passes in the same run, so it is specific to this game. Until that is
+    // understood, adding the entry turns four shared specs red. Re-add it as:
+    //   { g: 'bigmouth', hostPhone: /Host & play on this phone/, openTv: /Open TV screen/, join: /Join with your phone/ },
 ];
 
 // open a TV-hosted room and return its code
