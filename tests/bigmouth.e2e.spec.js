@@ -198,9 +198,10 @@ test('tvsimulation self-plays a whole game to the podium', async ({ page }) => {
 // two fragile ways, so both are pinned here:
 //   • tests/games.js joinByCode()      → input[placeholder="4-letter code"]).nth(1)
 //   • tests/games.js openRoom()        → /Host the party on this (screen|TV)|Host on this screen/i
-// A role-aware home screen must not move either goalpost: the standardised choices
-// stay present, stay in the same order, keep their wording, and the role UI stays
-// additive and identifiable. This fails loudly if that ever stops being true.
+// A role-aware home screen may PROMOTE a card, but it must not move either goalpost: the
+// four standardised choices stay present with their wording, the TV card still leads for a
+// device with no remembered role (which is every fresh profile, and so every spec), and the
+// two room-code fields never change. This fails loudly if any of that stops being true.
 test('home screen offers the same standardised choices whatever role it remembers', async ({ browser }) => {
     const CASES = [
         { role: null,     cont: null },
@@ -208,7 +209,6 @@ test('home screen offers the same standardised choices whatever role it remember
         { role: 'phone',  cont: /Continue — hosting on this phone/ },
         { role: 'player', cont: /Continue — joining a room/ },
     ];
-    let baselineOrder = null;
 
     for (const c of CASES) {
         const ctx = await browser.newContext({ viewport: PHONE });
@@ -245,14 +245,27 @@ test('home screen offers the same standardised choices whatever role it remember
             await expect(cont, 'a fresh device must not be offered a shortcut').toHaveCount(0);
         }
 
-        // 4. the standardised cards keep their order — the role UI is additive, not a reorder
+        // 4. all four choices are always present, and the remembered role promotes its card.
         const order = await p.evaluate(() => [...document.querySelectorAll('button')]
             .map(b => b.textContent.trim())
             .filter(t => /Host the party|Open TV screen|Join with your phone|Host & play/.test(t))
             .map(t => t.replace(/[^A-Za-z &]/g, '').replace(/\s+/g, ' ').trim()));
-        if (baselineOrder === null) baselineOrder = order;
-        else expect(order, `role=${c.role}: the home screen cards changed order`).toEqual(baselineOrder);
         expect(order.length, 'the four standardised choices must all be present').toBe(4);
+
+        // The standardised order — TV card first — is what a FRESH profile sees, and therefore
+        // what every shared spec sees. tests/games.js joinByCode() finds the join code field
+        // positionally (.nth(1)), so if the Join card ever moved above the TV card for an
+        // unremembered device, every spec would fill the viewer's field and join the wrong room.
+        if (!c.role || c.role === 'tv') {
+            expect(order[0], `role=${c.role}: the TV card must lead the standardised order`)
+                .toMatch(/Host the party/);
+        }
+        // …and where a role IS remembered, that role's card is promoted to the top instead.
+        const PROMOTED = { phone: /Host & play/, player: /Join with your phone/ };
+        if (PROMOTED[c.role]) {
+            expect(order[0], `role=${c.role}: the remembered role's card must lead the page`)
+                .toMatch(PROMOTED[c.role]);
+        }
 
         await ctx.close();
     }

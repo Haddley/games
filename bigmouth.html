@@ -61,6 +61,7 @@ h1,h2,h3{ font-family:'Fraunces',Georgia,serif; font-weight:900; letter-spacing:
 .card{background:var(--plum); border:1px solid var(--border2); border-radius:14px;
   padding:16px; margin-bottom:12px; box-shadow:var(--sh)}
 .card.flat{box-shadow:none}
+.card.promoted{border-color:var(--spot); box-shadow:var(--sh), 0 0 0 2px var(--spot) inset}
 label.fld{display:block; font-size:.72rem; text-transform:uppercase; letter-spacing:.14em;
   color:var(--cream-dim); margin-bottom:6px; font-weight:800}
 input,textarea,select{width:100%; font-family:inherit; font-weight:700; font-size:1.05rem;
@@ -1381,10 +1382,34 @@ function renderHome() {
       <button class="btn" onclick="if(fName.trim()){hostGame(fName)}else{uiErr='Enter your name first.';render()}">🗣️ Host &amp; play on this phone</button>
       <p class="tag" style="text-align:center; margin:8px 0 0; line-height:1.5">3–12 players (best with 5+). No TV? This phone hosts and plays.</p>
     </div>`;
+  // The remembered role now actually reorders the page: its card is promoted to the top,
+  // with "Who are you?" hoisted above it when that role needs a name first (pressing
+  // "Host & play" or "Join" with no name is just an error message).
+  // With no role remembered the order is EXACTLY the standardised one (TV first) — that is
+  // what a fresh profile sees, and therefore what the shared specs see: tests/games.js
+  // joinByCode() reads input[placeholder="4-letter code"]).nth(1), so if the Join card ever
+  // drifted above the TV card for an unremembered device, every spec would quietly fill the
+  // viewer's code field and join the wrong room.
+  const CARD_BY_KEY = { tv: tvCard, you: youCard, join: joinCard, host: hostCard };
+  const ORDER_BY_ROLE = {
+    '': ['tv', 'you', 'join', 'host'],
+    tv: ['tv', 'you', 'join', 'host'],
+    phone: ['you', 'host', 'join', 'tv'],
+    player: ['you', 'join', 'host', 'tv']
+  };
+  const order = ORDER_BY_ROLE[roleNow] || ORDER_BY_ROLE[''];
+  // Accent the card your role actually promotes — not simply whatever sits first, since for
+  // phone/player the name card is hoisted above it and would otherwise take the highlight.
+  const ROLE_CARD = { tv: 'tv', phone: 'host', player: 'join' };
+  const cards = order.map(k => {
+    const html = CARD_BY_KEY[k];
+    return (roleLabel && k === ROLE_CARD[roleNow])
+      ? html.replace('<div class="card', '<div class="card promoted') : html;
+  }).join('');
   setHTML(app, `<div class="wrap">
     ${hdrHTML('a shouting match')}
     ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
-    ${roleCard}${tvCard}${youCard}${joinCard}${hostCard}
+    ${roleCard}${cards}
     <p class="tag" style="text-align:center; line-height:1.5">Everyone writes, the room decides,<br>somebody's ego takes the hit.</p>
   </div>`);
 }
