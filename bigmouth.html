@@ -1283,6 +1283,25 @@ function render() {
 // hides them, and it carries no code input, so the home screen still has exactly the
 // two "4-letter code" fields that tests/games.js' joinByCode() counts on.
 const ROLE_LABEL = { tv: 'the big screen', phone: 'hosting on this phone', player: 'joining a room' };
+// The manual override for the remembered role: a three-way switch, so a wrong guess
+// (or a device that gets passed around) can be corrected in one tap. It only sets the
+// DEFAULT — every card below stays available, nothing is hidden or locked by it.
+const ROLE_OPTS = [
+  { r: 'tv', icon: '📺', label: 'Big screen' },
+  { r: 'phone', icon: '🗣️', label: 'Host here' },
+  { r: 'player', icon: '📱', label: 'Join rooms' }
+];
+
+function roleSegHTML(current) {
+  return `<div class="seg">${ROLE_OPTS.map(o =>
+    `<button class="${o.r === current ? 'on' : ''}" aria-pressed="${o.r === current}" onclick="setRole('${o.r}')">${o.icon} ${o.label}</button>`).join('')}</div>`;
+}
+
+function setRole(r) {
+  if (typeof saveRole === 'function') saveRole(r);
+  uiErr = '';
+  render();
+}
 
 function flashField(id) {
   const el = $id(id);
@@ -1318,12 +1337,15 @@ function renderHome() {
   const app = $id('app');
   const fromQR = !!fCode;
   const roleNow = typeof savedRole === 'function' ? savedRole() : '';
-  const roleLabel = fromQR ? '' : (ROLE_LABEL[roleNow] || '');
-  const continueCard = roleLabel ? `
-    <div class="card" style="border-color:var(--spot)">
-      <div class="tag">Welcome back</div>
-      <button class="btn" style="margin-top:8px" onclick="continueAs('${roleNow}')">Continue as last time — ${esc(roleLabel)}</button>
-    </div>` : '';
+  const roleLabel = ROLE_LABEL[roleNow] || '';
+  // Hidden when arriving on a ?room= link — you have already been told what to do.
+  const roleCard = fromQR ? '' : `
+    <div class="card${roleLabel ? '' : ' flat'}"${roleLabel ? ' style="border-color:var(--spot)"' : ''}>
+      <div class="tag">This device is usually…</div>
+      <div style="margin-top:8px">${roleSegHTML(roleNow)}</div>
+      ${roleLabel ? `<button class="btn" style="margin-top:10px" onclick="continueAs('${roleNow}')">Continue — ${esc(roleLabel)}</button>` : ''}
+      <p class="tag" style="margin:9px 0 0; line-height:1.5">Remembered on this device. It only picks the default — nothing is hidden or locked.</p>
+    </div>`;
   const tvCard = `
     <div class="card">
       <div class="tag">TV / Big Screen</div>
@@ -1362,7 +1384,7 @@ function renderHome() {
   setHTML(app, `<div class="wrap">
     ${hdrHTML('a shouting match')}
     ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
-    ${continueCard}${tvCard}${youCard}${joinCard}${hostCard}
+    ${roleCard}${tvCard}${youCard}${joinCard}${hostCard}
     <p class="tag" style="text-align:center; line-height:1.5">Everyone writes, the room decides,<br>somebody's ego takes the hit.</p>
   </div>`);
 }
