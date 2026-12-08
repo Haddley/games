@@ -746,12 +746,23 @@ function _ensureRoleStyle() {
     st.id = 'role-style';
     st.textContent = `
 .role-card .role-seg { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+/* THE CHIP CARRIES ITS OWN COLOURS. It used to borrow --surface and --ink, which was a bug
+   waiting on a coincidence: in thirteen games --ink means PAPER ink (dark), so the switch drew
+   dark text on a dark panel — 1.06:1, invisible — and in the light palette it fell through to
+   the #eee fallback on a near-white chip — 1.15:1, equally invisible. One component, two ways
+   to be unreadable, across 24 games, and no unit test could see it because it depended on
+   every palette at once. (Someone found it by eye in fibbers. tests/contrast.e2e.spec.js now
+   measures every game in both palettes so the next one fails loudly.)
+   A self-owned dark chip with light text reads on ANY surface: ~9.7:1 over a white page,
+   ~16:1 over a dark one. A game that wants to theme it sets --role-chip / --role-fg. */
 .role-card .role-seg button { flex:1 1 auto; min-width:6.2rem; padding:9px 10px; font:inherit;
   font-size:.85rem; font-weight:800; cursor:pointer; border-radius:10px;
-  border:2px solid var(--border2, rgba(255,255,255,.28));
-  background:var(--surface, rgba(255,255,255,.06)); color:var(--ink, #eee); }
+  border:2px solid var(--role-border, rgba(255,255,255,.34));
+  background:var(--role-chip, rgba(14,10,22,.82)); color:var(--role-fg, #f4f0ff); }
+/* the selected chip is the accent, with dark text: every accent in this repo is a light gold,
+   and the contrast test fails if a game ever sets one dark enough to break that */
 .role-card .role-seg button.on { border-color:var(--accent, #ffc531);
-  background:var(--accent, #ffc531); color:#20130a; }
+  background:var(--accent, #ffc531); color:var(--role-on-fg, #20130a); }
 .role-card .role-hint { font-size:.72rem; opacity:.72; margin-top:9px; line-height:1.5; }
 .card.promoted { outline:2px solid var(--accent, #ffc531); outline-offset:-2px; }
 .card.inert { opacity:.45; filter:saturate(.45); }

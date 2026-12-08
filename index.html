@@ -19,6 +19,7 @@
         body.day {
             --bg: #eceaf6; --surface: rgba(255,255,255,0.90); --s2: #ffffff;
             --border: rgba(139,92,246,0.30); --text: #1a1636; --muted: #5c5684; --cyan: #0891b2;
+            --cyan-ink: #0b5f78;   /* the small-print link colour: #0891b2 is 3.1:1 on cream */
         }
         body.day::before { opacity: .5; }
         body {
@@ -87,7 +88,7 @@
         .foot { max-width: 560px; margin: 40px auto 0; color: var(--muted); font-size: .7rem; text-align: center; line-height: 1.7; }
         .foot .tm { display: block; margin-top: 8px; opacity: .62; font-size: .62rem; text-align: left; }
         .foot .art { display: block; margin-top: 6px; font-size: .68rem; opacity: .5; }
-        .foot a { color: var(--cyan); text-decoration: none; }
+        .foot a { color: var(--cyan-ink, var(--cyan)); text-decoration: none; }
         .bmc-qr { display: block; width: 150px; max-width: 100%; margin: 8px auto 0; border-radius: 6px; overflow: hidden; opacity: .85; }
         .bmc-qr:hover { opacity: 1; }
 
@@ -316,7 +317,7 @@
         <span class="art">© 2026 Neil Haddley · licensed under the
         <a href="LICENSE">Business Source License 1.1</a> — free for personal and
         educational use; converts to Apache 2.0 on 2030-12-08.</span></p>
-    <script src="common.js?v=20261209-880aaaa"></script>
+    <script src="common.js?v=20261209-ac33e54"></script>
     <script>
     // The launcher's own name + face. Both are the SAME shared keys every game already reads
     // (games-name via data-save-name, games-avatar via savedAvatar/saveAvatar), so nothing is

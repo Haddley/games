@@ -11,8 +11,8 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-    <script src="common.js?v=20261209-880aaaa"></script><script src="fx.js?v=20261209-880aaaa"></script><script src="audio.js?v=20261209-880aaaa"></script>
-    <script src="p2p.js?v=20261209-880aaaa"></script>
+    <script src="common.js?v=20261209-ac33e54"></script><script src="fx.js?v=20261209-ac33e54"></script><script src="audio.js?v=20261209-ac33e54"></script>
+    <script src="p2p.js?v=20261209-ac33e54"></script>
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -173,7 +173,8 @@
         .btn:disabled { opacity: .35; cursor: not-allowed; transform: none !important; }
         .btn-full { width: 100%; }
         .btn-p {
-            background: linear-gradient(120deg, var(--pink), #c026d3);
+            background: linear-gradient(120deg, #d4146a, #b01ec4);   /* deepened: white text needs both
+               stops under L .183, and --pink at L .228 gave 3.56:1 */
             color: #fff; box-shadow: 0 6px 20px rgba(255,45,120,0.4);
             text-shadow: 0 1px 3px rgba(0,0,0,0.3);
         }
