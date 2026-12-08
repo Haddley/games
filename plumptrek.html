@@ -7,8 +7,8 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%231a0f24' width='100' height='100' rx='20'/><text x='50' y='70' font-size='54' text-anchor='middle'>🐇</text></svg>">
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-    <script src="common.js?v=20261209-a530c4b"></script><script src="fx.js?v=20261209-a530c4b"></script><script src="audio.js?v=20261209-a530c4b"></script><script src="dice.js?v=20261209-a530c4b"></script>
-    <script src="p2p.js?v=20261209-a530c4b"></script>
+    <script src="common.js?v=20261209-880aaaa"></script><script src="fx.js?v=20261209-880aaaa"></script><script src="audio.js?v=20261209-880aaaa"></script><script src="dice.js?v=20261209-880aaaa"></script>
+    <script src="p2p.js?v=20261209-880aaaa"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,900&family=Nunito:wght@500;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
@@ -2543,12 +2543,24 @@ function trekkerHTML(pl, now) {
         ` style="--row:${row};--hue:${hue}deg;--idle:${idle}s;--dl:${beatOf(pl)}"></span>`;
 }
 
+// Only the loud feelings get a posture. A token in a list can carry ONE readable cue, and a
+// mild mood expressed as a tilt is just a crooked emoji — so the middle buckets stay calm and
+// the two extremes lean or slump. (The full five-bucket gradient is the big tokens' job: they
+// have tempo, tilt, slump and colour to spread across it.)
+const MOOD_STATE = { glum: 'gutted', elated: 'happy' };
+
 // A trekker standing still, for the places that used to show an emoji: the lobby list, the
 // "who do you want to sabotage" buttons, a finale roll-off. No idle animation — these sit in
-// lists and text, where a dozen things bobbing is noise rather than life.
+// lists and text, where a dozen things bobbing is noise rather than life. They DO wear the
+// shared token state (common.js), so a gutted piece looks gutted in the finale roll-off too.
 function miniTrekHTML(pl) {
     const [row, hue] = castOf(pl || {});
-    return `<span class="minitrk" style="--row:${row};--hue:${hue}deg;--f:6"></span>`;
+    const bucket = moodBucket(moodOf((pl || {}).id));
+    const state = (typeof tokenStateClass === 'function')
+        ? `tk-state ${tokenStateClass(MOOD_STATE[bucket] || 'calm')}`
+        : '';
+    return `<span class="${state}" style="--tk-scale-bias:.98">` +
+        `<span class="minitrk" style="--row:${row};--hue:${hue}deg;--f:6"></span></span>`;
 }
 
 function pawnStackHTML(on, turnId) {

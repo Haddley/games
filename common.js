@@ -859,7 +859,12 @@ function _ensureAvatarStyle() {
     st.id = 'av-style';
     st.textContent = `
 .avrow { display:grid; grid-template-columns:repeat(6, 1fr); gap:7px; justify-items:center; }
-.avrow > * { width:100%; max-width:52px; height:auto; aspect-ratio:1; }`;
+.avrow > * { width:100%; max-width:52px; height:auto; aspect-ratio:1; }
+/* a seat somebody else already holds: readable as unavailable, and NOT clickable (the
+   onclick is omitted, so a tap does nothing rather than sending a losing wish) */
+.avrow > .gone { position:relative; opacity:.32; filter:grayscale(1); cursor:not-allowed; }
+.avrow > .gone::after { content:'✕'; position:absolute; inset:0; display:grid; place-items:center;
+    font:900 1.1rem/1 system-ui, sans-serif; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.9); }`;
     document.head.appendChild(st);
 }
 
@@ -907,6 +912,13 @@ function avatarPicker(opts) {
     const pool = _avDrawable((o.pool && o.pool.length) ? o.pool : ((typeof AVATAR_POOL !== 'undefined') ? AVATAR_POOL : []));
     const cls = o.cls || 'av';
     const current = o.current || '';
+    // `taken`: tokens another player already holds in THIS room. Only a game that knows the
+    // roster can pass it (plumptrek's seats) — on a home screen we are outside the room and
+    // cannot know, which is why the default is nothing rather than a guess.
+    const taken = new Set(Array.isArray(o.taken) ? o.taken : []);
+    // `onpick`: the name of a function to call with the token. Seat games need their own
+    // handler (the host settles collisions); everything else uses the house `pickAvatar`.
+    const onpick = o.onpick || 'pickAvatar';
     // The remembered face is always offered: "random" must never hide the one you already are.
     const want = (current && pool.indexOf(current) >= 0) ? current : null;
     let sample = _avLoadSample(store).filter(a => pool.indexOf(a) >= 0);
@@ -915,12 +927,94 @@ function avatarPicker(opts) {
     for (let i = 0; sample.length < Math.min(12, pool.length) && i < pool.length; i++) {
         if (sample.indexOf(pool[i]) < 0) sample.push(pool[i]);
     }
-    const tokens = sample.map(a =>
-        `<div class="${cls}${a === current ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</div>`).join('');
+    // A token somebody else holds is swapped out for a free one rather than shown as a dead
+    // tile: a picker full of crossed-out faces is a worse offer than twelve live ones. The
+    // grid stays 12 (two rows of six) however crowded the room gets.
+    if (taken.size) {
+        const free = pool.filter(a => !taken.has(a) && sample.indexOf(a) < 0);
+        let k = 0;
+        sample = sample.map(a => {
+            if (!taken.has(a) || a === current) return a;
+            while (k < free.length && taken.has(free[k])) k++;
+            return k < free.length ? free[k++] : a;
+        });
+    }
+    const tokens = sample.map(a => {
+        const gone = taken.has(a) && a !== current;
+        return `<div class="${cls}${a === current ? ' sel' : ''}${gone ? ' gone' : ''}"` +
+            `${gone ? ' title="Taken"' : ''}` +
+            `${gone ? '' : ` onclick="${onpick}('${a}')"`}>${a}</div>`;
+    }).join('');
     const reroll = `<button class="${o.btnCls || 'btn btn-g btn-sm'}" style="margin-top:8px;font-size:.8rem;padding:7px 10px" ` +
         `onclick="reshuffleAvatars('${store}')">🔄 Show other faces</button>`;
     const inner = `<div class="avrow">${tokens}</div>${reroll}`;
     return o.label ? `<div class="${o.wrap || 'fg'}"><label>${_cxlEsc(o.label)}</label>${inner}</div>` : `<div>${inner}</div>`;
+}
+
+// ─── Token states: a face is one glyph, so give it posture ───────────────────
+// A sprite token can be given a different DRAWING per mood — nine pose columns of a sheet. An
+// emoji token cannot: 🦊 is one glyph and there is no smug fox in Unicode. What it can have is
+// POSTURE, and posture is what reads from across a room: a lean, a slump, a shake, a drain of
+// colour. Seven of them, applied to any token in any game, so a game can say "everyone looks
+// smug" without a single new asset.
+//
+// Deliberately state names, not emotion words per game: `gutted` and `cross` mean the same
+// thing in a card game, a quiz and a drawing game, and a closed list keeps the CSS honest
+// (unit/token-states.test.js asserts every name has a rule).
+//
+// The transform is var-driven so a game can override one axis (plumptrek scales tokens by 0.7
+// in a pile of twelve) without fighting the preset: set --tk-scale-bias on the token itself.
+const TOKEN_STATES = ['calm', 'happy', 'smug', 'cross', 'gutted', 'shocked', 'strain'];
+
+function _ensureTokenStateStyle() {
+    if (typeof document === 'undefined' || document.getElementById('tok-state-style')) return;
+    const st = document.createElement('style');
+    st.id = 'tok-state-style';
+    st.textContent = `
+.tk-state { display: inline-block; line-height: 1; transform-origin: 50% 78%;
+    transform: rotate(var(--tk-tilt, 0deg)) scale(calc(var(--tk-scale, 1) * var(--tk-scale-bias, 1))) translateY(var(--tk-y, 0em));
+    filter: saturate(var(--tk-sat, 1)) brightness(var(--tk-bri, 1));
+    transition: transform .34s ease, filter .5s ease; }
+.tk-calm    { --tk-tilt: 0deg;   --tk-scale: 1;    --tk-y: 0em;    --tk-sat: 1;    --tk-bri: 1; }
+.tk-happy   { --tk-tilt: -6deg;  --tk-scale: 1.06; --tk-y: -.06em; --tk-sat: 1.12; --tk-bri: 1.06;
+              animation: tk-happy 1.5s ease-in-out infinite; }
+.tk-smug    { --tk-tilt: 9deg;   --tk-scale: 1;    --tk-y: -.01em; --tk-sat: 1.06; --tk-bri: 1.03; }
+.tk-cross   { --tk-tilt: -9deg;  --tk-scale: 1.05; --tk-y: 0em;    --tk-sat: 1.3;  --tk-bri: .95;
+              animation: tk-cross .42s ease-in-out infinite; }
+.tk-gutted  { --tk-tilt: 5deg;   --tk-scale: .92;  --tk-y: .07em;  --tk-sat: .5;   --tk-bri: .82; }
+.tk-shocked { --tk-tilt: 0deg;   --tk-scale: 1.16; --tk-y: -.05em; --tk-sat: 1.1;  --tk-bri: 1.14;
+              animation: tk-shocked .5s ease-out 2; }
+.tk-strain  { --tk-tilt: 4deg;   --tk-scale: .97;  --tk-y: .02em;  --tk-sat: 1.15; --tk-bri: .94;
+              animation: tk-strain 1.1s ease-in-out infinite; }
+@keyframes tk-happy   { 0%, 100% { translate: 0 0; } 45% { translate: 0 -.14em; } }
+@keyframes tk-cross   { 0%, 100% { rotate: -1.5deg; } 50% { rotate: 1.5deg; } }
+@keyframes tk-shocked  { 0% { scale: 1.28; } 100% { scale: 1; } }
+@keyframes tk-strain  { 0%, 100% { translate: 0 0; } 50% { translate: 0 .05em; } }
+@media (prefers-reduced-motion: reduce) {
+    /* the postures ARE the information, so they stay; only the movement goes */
+    .tk-state, .tk-state[class*="tk-"] { animation: none !important; transition: none !important; }
+}`;
+    document.head.appendChild(st);
+}
+
+// A state name → the class to put on a token. Unknown names fall back to calm, so a game
+// passing a mood it invented ('furious') degrades quietly instead of rendering stateless.
+function tokenStateClass(state) {
+    const s = String(state == null ? '' : state).trim().toLowerCase();
+    return 'tk-' + (TOKEN_STATES.indexOf(s) >= 0 ? s : 'calm');
+}
+// A token, wearing a state. `opts.extra` is a class string for the game's own styling.
+function tokenStateHTML(emoji, state, opts) {
+    const o = opts || {};
+    _ensureTokenStateStyle();
+    return `<span class="tk-state ${tokenStateClass(state)}${o.extra ? ' ' + o.extra : ''}">${_cxlEsc(emoji || '🙂')}</span>`;
+}
+// Live change without a re-render (a rail chip after a payout, say).
+function setTokenState(el, state) {
+    if (!el) return;
+    _ensureTokenStateStyle();
+    TOKEN_STATES.forEach(s => el.classList.remove('tk-' + s));
+    el.classList.add('tk-state', tokenStateClass(state));
 }
 // twelve from the pool, always including `keep`
 function _avSample(pool, keep, store) {
