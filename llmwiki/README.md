@@ -22,6 +22,13 @@ session doesn't have to re-research it. Each file is one topic.
 - [cornerthemarket-heritage.md](cornerthemarket-heritage.md) — the LIFFE / CBOT / NYMEX trading-floor look: coloured firm jackets, badges, paper slips, the bell, when the pits closed
 - [cornerthemarket-game-design.md](cornerthemarket-game-design.md) — how `cornerthemarket.html` translates that heritage into a party game: visuals, audio direction, simulation mode, rules
 
+**Competitor & genre research**
+- [jackbox-mechanics.md](jackbox-mechanics.md) — **every Jackbox Games title** (67 playable: 12 Party
+  Packs, the Naughty Pack, 4 standalones), broken down by player count, core loop and **scoring
+  engine**; then the reusable response primitives (text / draw / scale-guess / sort / deduction) and
+  the three scoring engines that carry most of that catalogue. Start here when asking "has this
+  mechanic already been solved, and by which engine?"
+
 ## How this connects to the code
 
 `cornerthemarket.html` is the game these notes feed. The heritage details here drive:
