@@ -87,6 +87,18 @@ for (const spec of GAMES) {
                 `so an extra or missing field silently joins the wrong room`).toHaveCount(2);
         }
 
+        // ── the room-code fields may now name themselves ──
+        // Migrated games carry data-room-code="viewer"|"player", which is how the helpers
+        // stop guessing by position. A game either has both hooks or neither (they are
+        // added together by roomCodeInputHTML), and the order must still be viewer-then-
+        // player, because that ordering IS the old .nth(1) contract the helpers fall back to.
+        const hooks = await p.evaluate(() =>
+            [...document.querySelectorAll('[data-room-code]')].map(x => x.dataset.roomCode));
+        if (hooks.length) {
+            expect(hooks, `${spec.g}: hooks must be exactly [viewer, player], in that order`)
+                .toEqual(['viewer', 'player']);
+        }
+
         await ctx.close();
     });
 }

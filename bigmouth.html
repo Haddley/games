@@ -1319,6 +1319,18 @@ function setRole(r) {
   render();
 }
 
+// The room-code field comes from common.js now. Guarded per the house convention — a stale
+// cached common.js must degrade to this local markup, never blank the page — and the fallback
+// carries the same data-room-code hook so the e2e helpers still find it either way.
+function codeField(o) {
+  if (typeof roomCodeInputHTML === 'function') return roomCodeInputHTML(o);
+  return `<input id="${o.id}" type="text" maxlength="4" placeholder="4-letter code" data-room-code="${o.role}"` +
+    ` value="${esc(o.value || '')}" autocapitalize="characters" autocomplete="off" spellcheck="false"` +
+    ` style="text-transform:uppercase; letter-spacing:.3em; font-family:'JetBrains Mono',monospace"` +
+    ` oninput="${o.setter}=this.value=this.value.toUpperCase()"` +
+    (o.onEnter ? ` onkeydown="if(event.key==='Enter'){${o.onEnter}}"` : '') + `>`;
+}
+
 // Home screen follows the repo-wide standardised layout (commit 0cff424):
 // TV first, phone-host demoted, and the exact button wording every other game
 // uses — tests/games.js matches on "Host the party on this TV",
@@ -1341,9 +1353,7 @@ function renderHome() {
       <button class="btn" style="margin-top:8px" onclick="hostOnTV()">📺 Host the party on this TV</button>
       <p class="tag" style="text-align:center; margin:8px 0 10px; line-height:1.5">Shows a big QR code — the first phone to join becomes 👑 Captain</p>
       <label class="fld">…or show an existing game</label>
-      <input id="home-vcode" maxlength="4" placeholder="4-letter code" value="${esc(fVCode)}"
-        oninput="fVCode=this.value=this.value.toUpperCase()"
-        onkeydown="if(event.key==='Enter')joinAsViewer(fVCode)">
+      ${codeField({ role: 'viewer', id: 'home-vcode', value: fVCode, setter: 'fVCode', onEnter: 'joinAsViewer(fVCode)' })}
       <button class="btn ghost sm" style="margin-top:8px"
         onclick="if(fVCode.trim()){joinAsViewer(fVCode.trim())}else{uiErr='Enter a room code.';render()}">📺 Open TV screen</button>
     </div>`;
@@ -1357,10 +1367,7 @@ function renderHome() {
   const joinCard = `
     <div class="card${fromQR ? ' flat' : ''}">
       <div class="tag">Join a game</div>
-      <input id="home-code" maxlength="4" placeholder="4-letter code" value="${esc(fCode)}"
-        style="text-transform:uppercase; letter-spacing:.3em; font-family:'JetBrains Mono',monospace"
-        oninput="fCode=this.value=this.value.toUpperCase()"
-        onkeydown="if(event.key==='Enter')$id('btn-join').click()">
+      ${codeField({ role: 'player', id: 'home-code', value: fCode, setter: 'fCode', onEnter: "$id('btn-join').click()" })}
       <button id="btn-join" class="btn" style="margin-top:12px"
         onclick="if(fName.trim()&&fCode.trim()){joinGame(fCode,fName)}else{uiErr='Enter your name and the room code.';render()}">📱 Join with your phone</button>
     </div>`;

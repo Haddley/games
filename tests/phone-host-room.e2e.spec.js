@@ -28,6 +28,24 @@ test.setTimeout(90_000);
 
 const nameSel = spec => spec.nameSel || spec.name || 'input[placeholder="Enter name"]';
 
+// Where the two room-code fields are. A migrated game names them itself
+// (data-room-code="player" / "viewer"), which is unambiguous; anything not yet migrated
+// still only has anonymous inputs, so fall back to what this spec used before —
+// POSITION for the join field (the second of the two), and the TV card's own field for
+// the viewer. Prefer the hook, never require it: migration can then happen one game at a time.
+async function joinCodeBox(page, spec) {
+    if (spec.codeSel) return page.locator(spec.codeSel);
+    const hooked = page.locator('[data-room-code="player"]');
+    if (await hooked.count()) return hooked.first();
+    return page.locator('input[placeholder="4-letter code"]').nth(1);
+}
+async function tvCodeBox(page, spec) {
+    if (spec.tvCodeSel) return page.locator(spec.tvCodeSel);
+    const hooked = page.locator('[data-room-code="viewer"]');
+    if (await hooked.count()) return hooked.first();
+    return page.locator('.card', { hasText: 'TV / Big Screen' }).locator('input[placeholder="4-letter code"]');
+}
+
 // somebody taps "Host on this phone" and reads the code off their own screen
 async function hostOnPhone(browser, spec, who) {
     const ctx = await browser.newContext({ viewport: PHONE });
@@ -50,9 +68,7 @@ async function joinByCode(browser, spec, code, who) {
     // The TV card's own "existing room" code field sits first on the home screen now, so the
     // JOIN card's field — the one this function actually wants — is the second one, not the
     // first. Exactly two such fields exist on every game's home screen (TV's and Join's).
-    const codeBox = spec.codeSel ? page.locator(spec.codeSel)
-        : page.locator('input[placeholder="4-letter code"]').nth(1);
-    await codeBox.fill(code);
+    await joinCodeBox(page, spec).then(b => b.fill(code));
     await page.getByRole('button', { name: spec.join }).first().click();
     return { ctx, page };
 }
@@ -64,9 +80,7 @@ async function tvWatches(browser, spec, code) {
     await page.goto(`/${spec.g}.html`);
     // The viewer code box lives in the "TV / Big Screen" card on every game's home screen.
     // liarsdice labels its differently, hence the per-game hook.
-    const box = spec.tvCodeSel
-        ? page.locator(spec.tvCodeSel)
-        : page.locator('.card', { hasText: 'TV / Big Screen' }).locator('input[placeholder="4-letter code"]');
+    const box = await tvCodeBox(page, spec);
     await box.fill(code);
     await page.getByRole('button', { name: spec.openTv }).first().click();
     return { ctx, page };

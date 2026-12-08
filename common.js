@@ -693,6 +693,36 @@ function hostInviteHTML(code, joinUrl) {
     const qr = typeof qrSVG === 'function' ? qrSVG(url) : '';
     return `<div class="qr-box">${qr}</div>${shareRoomHTML(c, url)}`;
 }
+// ═══════════════════════════════════════════════════════════════════════════
+// ROOM CODE FIELD — one widget, two destinations
+// ═══════════════════════════════════════════════════════════════════════════
+// Every home screen asks for a 4-letter code twice: once to WATCH an existing room on a
+// TV ('viewer') and once to JOIN it on a phone ('player'). Same field, same rules —
+// four characters, uppercased as you type, Enter submits — but a different destination,
+// so it is the INPUT that is shared, not the card around it. Each game keeps its own copy
+// and its own button ("Open TV screen", "Open auction floor", …).
+//
+// `data-room-code` is the point of the exercise. These inputs used to be completely
+// anonymous, which forced the e2e helpers to find the join field by POSITION
+// (input[placeholder="4-letter code"]).nth(1) — a locator that silently points at the wrong
+// destination the moment a game reorders its cards, and which already needed bespoke
+// escapes for liarsdice. Now each field names itself.
+//   roomCodeInputHTML({ role:'player'|'viewer', id, value, setter, onEnter })
+// `setter` is the page global the raw value is assigned to (`fCode`); `onEnter` is the
+// statement run for Enter (the caller's own join/host function).
+function roomCodeInputHTML(opts) {
+    const o = opts || {};
+    const role = o.role === 'viewer' ? 'viewer' : 'player';
+    const id = o.id ? ` id="${_cxlEsc(o.id)}"` : '';
+    const setter = o.setter || '_unusedRoomCode';
+    const enter = o.onEnter ? ` onkeydown="if(event.key==='Enter'){${o.onEnter}}"` : '';
+    return `<input${id} type="text" maxlength="4" placeholder="4-letter code"` +
+        ` data-room-code="${role}" value="${_cxlEsc(o.value || '')}"` +
+        ` autocapitalize="characters" autocomplete="off" spellcheck="false"` +
+        ` style="text-transform:uppercase; letter-spacing:.3em; font-family:'JetBrains Mono',monospace"` +
+        ` oninput="${setter}=this.value=this.value.toUpperCase()"${enter}>`;
+}
+
 function copyRoomLink(url, btn) {
     const done = () => { if (!btn) return; const was = btn.textContent; btn.textContent = '✅ Copied!';
         setTimeout(() => { btn.textContent = was; }, 1600); };
