@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Splitsville — the game where you want the room to disagree</title>
+<meta name="description" content="Fill in the blank, then watch the room vote yes or no. Score by splitting them straight down the middle.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%230f2318' width='100' height='100' rx='20'/><rect x='48' y='10' width='4' height='80' fill='%23f2e8cf'/><text x='50' y='70' font-size='46' text-anchor='middle'>⚖️</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="common.js?v=20260817-15113b3"></script><script src="fx.js?v=20260817-15113b3"></script><script src="ambient.js?v=20260817-15113b3"></script>
+<script src="p2p.js?v=20260817-15113b3"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@700;900&family=Nunito:wght@600;800;900&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+/* ═══════════ THE SPLIT-DOWN-THE-MIDDLE MUNICIPAL HALL ═══════════
+   Deep green panelling, cream paperwork, one hard black centre line.
+   The split bar is not decoration — it is the set. */
+:root{
+  --ink:#0f2318; --ink2:#17301f; --panel:#1c3a27;
+  --cream:#f2e8cf; --cream-dim:#c3bb9e;
+  --line:#0a1710; --brass:#d9a521; --vote-yes:#3f9e6a; --vote-no:#c2523f;
+  --border:rgba(242,232,207,.16); --border2:rgba(242,232,207,.3);
+  --sh:0 10px 0 rgba(0,0,0,.4), 0 2px 0 rgba(0,0,0,.5);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;min-height:100%}
+body{background:var(--ink); color:var(--cream); font-family:'Nunito',system-ui,sans-serif; font-weight:700; overscroll-behavior:none}
+body.day{--ink:#f2e8cf; --ink2:#e6dcc0; --panel:#d9cfae; --cream:#141d16; --cream-dim:#5c6350;
+  --border:rgba(20,29,22,.18); --border2:rgba(20,29,22,.3); --sh:0 10px 0 rgba(90,80,50,.35)}
+h1,h2,h3{font-family:'Roboto Slab',Georgia,serif; font-weight:900; margin:0; letter-spacing:-.01em}
+
+#sp-bg{position:fixed; inset:0; pointer-events:none; overflow:hidden; opacity:.10; z-index:0}
+#sp-bg span{position:absolute; bottom:-8vh; left:var(--x); font-size:var(--s); animation:drift var(--d) linear infinite; animation-delay:var(--dl)}
+@keyframes drift{from{transform:translateY(0) rotate(0)}to{transform:translateY(-118vh) rotate(14deg)}}
+#app{position:relative; z-index:1; min-height:100vh}
+#confetti-cv{position:fixed; inset:0; pointer-events:none; z-index:60; display:none}
+#sound-togs{position:fixed; top:8px; right:8px; z-index:70; display:flex; gap:6px}
+#sound-togs button{background:var(--ink2); color:var(--cream); border:1px solid var(--border); border-radius:10px; font-size:15px; padding:6px 9px; cursor:pointer; line-height:1}
+#sound-togs button.off{opacity:.35}
+
+/* ── phone ── */
+.wrap{max-width:560px; margin:0 auto; padding:16px 16px 40px}
+.top{display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:14px}
+.brand{font-family:'Roboto Slab',serif; font-weight:900; font-size:1.45rem; letter-spacing:-.02em}
+.brand em{font-style:normal; color:var(--brass)}
+.tag{font-size:.72rem; text-transform:uppercase; letter-spacing:.12em; color:var(--cream-dim); font-weight:800}
+.err{background:rgba(194,82,63,.16); border:1px solid var(--vote-no); padding:10px 12px; border-radius:10px; font-size:.85rem; margin-bottom:12px}
+.card{background:var(--panel); border:1px solid var(--border2); border-radius:14px; padding:16px; margin-bottom:12px; box-shadow:var(--sh)}
+.card.flat{box-shadow:none}
+label.fld{display:block; font-size:.72rem; text-transform:uppercase; letter-spacing:.12em; color:var(--cream-dim); margin-bottom:6px; font-weight:800}
+input,textarea{width:100%; font-family:inherit; font-weight:700; font-size:1.05rem; color:var(--cream); background:var(--ink); border:2px solid var(--border2); border-radius:10px; padding:12px 14px; outline:none}
+input:focus,textarea:focus{border-color:var(--brass)}
+textarea{resize:none; min-height:78px}
+.btn{display:block; width:100%; border:none; cursor:pointer; font-family:'Roboto Slab',serif; font-weight:900; font-size:1.1rem; padding:15px 18px; border-radius:12px; background:var(--brass); color:#1c1503; box-shadow:0 5px 0 #9c7612; transition:transform .06s}
+.btn:active{transform:translateY(3px); box-shadow:0 2px 0 #9c7612}
+.btn[disabled]{opacity:.45; cursor:not-allowed; box-shadow:0 5px 0 rgba(0,0,0,.3)}
+.btn.ghost{background:transparent; color:var(--cream); border:2px solid var(--border2); box-shadow:none}
+.btn.sm{font-size:.95rem; padding:10px 14px}
+.seg{display:flex; gap:6px; flex-wrap:wrap}
+.seg button{flex:1 1 auto; background:var(--ink); color:var(--cream-dim); border:2px solid var(--border2); border-radius:10px; padding:9px 12px; font-family:inherit; font-weight:800; font-size:.9rem; cursor:pointer}
+.seg button.on{background:var(--brass); color:#1c1503; border-color:var(--brass)}
+
+/* the statement, as stamped paperwork */
+.stmt{background:var(--cream); color:#141d16; border-radius:12px; padding:16px; box-shadow:0 6px 0 rgba(0,0,0,.4); position:relative; margin-bottom:12px}
+.stmt::before{content:'STATEMENT'; position:absolute; top:-1px; left:12px; transform:translateY(-50%); background:var(--ink); color:var(--brass); font-family:'JetBrains Mono',monospace; font-size:.6rem; letter-spacing:.16em; padding:3px 7px; border-radius:4px}
+.stmt p{margin:8px 0 0; font-family:'Roboto Slab',serif; font-weight:900; font-size:1.18rem; line-height:1.3}
+.stmt .blank{display:inline-block; min-width:5em; border-bottom:3px solid #141d16; background:rgba(217,165,33,.3); padding:0 .2em}
+.stmt.myfill{background:#e9f2ea}
+
+/* yes / no */
+.yn{display:flex; gap:10px; margin-bottom:10px}
+.yn button{flex:1; border:none; cursor:pointer; font-family:'Roboto Slab',serif; font-weight:900; font-size:1.3rem; padding:20px 10px; border-radius:14px; color:#fff; box-shadow:0 6px 0 rgba(0,0,0,.4)}
+.yn button.yes{background:var(--vote-yes)}
+.yn button.no{background:var(--vote-no)}
+.yn button[disabled]{opacity:.45; cursor:not-allowed}
+.yn button.picked{outline:4px solid var(--cream); outline-offset:-4px}
+
+/* split bar */
+.split{margin:10px 0 4px}
+.split .lbl{display:flex; justify-content:space-between; font-family:'JetBrains Mono',monospace; font-size:.72rem; letter-spacing:.08em; color:var(--cream-dim); margin-bottom:5px}
+.split .bar{height:22px; border-radius:8px; background:var(--ink); overflow:hidden; display:flex; border:2px solid var(--border2)}
+.split .bar i{display:block; height:100%; font-style:normal}
+.split .bar i.y{background:var(--vote-yes)}
+.split .bar i.n{background:var(--vote-no)}
+
+.timer{display:flex; align-items:center; gap:10px; margin:10px 0 14px}
+.timer .tb{flex:1; height:8px; background:var(--ink); border-radius:6px; overflow:hidden}
+.timer .tb i{display:block; height:100%; background:var(--brass); width:100%; transition:width .25s linear}
+.timer .tn{font-family:'JetBrains Mono',monospace; font-size:1rem; color:var(--brass); min-width:2ch; text-align:right}
+
+.row{display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed var(--border)}
+.row:last-child{border-bottom:none}
+.row .av{font-size:1.25rem; width:1.6em; text-align:center}
+.row .nm{flex:1; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.row .sc{font-family:'JetBrains Mono',monospace; color:var(--brass)}
+.row.me{background:rgba(217,165,33,.1); border-radius:8px; padding-left:8px; margin-left:-8px}
+.wait{text-align:center; color:var(--cream-dim); font-size:.95rem; padding:22px 10px}
+.wait .dots::after{content:''; animation:dots 1.4s steps(4,end) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+.stamp{display:inline-block; font-family:'JetBrains Mono',monospace; font-weight:700; font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; padding:5px 10px; border-radius:5px; border:2px solid var(--brass); color:var(--brass); transform:rotate(-3deg)}
+.stamp.bad{border-color:var(--vote-no); color:var(--vote-no)}
+.avtok{display:flex; align-items:center; justify-content:center; font-size:1.35rem; line-height:1; padding:0; cursor:pointer; border-radius:12px; background:var(--ink); border:2px solid var(--border2); color:var(--cream)}
+.avtok.sel{border-color:var(--brass); background:rgba(217,165,33,.18)}
+
+/* ── TV ── */
+body.viewer-mode #app{min-height:100vh}
+.tv{min-height:100vh; display:flex; flex-direction:column; padding:2.2vh 3vw; gap:1.4vh; position:relative}
+.tv::after{content:''; position:absolute; left:50%; top:4vh; bottom:4vh; width:3px; background:rgba(242,232,207,.14); transform:translateX(-50%); pointer-events:none}
+.tv-head{display:flex; align-items:baseline; justify-content:space-between; gap:2vw}
+.tv-title{font-family:'Roboto Slab',serif; font-weight:900; font-size:2.3vw; letter-spacing:-.01em}
+.tv-sub{font-family:'JetBrains Mono',monospace; font-size:1vw; letter-spacing:.14em; text-transform:uppercase; color:var(--brass)}
+.tv-body{flex:1; display:flex; flex-direction:column; justify-content:center; gap:1.8vh}
+.tv-stmt{font-family:'Roboto Slab',serif; font-weight:900; font-size:3.3vw; line-height:1.2; text-align:center; max-width:24ch; margin:0 auto}
+.tv-stmt .blank{display:inline-block; min-width:3.5em; border-bottom:4px solid var(--brass); background:rgba(217,165,33,.22); padding:0 .12em}
+.tv-split{max-width:64vw; margin:0 auto; width:100%}
+.tv-split .bar{height:34px; border-radius:10px; background:var(--ink); overflow:hidden; display:flex; border:3px solid var(--border2)}
+.tv-split .bar i{display:block; height:100%; transition:width .45s}
+.tv-split .bar i.y{background:var(--vote-yes)} .tv-split .bar i.n{background:var(--vote-no)}
+.tv-split .nums{display:flex; justify-content:space-between; font-family:'JetBrains Mono',monospace; font-size:1.4vw; margin-top:1vh; color:var(--cream)}
+.tv-note{text-align:center; font-family:'JetBrains Mono',monospace; font-size:1.05vw; letter-spacing:.12em; text-transform:uppercase; color:var(--cream-dim)}
+.tv-pts{text-align:center; font-family:'Roboto Slab',serif; font-weight:900; font-size:3vw; color:var(--brass)}
+.podium-big{display:flex; flex-direction:column; gap:1.1vh; max-width:52vw; margin:0 auto; width:100%}
+.podium-big .p{display:flex; align-items:center; gap:1.3vw; background:var(--panel); border:1px solid var(--border2); border-radius:12px; padding:1.5vh 1.7vw}
+.podium-big .p:first-child{background:var(--brass); color:#1c1503}
+.podium-big .p .rk{font-family:'Roboto Slab',serif; font-weight:900; font-size:1.9vw; min-width:1.5em}
+.podium-big .p .nm{flex:1; font-family:'Roboto Slab',serif; font-weight:900; font-size:2.1vw}
+.podium-big .p .sc{font-family:'JetBrains Mono',monospace; font-size:1.6vw}
+.awards{display:flex; gap:1.3vw; justify-content:center; flex-wrap:wrap; margin-top:1vh}
+.award{background:var(--panel); border:1px solid var(--border2); border-radius:10px; padding:1vh 1.2vw; text-align:center; min-width:12vw}
+.award .e{font-size:1.6vw} .award .tt{font-family:'JetBrains Mono',monospace; font-size:.8vw; letter-spacing:.12em; text-transform:uppercase; color:var(--brass)}
+.award .nn{font-family:'Roboto Slab',serif; font-weight:900; font-size:1.3vw}
+@media (max-width:900px){
+  .tv-title{font-size:5vw} .tv-sub{font-size:2.3vw} .tv-stmt{font-size:6.5vw}
+  .tv-note{font-size:2.2vw} .podium-big .p .nm{font-size:4.2vw} .podium-big .p .sc{font-size:3.2vw}
+  .podium-big .p .rk{font-size:3.8vw} .tv-pts{font-size:6vw}
+}
+</style>
+</head>
+<body>
+    <div id="sp-bg" aria-hidden="true">
+        <span style="--x:6%;--d:28s;--dl:0s;--s:2rem">⚖️</span>
+        <span style="--x:18%;--d:34s;--dl:-11s;--s:1.6rem">🗳️</span>
+        <span style="--x:31%;--d:25s;--dl:-6s;--s:2.2rem">✅</span>
+        <span style="--x:43%;--d:31s;--dl:-19s;--s:1.7rem">❌</span>
+        <span style="--x:56%;--d:24s;--dl:-3s;--s:2rem">⚖️</span>
+        <span style="--x:68%;--d:36s;--dl:-23s;--s:1.5rem">🗳️</span>
+        <span style="--x:80%;--d:27s;--dl:-14s;--s:2.1rem">✅</span>
+        <span style="--x:92%;--d:33s;--dl:-8s;--s:1.8rem">❌</span>
+    </div>
+    <div id="app"></div>
+    <canvas id="confetti-cv"></canvas>
+    <div id="sound-togs">
+        <button id="tog-music" title="Music on/off" onclick="toggleMusic()">🎵</button>
+        <button id="tog-sfx" title="Sound effects on/off" onclick="toggleSfx()">🔊</button>
+    </div>
+<script>
+typeof mountScene === 'function' && mountScene('carnival');
+'use strict';
+
+const CONFETTI_COLS = ['#d9a521', '#3f9e6a', '#c2523f', '#f2e8cf'];
+
+// ═══════════════════════════════════════════════════════════════
+// CONTENT — statements with one blank. They must invite DISAGREEMENT:
+// a blank with one obvious fill produces a unanimous, worthless round.
+// ═══════════════════════════════════════════════════════════════
+const TEMPLATES = [
+  "It should be illegal to ___ in public.",
+  "Everyone should be issued ___ on their eighteenth birthday.",
+  "The best way to spend a rainy Sunday is ___.",
+  "Every wedding should include ___.",
+  "A museum devoted entirely to ___ would be worth visiting.",
+  "The government should pay people to ___.",
+  "You should never trust anyone who ___.",
+  "The worst possible gift from your boss is ___.",
+  "Every hotel room should come with ___.",
+  "From now on, all job interviews must include ___.",
+  "The most useful school subject nobody teaches is ___.",
+  "A theme park ride based on ___ would be genuinely terrifying.",
+  "Every household gets one free ___ per year, paid for by the council.",
+  "The secret to a happy marriage is ___.",
+  "You can tell a lot about a person by ___.",
+  "The best thing to find in a hotel minibar is ___.",
+  "All cars should be fitted with ___ as standard.",
+  "The most overrated experience in life is ___.",
+  "You should be allowed to ___ once a year with no questions asked.",
+  "A cookery programme about ___ would get enormous ratings.",
+  "Every family photograph should include ___.",
+  "If you could ban one thing for ever, it would be ___.",
+  "The ideal first date is ___.",
+  "Every office needs a dedicated ___.",
+  "It isn't a proper holiday unless you ___.",
+  "Billionaires should be required to ___.",
+  "The most relaxing sound in the world is ___.",
+  "Nobody should be allowed to own more than one ___.",
+  "The least reassuring thing to hear from your surgeon is ___.",
+  "A sensible new Olympic sport would be ___.",
+  "Every phone should ship with an app that ___.",
+  "The best thing about getting older is ___.",
+  "Restaurants should be legally required to ___.",
+  "The most pointless invention of the last century is ___.",
+  "You can never have too many ___.",
+  "Airports should provide free ___.",
+  "The single most suspicious thing a person can own is ___.",
+  "Every town needs a ___ whether it wants one or not.",
+  "The best way to end a first day at a new job is ___.",
+  "Nobody has ever regretted ___."
+];
+// Auto-filled when a phone runs out of time, so a blank can never stall the show.
+const SAFETY_FILLS = [
+  "something deeply unreasonable",
+  "a small amount of regret",
+  "whatever was in the fridge",
+  "an unpaid intern",
+  "moderate violence",
+  "a laminated apology",
+  "the concept of Tuesdays",
+  "someone else's problem"
+];
+
+const PFX = 'SPLITS-';
+const MAX_PLAYERS = 8, MIN_PLAYERS = 3;
+const AVATARS = (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : [
+  '🦊','🐼','🦁','🐸','🐙','🦄','🐝','🐶','🐨','🐯','🐢','🦉'
+];
+const WRITE_SECS = 60, VOTE_SECS = 12, REVEAL_MS = 4200;
+const POT = 1000;
+
+// ═══════════════════════════════════════════════════════════════
+// SCORING — the whole point of the game, so it is a pure function with tests.
+// Closeness to a 50/50 split: 50/50 pays the full pot, unanimous pays nothing.
+// ═══════════════════════════════════════════════════════════════
+function splitPoints(yes, no) {
+  const total = yes + no;
+  if (!total) return 0;
+  const evenness = 1 - Math.abs(yes - no) / total;   // 1 at a perfect split, 0 unanimous
+  return Math.round(POT * evenness);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// AUDIO — ambient.js profile (positional tone)
+// ═══════════════════════════════════════════════════════════════
+const AMBIENT_CHORDS = [
+  [146.83, 220.00, 293.66, 349.23],
+  [164.81, 246.94, 329.63, 392.00],
+  [130.81, 196.00, 261.63, 329.63],
+  [174.61, 261.63, 349.23, 440.00]
+];
+let musicOn = localStorage.getItem('spl-music') !== '0';
+let sfxOn = localStorage.getItem('spl-sfx') !== '0';
+function playTone(f, d, type, vol) { if (!sfxOn) return; try { tone(f, d, type || 'sine', 0, vol == null ? 0.2 : vol); } catch (e) {} }
+function sJoin()   { playTone(523, .09, 'triangle', .18); setTimeout(() => playTone(784, .12, 'triangle', .16), 70); }
+function sSubmit() { playTone(660, .07, 'square', .12); setTimeout(() => playTone(990, .09, 'square', .10), 60); }
+function sVote()   { playTone(430, .08, 'triangle', .15); }
+function sSplit()  { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, .16, 'triangle', .17), i * 80)); }
+function sFlat()   { playTone(180, .25, 'sawtooth', .14); }
+function sWin()    { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, .2, 'sine', .18), i * 95)); }
+function sTick()   { playTone(1244, .04, 'square', .07); }
+function toggleMusic() {
+  musicOn = !musicOn; localStorage.setItem('spl-music', musicOn ? '1' : '0');
+  const b = $id('tog-music'); if (b) b.classList.toggle('off', !musicOn);
+  if (musicOn) startPad(); else stopPad();
+}
+function toggleSfx() {
+  sfxOn = !sfxOn; localStorage.setItem('spl-sfx', sfxOn ? '1' : '0');
+  const b = $id('tog-sfx'); if (b) b.classList.toggle('off', !sfxOn);
+}
+function unlockAudio() { try { ac(); if (musicOn) startPad(); } catch (e) {} }
+
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+let peer = null, myId = '', myName = '', myAvatar = '', isHost = false, isTvHost = false, isViewer = false, roomCode = '';
+let hostConn = null, guestConns = {}, viewerConns = {};
+let ui = 'home', uiErr = '';
+let fName = (typeof savedName === 'function' ? savedName() : '');
+let fAvatar = (typeof resolveAvatarChoice === 'function')
+  ? resolveAvatarChoice('spl', AVATARS)
+  : (localStorage.getItem('spl-avatar') || AVATARS[0]);
+let fCode = '', fVCode = '';
+let D = null, vD = null;
+let drafts = {};
+function setDraft(k, v) { drafts[k] = v; }
+let myFill = '', fillLocked = false;
+let _phaseTimeout = null, _clientTick = null, _vTick = null, _lastTickSec = -1;
+let simTimer = null, simMode = '';
+
+let H = {
+  phase: 'lobby',
+  settings: { rounds: 2 },
+  players: [],          // {id, name, avatar, score, likes, minority, fill, vote}
+  round: 0,
+  template: '',
+  order: [],            // player ids in the order their statements are judged
+  qi: -1,
+  results: [],          // {pid, yes, no, pts}
+  lastReveal: null
+};
+
+function $id(id) { return document.getElementById(id); }
+function playerBy(id) { return H.players.find(p => p.id === id); }
+function esc2(s) { return typeof esc === 'function' ? esc(s) : String(s == null ? '' : s); }
+function statementWithBlank(t) { return t.replace('___', '<span class="blank">______</span>'); }
+function statementFilled(t, fill) { return t.replace('___', '<span class="blank">' + esc2(fill) + '</span>'); }
+
+// ═══════════════════════════════════════════════════════════════
+// NET PLUMBING
+// ═══════════════════════════════════════════════════════════════
+function send(conn, msg) { try { conn.send(msg); } catch (e) { console.warn('send err', e); } }
+function broadcastViewers(msg) { Object.values(viewerConns).forEach(c => send(c, msg)); }
+function broadcastPlayers(fn) {
+  H.players.forEach(p => {
+    if (p.id === myId) { if (isHost && !isTvHost) applyMsg(fn(p)); return; }
+    const c = guestConns[p.id]; if (c) send(c, fn(p));
+  });
+}
+function connectedPlayers() {
+  return typeof presentPlayers === 'function'
+    ? presentPlayers(H.players, guestConns, myId, isHost && !isTvHost)
+    : H.players.filter(p => p.id === myId || guestConns[p.id]);
+}
+function capName() { return isTvHost ? (capPlayer()?.name || null) : null; }
+function capSync(prevId) {
+  if (!isTvHost) return;
+  const nowCap = capPlayer()?.id || null;
+  if (nowCap !== prevId) { broadcastLobby(); tvHostSync(); }
+}
+function capt() { return { tvHost: isTvHost, captain: capName() }; }
+function isCaptain() { return !!(vD && vD.tvHost && vD.captain && vD.captain === myName); }
+function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
+function joinURL() { return location.origin + location.pathname + '?room=' + roomCode; }
+
+function hostAddPlayer(id, name, avatar) {
+  // one face per seat, and no second row for the same phone
+  if (H.players.find(p => p.id === id) || H.players.length >= MAX_PLAYERS) return;
+  const taken = new Set(H.players.map(p => p.avatar));
+  const av = (avatar && !taken.has(avatar)) ? avatar : (AVATARS.find(a => !taken.has(a)) || '🙂');
+  H.players.push({ id, name: String(name).slice(0, 16), avatar: av, score: 0, likes: 0, minority: 0, fill: null, vote: null });
+}
+function standings() {
+  return H.players.map(p => ({ name: p.name, avatar: p.avatar, score: p.score, id: p.id }))
+    .sort((a, b) => b.score - a.score);
+}
+function medalsFor(st) {
+  if (typeof rankByScore !== 'function') return st.map((_, i) => i);
+  return rankByScore(st, 'score');
+}
+function railPlayers() { return H.players.map(p => ({ name: p.name, avatar: p.avatar, score: p.score, id: p.id })); }
+function lobbyMsg() {
+  return {
+    type: 'lobby', room: roomCode, players: railPlayers(),
+    settings: { ...H.settings }, min: MIN_PLAYERS, max: MAX_PLAYERS,
+    canStart: connectedPlayers().length >= MIN_PLAYERS, ...capt()
+  };
+}
+function broadcastLobby() {
+  const msg = lobbyMsg();
+  broadcastPlayers(() => msg);
+  broadcastViewers({ ...msg, type: 'viewer_lobby' });
+  if (isTvHost) tvHostSync();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MESSAGE BUILDERS
+// ═══════════════════════════════════════════════════════════════
+function writeMsgFor(p) {
+  return {
+    type: 'write_phase', round: H.round + 1, rounds: H.settings.rounds,
+    template: H.template, seconds: WRITE_SECS,
+    locked: !!(p && p.fill), ...capt()
+  };
+}
+function voteMsgFor(p) {
+  const pid = H.order[H.qi];
+  const author = playerBy(pid);
+  const entry = playerBy(pid);
+  return {
+    type: 'vote_phase',
+    statement: statementFilled(H.template, entry ? entry.fill : ''),
+    index: H.qi + 1, total: H.order.length,
+    isAuthor: !!(p && p.id === pid),
+    myVote: p ? p.vote : null,
+    seconds: VOTE_SECS, ...capt()
+  };
+}
+function revealFor() { return { ...H.lastReveal, type: 'reveal', ...capt() }; }
+function podiumMsg() {
+  const top = k => H.players.filter(p => p[k] > 0).sort((a, b) => b[k] - a[k])[0];
+  const awards = [];
+  const l = top('likes'); if (l) awards.push({ emoji: '👍', title: 'Crowd Favourite', name: l.name, detail: l.likes + ' yes votes earned' });
+  const m = top('minority'); if (m) awards.push({ emoji: '🙃', title: 'Contrarian', name: m.name, detail: m.minority + '× on the losing side' });
+  return { type: 'podium', standings: standings(), awards, players: railPlayers(), ...capt() };
+}
+
+function viewerSnapshot() {
+  const base = { ...capt(), players: railPlayers(), round: H.round + 1, rounds: H.settings.rounds };
+  switch (H.phase) {
+    case 'lobby': return { ...lobbyMsg(), type: 'viewer_lobby' };
+    case 'write': {
+      const filled = H.players.filter(p => p.fill).length;
+      return { type: 'viewer_write', template: H.template, filled, total: H.players.length, seconds: WRITE_SECS, ...base };
+    }
+    case 'vote': return { ...voteMsgFor({ id: '__tv__' }), type: 'viewer_vote' };
+    case 'reveal': return { type: 'viewer_reveal', ...H.lastReveal, ...base };
+    case 'podium': return { ...podiumMsg(), type: 'viewer_podium' };
+    default: return { ...lobbyMsg(), type: 'viewer_lobby' };
+  }
+}
+function phaseSnapshotFor(p) {
+  switch (H.phase) {
+    case 'lobby': return lobbyMsg();
+    case 'write': return writeMsgFor(p);
+    case 'vote': return voteMsgFor(p);
+    case 'reveal': return revealFor();
+    case 'podium': return podiumMsg();
+    default: return lobbyMsg();
+  }
+}
+function tvHostSync() { if (isTvHost) applyViewerMsg(viewerSnapshot()); }
+function hostSyncSelf(msg) { if (isTvHost) { tvHostSync(); return; } if (isHost && msg) applyMsg(msg); }
+
+// ═══════════════════════════════════════════════════════════════
+// HOST: incoming connections
+// ═══════════════════════════════════════════════════════════════
+function setupGuestConn(conn) {
+  conn.on('open', () => { conn._role = null; });
+  conn.on('data', msg => {
+    if (conn._role === null && msg.type === 'join_viewer') {
+      conn._role = 'viewer'; viewerConns[conn.peer] = conn;
+      send(conn, viewerSnapshot()); return;
+    }
+    if (conn._role === null) { conn._role = 'player'; guestConns[conn.peer] = conn; }
+    const player = playerBy(conn.peer);
+    if (typeof notePresence === 'function') notePresence(player);
+
+    switch (msg.type) {
+      case 'join': {
+        if (typeof warnIfStale === 'function') warnIfStale(conn, msg, send);
+        const prevCap = capPlayer()?.id || null;
+        setTimeout(() => capSync(prevCap), 0);
+        const zombie = typeof claimSeat === 'function'
+          ? claimSeat(H.players, msg, conn.peer, guestConns, H.phase === 'lobby')
+          : H.players.find(p => msg.cid && p.cid === msg.cid && p.id !== conn.peer);
+        if (zombie) { const oldId = zombie.id; zombie.id = conn.peer; rekey(oldId, conn.peer); sJoin(); }
+        else { hostAddPlayer(conn.peer, String(msg.name || 'Player').slice(0, 16), msg.avatar); sJoin(); }
+        const p2 = playerBy(conn.peer);
+        if (p2 && msg.cid) p2.cid = msg.cid;
+        if (!p2) { send(conn, lobbyMsg()); break; }
+        // the seat's face is decided here; tell the phone, which cannot see our state
+        if (p2.avatar) send(conn, { type: 'assigned', avatar: p2.avatar });
+        if (H.phase === 'lobby') broadcastLobby();
+        else { send(conn, phaseSnapshotFor(p2)); tvHostSync(); }
+        break;
+      }
+      case 'fill': if (player) hostFill(player, msg.text, conn); break;
+      case 'vote': if (player) hostVote(player, msg.choice, conn); break;
+      case 'ctl': {
+        if (!isTvHost || !player || player.id !== capPlayer()?.id) break;
+        hostCtl(msg.action, msg); break;
+      }
+    }
+  });
+  conn.on('close', () => {
+    const prevCap = capPlayer()?.id || null;
+    setTimeout(() => capSync(prevCap), 0);
+    delete guestConns[conn.peer]; delete viewerConns[conn.peer];
+    if (H.phase === 'lobby') {
+      const i = H.players.findIndex(p => p.id === conn.peer);
+      if (i >= 0) { H.players.splice(i, 1); broadcastLobby(); }
+    } else {
+      hostPresenceRecheck();
+    }
+  });
+  conn.on('error', e => console.warn('conn err', e));
+}
+// ids are keys in H.order/results — a returning device gets a new one
+function rekey(oldId, newId) {
+  H.order = H.order.map(id => id === oldId ? newId : id);
+  H.players.forEach(p => { if (p.id === newId) p.id = newId; });
+}
+
+function hostCtl(action, msg) {
+  if (action === 'start' && H.phase === 'lobby') hostStartGame();
+  else if (action === 'next' && H.phase === 'reveal') { clearHostTimers(); nextStatement(); }
+  else if (action === 'again' && H.phase === 'podium') hostNewGame();
+  else if (action === 'set' && H.phase === 'lobby') {
+    if ([1, 2, 3].includes(msg.rounds)) H.settings.rounds = msg.rounds;
+    broadcastLobby();
+  }
+}
+function guestCtl(action, extra) {
+  if (isHost && !isTvHost) { hostCtl(action, extra || {}); return; }
+  if (hostConn) send(hostConn, { type: 'ctl', action, ...(extra || {}) });
+}
+function hostPresenceRecheck() {
+  if (!isHost) return;
+  if (H.phase === 'write') maybeEndWrite();
+  else if (H.phase === 'vote') maybeEndVote();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ROOM + JOIN
+// ═══════════════════════════════════════════════════════════════
+function makeRoom(onOpen) {
+  forgetRoom();
+  roomCode = makeRoomCode();
+  peer = hostPeer(PFX + roomCode, {
+    onOpen: id => { myId = id; isHost = true; if (typeof watchPresence === 'function') watchPresence(hostPresenceRecheck); onOpen(); },
+    onConnection: conn => setupGuestConn(conn),
+    onFatalError: e => {
+      uiErr = 'Connection error: ' + e.message;
+      isHost = false; isTvHost = false;
+      document.body.classList.remove('viewer-mode');
+      ui = 'home'; render();
+    }
+  });
+}
+function hostGame(name) {
+  if (typeof saveRole === 'function') saveRole('phone');
+  myName = (name || '').trim().slice(0, 16) || 'Host';
+  myAvatar = fAvatar || AVATARS[0];
+  saveName(myName); localStorage.setItem('spl-avatar', myAvatar);
+  uiErr = ''; ui = 'creating'; render();
+  makeRoom(() => { hostAddPlayer(myId, myName, myAvatar); ui = 'lobby_h'; render(); unlockAudio(); });
+}
+function hostOnTV() {
+  if (typeof saveRole === 'function') saveRole('tv');
+  uiErr = ''; ui = 'creating'; render();
+  makeRoom(() => {
+    isTvHost = true; ui = 'viewer';
+    document.body.classList.add('viewer-mode');
+    tvHostSync(); render(); unlockAudio();
+  });
+}
+function joinGame(code, name) {
+  if (typeof saveRole === 'function') saveRole('player');
+  myName = (name || '').trim().slice(0, 16) || 'Player';
+  myAvatar = fAvatar || AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  saveName(myName); localStorage.setItem('spl-avatar', myAvatar);
+  uiErr = ''; ui = 'connecting'; render();
+  let connected = false;
+  joinPeer({
+    hostFullId: PFX + code.trim().toUpperCase(), attempts: 3, delayMs: 700,
+    isConnected: () => connected,
+    onReady: (p, id, hc) => {
+      peer = p; myId = id; isHost = false; hostConn = hc;
+      hostConn.on('open', () => {
+        connected = true;
+        rememberRoom(code.trim().toUpperCase(), 'player');
+        send(hostConn, { type: 'join', cid: clientId(), build: typeof BUILD !== 'undefined' ? BUILD : null, name: myName, avatar: myAvatar });
+        if (typeof startHeartbeat === 'function') startHeartbeat(() => { try { send(hostConn, { type: 'hb' }); } catch (e) {} });
+      });
+      hostConn.on('data', msg => applyMsg(msg));
+    },
+    onLost: () => { connected = false; },
+    onGiveUp: wasIn => {
+      forgetRoom();
+      uiErr = wasIn ? 'Lost connection to the game — tap Join to get back in.' : 'Could not reach room "' + code.toUpperCase() + '". Check the code and try again.';
+      ui = 'home'; D = null; render();
+    }
+  });
+}
+function joinAsViewer(code) {
+  isViewer = true; uiErr = ''; ui = 'connecting'; render();
+  let connected = false;
+  joinPeer({
+    hostFullId: PFX + code.trim().toUpperCase(), attempts: 2, delayMs: 600,
+    isConnected: () => connected,
+    onReady: (p, id, hc) => {
+      peer = p; myId = id; hostConn = hc;
+      hostConn.on('open', () => { connected = true; rememberRoom(code.trim().toUpperCase(), 'viewer'); send(hostConn, { type: 'join_viewer' }); });
+      hostConn.on('data', msg => applyViewerMsg(msg));
+    },
+    onLost: () => { connected = false; },
+    onGiveUp: wasIn => {
+      forgetRoom();
+      uiErr = wasIn ? 'Lost connection to the game.' : 'Could not reach room "' + code.toUpperCase() + '".';
+      isViewer = false; vD = null;
+      document.body.classList.remove('viewer-mode');
+      ui = 'home'; render();
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HOST GAME FLOW
+// ═══════════════════════════════════════════════════════════════
+function clearHostTimers() { clearTimeout(_phaseTimeout); _phaseTimeout = null; }
+
+function hostStartGame() {
+  if (connectedPlayers().length < MIN_PLAYERS) { uiErr = 'Need at least ' + MIN_PLAYERS + ' players.'; if (ui === 'lobby_h') render(); return; }
+  clearHostTimers();
+  H.round = 0; H.results = [];
+  H.players.forEach(p => { p.score = 0; p.likes = 0; p.minority = 0; });
+  startRound();
+}
+function startRound() {
+  clearHostTimers();
+  H.template = TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)];
+  H.players.forEach(p => { p.fill = null; p.vote = null; });
+  H.phase = 'write';
+  broadcastPlayers(p => writeMsgFor(p));
+  broadcastViewers(viewerSnapshot());
+  hostSyncSelf(isTvHost ? null : writeMsgFor(playerBy(myId)));
+  _phaseTimeout = setTimeout(() => endWrite(), WRITE_SECS * 1000 + 900);
+}
+function hostFill(player, text, conn) {
+  if (H.phase !== 'write' || player.fill) return;
+  const t = String(text || '').trim().slice(0, 80);
+  if (!t) return;
+  player.fill = t;
+  if (conn) send(conn, { type: 'fill_ack' });
+  else if (player.id === myId) applyMsg({ type: 'fill_ack' });
+  sSubmit();
+  broadcastViewers(viewerSnapshot()); tvHostSync();
+  maybeEndWrite();
+}
+function maybeEndWrite() {
+  if (H.phase !== 'write') return;
+  const active = connectedPlayers();
+  if (active.length && active.every(p => !!p.fill)) {
+    clearHostTimers(); _phaseTimeout = setTimeout(() => endWrite(), 700);
+  }
+}
+// a blank can never stall the show
+function endWrite() {
+  if (H.phase !== 'write') return;
+  clearHostTimers();
+  H.players.forEach(p => { if (!p.fill) p.fill = SAFETY_FILLS[Math.floor(Math.random() * SAFETY_FILLS.length)]; });
+  H.order = shuffle(H.players.map(p => p.id));
+  H.qi = -1;
+  nextStatement();
+}
+function nextStatement() {
+  clearHostTimers();
+  H.qi += 1;
+  if (H.qi >= H.order.length) { afterRound(); return; }
+  H.players.forEach(p => { p.vote = null; });
+  H.phase = 'vote';
+  broadcastPlayers(p => voteMsgFor(p));
+  broadcastViewers(viewerSnapshot());
+  hostSyncSelf(isTvHost ? null : voteMsgFor(playerBy(myId)));
+  _phaseTimeout = setTimeout(() => endVote(), VOTE_SECS * 1000 + 700);
+}
+function eligibleVoters(pid) { return connectedPlayers().filter(p => p.id !== pid); }
+function hostVote(player, choice, conn) {
+  if (H.phase !== 'vote') return;
+  const pid = H.order[H.qi];
+  if (player.id === pid) return;                 // no voting on your own statement
+  if (choice !== 'yes' && choice !== 'no') return;
+  if (player.vote) return;
+  player.vote = choice;
+  if (conn) send(conn, { type: 'vote_ack', choice });
+  else if (player.id === myId) applyMsg({ type: 'vote_ack', choice });
+  sVote();
+  broadcastViewers(viewerSnapshot()); tvHostSync();
+  maybeEndVote();
+}
+function maybeEndVote() {
+  if (H.phase !== 'vote') return;
+  const pid = H.order[H.qi];
+  const el = eligibleVoters(pid);
+  if (el.length && el.every(p => !!p.vote)) {
+    clearHostTimers(); _phaseTimeout = setTimeout(() => endVote(), 600);
+  }
+}
+function endVote() {
+  if (H.phase !== 'vote') return;
+  clearHostTimers();
+  const pid = H.order[H.qi];
+  const author = playerBy(pid);
+  const el = eligibleVoters(pid);
+  let yes = 0, no = 0;
+  el.forEach(p => { if (p.vote === 'yes') yes++; else if (p.vote === 'no') no++; });
+  const total = yes + no;
+  const minoritySide = yes === no ? null : (yes < no ? 'yes' : 'no');
+  el.forEach(p => { if (minoritySide && p.vote === minoritySide) p.minority += 1; });
+  if (author) { author.score += splitPoints(yes, no); author.likes += yes; }
+  const pts = splitPoints(yes, no);
+  H.lastReveal = {
+    statement: statementFilled(H.template, author ? author.fill : ''),
+    author: author ? author.name : '—', avatar: author ? author.avatar : '🙂',
+    yes, no, pts, total,
+    perfect: total > 0 && Math.abs(yes - no) <= (total % 2 === 0 ? 0 : 1),
+    unanimous: total > 0 && (yes === 0 || no === 0),
+    index: H.qi + 1, total_q: H.order.length,
+    standings: standings(), players: railPlayers(), canDrive: canDrive()
+  };
+  H.phase = 'reveal';
+  if (H.lastReveal.perfect) sSplit(); else if (H.lastReveal.unanimous) sFlat(); else sVote();
+  broadcastPlayers(() => revealFor());
+  broadcastViewers(viewerSnapshot());
+  hostSyncSelf(isTvHost ? null : revealFor());
+  _phaseTimeout = setTimeout(nextStatement, REVEAL_MS);
+}
+function afterRound() {
+  clearHostTimers();
+  H.round += 1;
+  if (H.round < H.settings.rounds) { startRound(); return; }
+  showPodium();
+}
+function showPodium() {
+  clearHostTimers();
+  H.phase = 'podium';
+  const msg = podiumMsg();
+  broadcastPlayers(() => msg);
+  broadcastViewers({ ...msg, type: 'viewer_podium' });
+  hostSyncSelf(isTvHost ? null : msg);
+  sWin();
+  const cv = $id('confetti-cv');
+  if (cv && !REDUCED) { cv.style.display = 'block'; startConfetti(3400, CONFETTI_COLS); setTimeout(() => { cv.style.display = 'none'; }, 3600); }
+}
+function hostNewGame() {
+  clearHostTimers();
+  H.phase = 'lobby'; H.round = 0; H.template = ''; H.order = []; H.qi = -1; H.lastReveal = null; H.results = [];
+  H.players.forEach(p => { p.score = 0; p.likes = 0; p.minority = 0; p.fill = null; p.vote = null; });
+  H.players = H.players.filter(p => p.id === myId ? (isHost && !isTvHost) : !!guestConns[p.id]);
+  broadcastLobby();
+  if (isHost && !isTvHost) { ui = 'lobby_h'; render(); }
+}
+function hostSet(patch) { Object.assign(H.settings, patch); broadcastLobby(); if (ui === 'lobby_h') render(); }
+
+// ═══════════════════════════════════════════════════════════════
+// PHONE: inbound
+// ═══════════════════════════════════════════════════════════════
+function stopClientTimers() { clearInterval(_clientTick); _clientTick = null; }
+function startCountdown(seconds) {
+  stopClientTimers();
+  const ends = Date.now() + seconds * 1000;
+  _lastTickSec = -1;
+  _clientTick = setInterval(() => {
+    const left = Math.max(0, ends - Date.now());
+    const bar = $id('q-timebar'), num = $id('q-timenum');
+    if (bar) bar.style.width = (left / (seconds * 1000) * 100) + '%';
+    if (num) num.textContent = Math.ceil(left / 1000);
+    const sec = Math.ceil(left / 1000);
+    if (sec !== _lastTickSec) { _lastTickSec = sec; if (sec <= 5 && sec > 0) sTick(); }
+    if (left <= 0) stopClientTimers();
+  }, 200);
+}
+function applyMsg(msg) {
+  if (!msg || !msg.type) return;
+  switch (msg.type) {
+    case 'lobby': D = msg; ui = 'lobby_g'; break;
+    case 'assigned': {
+      if (msg.avatar) {
+        fAvatar = msg.avatar;
+        try { localStorage.setItem('spl-avatar', msg.avatar); } catch (e) {}
+        if (typeof saveAvatar === 'function') saveAvatar(msg.avatar);
+      }
+      return;
+    }
+    case 'write_phase': D = msg; ui = 'write'; drafts = {}; fillLocked = !!msg.locked; myFill = ''; render(); startCountdown(msg.seconds); return;
+    case 'fill_ack': fillLocked = true; if (D) D.locked = true; render(); return;
+    case 'vote_phase': D = msg; ui = 'vote'; render(); startCountdown(msg.seconds); return;
+    case 'vote_ack': if (D) D.myVote = msg.choice; render(); return;
+    case 'reveal': D = msg; ui = 'reveal'; stopClientTimers(); render(); return;
+    case 'podium': D = msg; ui = 'podium'; stopClientTimers(); render(); return;
+    case 'version': if (typeof showStaleBuild === 'function') showStaleBuild(msg.host); return;
+  }
+  render();
+}
+function submitFill() {
+  const el = $id('fill-in');
+  if (!el) return;
+  const text = el.value.trim();
+  if (!text) { el.focus(); return; }
+  if (isHost && !isTvHost) hostFill(playerBy(myId), text, null);
+  else if (hostConn) send(hostConn, { type: 'fill', text });
+}
+function castVote(choice) {
+  if (!D) return;
+  if (isHost && !isTvHost) hostVote(playerBy(myId), choice, null);
+  else if (hostConn) { send(hostConn, { type: 'vote', choice }); D.myVote = choice; render(); }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TV: inbound
+// ═══════════════════════════════════════════════════════════════
+function stopViewerTimers() { clearInterval(_vTick); _vTick = null; }
+function startViewerCountdown(seconds) {
+  stopViewerTimers();
+  const ends = Date.now() + seconds * 1000;
+  _vTick = setInterval(() => {
+    const left = Math.max(0, ends - Date.now());
+    const bar = $id('tv-timebar'), num = $id('tv-timenum');
+    if (bar) bar.style.width = (left / (seconds * 1000) * 100) + '%';
+    if (num) num.textContent = Math.ceil(left / 1000);
+    if (left <= 0) stopViewerTimers();
+  }, 200);
+}
+function applyViewerMsg(msg) {
+  if (!msg || !msg.type) return;
+  vD = msg;
+  ui = 'viewer';
+  stopViewerTimers();
+  document.body.classList.add('viewer-mode');
+  render();
+  if (msg.seconds) startViewerCountdown(msg.seconds);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════════
+function hdrHTML(sub) {
+  return `<div class="top"><div class="brand">split<em>sville</em></div>
+    <div class="tag">${sub ? esc2(sub) : ''}</div></div>`;
+}
+function standingsHTML(st, meName) {
+  const ranks = medalsFor(st || []);
+  return (st || []).map((r, i) => `<div class="row${r.name === meName ? ' me' : ''}">
+      <span class="av">${esc2(r.avatar || '🙂')}</span>
+      <span class="nm">${esc2(r.name)}</span>
+      <span class="sc">${(ranks[i] || 0) + 1}. ${r.score}</span></div>`).join('');
+}
+function splitBarHTML(yes, no) {
+  const total = yes + no;
+  const py = total ? Math.round(yes / total * 100) : 50;
+  return `<div class="split">
+    <div class="lbl"><span>YES ${yes}</span><span>NO ${no}</span></div>
+    <div class="bar"><i class="y" style="width:${py}%"></i><i class="n" style="width:${100 - py}%"></i></div>
+  </div>`;
+}
+
+function render() {
+  const app = $id('app');
+  if (!app) return;
+  if (isTvHost || isViewer || (document.body.classList.contains('viewer-mode') && vD)) { renderViewer(); return; }
+  switch (ui) {
+    case 'creating': case 'connecting':
+      return setHTML(app, `<div class="wrap"><div class="wait"><h2 style="font-size:1.4rem">${ui === 'creating' ? 'Setting up' : 'Walking in'}</h2><p class="dots"></p></div></div>`);
+    case 'lobby_g': return renderLobbyG();
+    case 'lobby_h': return renderLobbyH();
+    case 'write': return renderWrite();
+    case 'vote': return renderVote();
+    case 'reveal': return renderReveal();
+    case 'podium': return renderPodium();
+    default: return renderHome();
+  }
+}
+
+// Home screen: the repo's standardised four cards, so "This device:" applies.
+function codeField(o) {
+  if (typeof roomCodeInputHTML === 'function') return roomCodeInputHTML(o);
+  return `<input id="${o.id}" type="text" maxlength="4" placeholder="4-letter code" data-room-code="${o.role}"` +
+    ` value="${esc2(o.value || '')}" style="text-transform:uppercase; letter-spacing:.3em; font-family:'JetBrains Mono',monospace"` +
+    ` oninput="${o.setter}=this.value=this.value.toUpperCase()"` +
+    (o.onEnter ? ` onkeydown="if(event.key==='Enter'){${o.onEnter}}"` : '') + `>`;
+}
+function avatarPickerHTML() {
+  if (typeof avatarPicker === 'function') {
+    return avatarPicker({ store: 'spl', current: fAvatar, pool: AVATARS, cls: 'avtok', label: '' , btnCls: 'btn ghost sm' });
+  }
+  return `<div class="avrow">${AVATARS.slice(0, 12).map(a =>
+    `<button class="avtok${a === fAvatar ? ' sel' : ''}" style="width:44px;height:44px" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
+}
+function pickAvatar(a) {
+  fAvatar = a;
+  if (typeof saveAvatar === 'function') saveAvatar(a);
+  try { localStorage.setItem('spl-avatar', a); } catch (e) {}
+  render();
+}
+function renderHome() {
+  const app = $id('app');
+  const fromQR = !!fCode;
+  const roleCard = typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : '';
+  const tvCard = `
+    <div class="card">
+      <div class="tag">TV / Big Screen</div>
+      <button class="btn" style="margin-top:8px" onclick="hostOnTV()">📺 Host the party on this TV</button>
+      <p class="tag" style="text-align:center; margin:8px 0 10px; line-height:1.5">Shows a big QR — the first phone to join becomes 👑 Captain</p>
+      <label class="fld">…or show an existing game</label>
+      ${codeField({ role: 'viewer', id: 'home-vcode', value: fVCode, setter: 'fVCode', onEnter: 'joinAsViewer(fVCode)' })}
+      <button class="btn ghost sm" style="margin-top:8px" onclick="if(fVCode.trim()){joinAsViewer(fVCode.trim())}else{uiErr='Enter a room code.';render()}">📺 Open TV screen</button>
+    </div>`;
+  const youCard = `
+    <div class="card">
+      <div class="tag">Who are you?</div>
+      <input id="home-name" data-save-name maxlength="16" placeholder="Enter name" value="${esc2(fName)}"
+        ${fromQR ? 'autofocus' : ''} oninput="fName=this.value">
+      <div style="margin-top:12px">${avatarPickerHTML()}</div>
+    </div>`;
+  const joinCard = `
+    <div class="card">
+      <div class="tag">Join a game</div>
+      ${codeField({ role: 'player', id: 'home-code', value: fCode, setter: 'fCode', onEnter: "$id('btn-join').click()" })}
+      <button id="btn-join" class="btn" style="margin-top:12px"
+        onclick="if(fName.trim()&&fCode.trim()){joinGame(fCode,fName)}else{uiErr='Enter your name and the room code.';render()}">📱 Join with your phone</button>
+    </div>`;
+  const hostCard = `
+    <div class="card">
+      <div class="tag">Start a game</div>
+      <button class="btn" onclick="if(fName.trim()){hostGame(fName)}else{uiErr='Enter your name first.';render()}">⚖️ Host &amp; play on this phone</button>
+      <p class="tag" style="text-align:center; margin:8px 0 0; line-height:1.5">3–8 players. Fill the blank, then let the room argue.</p>
+    </div>`;
+  const cards = typeof homeCardsHTML === 'function'
+    ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR })
+    : tvCard + youCard + joinCard + hostCard;
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('the room decides')}
+    ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+    ${roleCard}${cards}
+    <p class="tag" style="text-align:center; line-height:1.5">You want the room split down the middle.<br>Everyone agreeing is a failure.</p>
+  </div>`);
+}
+
+function renderLobbyH() {
+  const app = $id('app');
+  const n = connectedPlayers().length, can = n >= MIN_PLAYERS;
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('hosting · code ' + roomCode)}
+    ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+    <div class="card">
+      <div class="tag">Room code</div>
+      <div class="room-code" style="font-family:'Roboto Slab',serif; font-size:2.5rem; letter-spacing:.14em; color:var(--brass); text-align:center; margin:4px 0 10px">${esc2(roomCode)}</div>
+      <div class="tag" style="text-align:center">Players ${n} / ${MAX_PLAYERS}</div>
+    </div>
+    <div class="card"><div class="tag" style="margin-bottom:6px">In the room</div>
+      ${H.players.map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span></div>`).join('') || '<div class="wait">Nobody yet</div>'}
+    </div>
+    ${typeof shareRoomHTML === 'function' ? shareRoomHTML(roomCode, joinURL()) : ''}
+    <div class="card"><label class="fld">Rounds</label>
+      <div class="seg">${[1, 2, 3].map(r => `<button class="${H.settings.rounds === r ? 'on' : ''}" onclick="ctlSet({rounds:${r}})">${r}</button>`).join('')}</div>
+    </div>
+    <button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">${can ? 'Start the arguing' : 'Need ' + MIN_PLAYERS + ' players'}</button>
+  </div>`);
+}
+function ctlSet(patch) { hostSet(patch); }
+
+function renderLobbyG() {
+  const app = $id('app');
+  const can = D && D.canStart, cap = D && D.captain;
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('room ' + (D ? D.room : ''))}
+    ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+    <div class="card"><div class="tag">Players</div>
+      ${(D && D.players || []).map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span>${p.name === cap ? '<span class="sc">👑</span>' : ''}</div>`).join('') || '<div class="wait">Waiting…</div>'}
+    </div>
+    <div class="card flat"><div class="tag">Rounds: ${D ? D.settings.rounds : 2}</div></div>
+    ${typeof shareRoomHTML === 'function' ? shareRoomHTML(D && D.room, joinURL()) : ''}
+    ${cap === myName || (D && D.canStart && !cap)
+      ? `<button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">Start the arguing</button>`
+      : `<div class="wait">Waiting for ${esc2(cap || 'the host')} to start<span class="dots"></span></div>`}
+  </div>`);
+}
+
+function renderWrite() {
+  const app = $id('app');
+  const d = D || {};
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('round ' + d.round + ' of ' + d.rounds)}
+    <div class="timer"><div class="tb"><i id="q-timebar" style="width:100%"></i></div><div class="tn" id="q-timenum">${d.seconds}</div></div>
+    <div class="stmt"><p>${statementWithBlank(d.template || '')}</p></div>
+    ${fillLocked
+      ? `<div class="card"><div class="tag">Locked in</div><p style="margin:6px 0 0">Now everyone else has to commit.</p></div>`
+      : `<div class="card"><textarea id="fill-in" maxlength="80" placeholder="Fill the blank…" oninput="setDraft('fill-in', this.value)">${esc2(drafts['fill-in'] || '')}</textarea>
+         <button class="btn sm" style="margin-top:8px" onclick="submitFill()">Lock it in</button></div>`}
+    <p class="tag" style="text-align:center; line-height:1.5">The room votes yes or no on what you write.<br>You want them <b>split down the middle</b>.</p>
+  </div>`);
+}
+
+function renderVote() {
+  const app = $id('app');
+  const d = D || { statement: '', index: 1, total: 1 };
+  const picked = d.myVote;
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('statement ' + (d.index || 1) + '/' + (d.total || 1))}
+    <div class="timer"><div class="tb"><i id="q-timebar" style="width:100%"></i></div><div class="tn" id="q-timenum">${d.seconds || VOTE_SECS}</div></div>
+    <div class="stmt"><p>${d.statement || ''}</p></div>
+    ${d.isAuthor
+      ? `<div class="card"><div class="tag">Yours</div><p style="margin:6px 0 0">You don't vote on your own. Watch them squirm.</p></div>`
+      : `<div class="yn">
+           <button class="yes${picked === 'yes' ? ' picked' : ''}" ${picked ? 'disabled' : ''} onclick="castVote('yes')">YES</button>
+           <button class="no${picked === 'no' ? ' picked' : ''}" ${picked ? 'disabled' : ''} onclick="castVote('no')">NO</button>
+         </div>`}
+    ${picked ? `<div class="wait">Vote locked<span class="dots"></span></div>` : ''}
+  </div>`);
+}
+
+function renderReveal() {
+  const app = $id('app');
+  const d = D || { standings: [] };
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('statement ' + (d.index || 1) + '/' + (d.total_q || 1))}
+    <div class="stmt"><p>${d.statement || ''}</p></div>
+    ${splitBarHTML(d.yes || 0, d.no || 0)}
+    <div style="text-align:center; margin:12px 0">
+      ${d.unanimous ? '<span class="stamp bad">The room agrees — nothing for you</span>'
+        : d.perfect ? '<span class="stamp">Perfectly balanced</span>'
+        : `<span class="stamp">${esc2(d.avatar || '')} ${esc2(d.author || '')} +${d.pts || 0}</span>`}
+    </div>
+    ${!d.unanimous ? `<div class="card flat"><div class="tag">${esc2(d.avatar || '')} ${esc2(d.author || '')} scored <span style="color:var(--brass)">+${d.pts || 0}</span></div></div>` : ''}
+    <div class="card"><div class="tag" style="margin-bottom:6px">Scores</div>${standingsHTML(d.standings || [], myName)}</div>
+  </div>`);
+}
+
+function renderPodium() {
+  const app = $id('app');
+  const d = D || { standings: [], awards: [] };
+  const st = d.standings || [];
+  const ranks = medalsFor(st);
+  const medals = ['🥇', '🥈', '🥉'];
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('that\'s a wrap')}
+    <div class="card"><div class="tag" style="margin-bottom:6px">Final standing</div>
+      ${st.map((r, i) => `<div class="row${ranks[i] === 0 ? ' me' : ''}">
+        <span class="av">${medals[ranks[i]] || (ranks[i] + 1)}</span>
+        <span class="nm">${esc2(r.name)}${r.name === myName ? ' (you)' : ''}</span><span class="sc">${r.score}</span></div>`).join('')}
+    </div>
+    ${(d.awards || []).map(a => `<div class="card flat"><div class="tag">${esc2(a.emoji)} ${esc2(a.title)}</div>
+      <p style="margin:4px 0 0">${esc2(a.name)} — ${esc2(a.detail)}</p></div>`).join('')}
+    ${canDrive() ? `<button class="btn" onclick="guestCtl('again')">Play again</button>` : '<div class="wait">Waiting for the host…</div>'}
+  </div>`);
+}
+
+// ── TV ───────────────────────────────────────────────────────
+function renderViewer() {
+  const app = $id('app');
+  // Nothing is known until the host's first snapshot arrives — not the code, not the players.
+  if (!vD) {
+    setHTML(app, `<div class="tv"><div class="tv-body">
+      <div class="tv-stmt">Connecting…</div>
+      <div class="tv-note">Waiting for the room</div>
+    </div></div>`);
+    return;
+  }
+  const d = vD;
+  const t = d.type || 'viewer_lobby';
+  let body = '';
+
+  if (t === 'viewer_lobby') {
+    body = tvLobby({
+      roomCode: d.room || roomCode, joinUrl: joinURL(),
+      players: d.players || [], isTvHost: isTvHost, captainName: d.captain || null,
+      title: 'SPLITSVILLE', scanHint: 'Scan, fill the blank, start an argument',
+      settings: d.settings ? `Rounds: ${d.settings.rounds}` : '', accent: '#d9a521'
+    });
+  } else if (t === 'viewer_write') {
+    body = `<div class="tv-head"><div class="tv-title">Round ${d.round} of ${d.rounds}</div><div class="tv-sub">${d.filled} / ${d.total} filled in</div></div>
+      <div class="tv-body">
+        <div class="tv-stmt">${statementWithBlank(d.template || '')}</div>
+        <div class="tv-split"><div class="timer"><div class="tb"><i id="tv-timebar" style="width:100%"></i></div><div class="tn" id="tv-timenum">${d.seconds}</div></div></div>
+      </div>`;
+  } else if (t === 'viewer_vote') {
+    body = `<div class="tv-head"><div class="tv-title">Yes or no?</div><div class="tv-sub">${d.index} / ${d.total}</div></div>
+      <div class="tv-body">
+        <div class="tv-stmt">${d.statement || ''}</div>
+        <div class="tv-note">Nobody sees the count until everyone has voted</div>
+        <div class="tv-split"><div class="timer"><div class="tb"><i id="tv-timebar" style="width:100%"></i></div><div class="tn" id="tv-timenum">${d.seconds}</div></div></div>
+      </div>`;
+  } else if (t === 'viewer_reveal') {
+    const total = (d.yes || 0) + (d.no || 0);
+    const py = total ? Math.round(d.yes / total * 100) : 50;
+    body = `<div class="tv-head"><div class="tv-title">The split</div><div class="tv-sub">${d.index} / ${d.total_q}</div></div>
+      <div class="tv-body">
+        <div class="tv-stmt">${d.statement || ''}</div>
+        <div class="tv-split">
+          <div class="bar"><i class="y" style="width:${py}%"></i><i class="n" style="width:${100 - py}%"></i></div>
+          <div class="nums"><span>YES ${d.yes}</span><span>NO ${d.no}</span></div>
+        </div>
+        <div class="tv-pts">${esc2(d.avatar || '')} ${esc2(d.author || '')} +${d.pts || 0}</div>
+        <div class="tv-note">${d.unanimous ? 'the room agrees — worthless' : d.perfect ? 'perfectly balanced' : 'scored on closeness to the middle'}</div>
+      </div>`;
+  } else if (t === 'viewer_podium') {
+    const st = d.standings || [];
+    const ranks = medalsFor(st);
+    body = `<div class="tv-head"><div class="tv-title">Splitsville</div><div class="tv-sub">final</div></div>
+      <div class="tv-body"><div class="podium-big">
+        ${st.map((r, i) => `<div class="p"><span class="rk">${(ranks[i] || 0) + 1}</span>
+          <span style="font-size:2vw">${esc2(r.avatar || '🙂')}</span>
+          <span class="nm">${esc2(r.name)}</span><span class="sc">${r.score}</span></div>`).join('')}
+      </div>
+      <div class="awards">${(d.awards || []).map(a => `<div class="award"><div class="e">${esc2(a.emoji)}</div>
+        <div class="tt">${esc2(a.title)}</div><div class="nn">${esc2(a.name)}</div>
+        <div class="dd">${esc2(a.detail)}</div></div>`).join('')}</div></div>`;
+  } else {
+    body = `<div class="tv-body"><div class="tv-stmt">…</div></div>`;
+  }
+  setHTML(app, `<div class="tv">${body}</div>`);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SIMULATION — ?mode=tvsimulation / ?mode=playersimulation
+// ═══════════════════════════════════════════════════════════════
+const SIM_NAMES = ['Doreen', 'Big Kev', 'Shazza', 'Gary', 'Tracey', 'Baz', 'Nev', 'Debs'];
+const SIM_FILLS = ['a small cannon', 'the phrase "not again"', 'a laminated apology', 'someone else\'s problem',
+  'moderate violence', 'a second fridge', 'the concept of Tuesdays', 'an unpaid intern'];
+
+function startSimulation(nPlayers, mode) {
+  simMode = mode === 'player' ? 'player' : 'tv';
+  roomCode = 'DEMO';
+  H.settings.rounds = 1;
+  H.players = []; guestConns = {}; viewerConns = {};
+  const n = Math.max(MIN_PLAYERS, Math.min(nPlayers || 5, MAX_PLAYERS));
+  if (simMode === 'tv') { isHost = true; isTvHost = true; myId = '__sim_host__'; document.body.classList.add('viewer-mode'); }
+  else { isHost = true; isTvHost = false; myName = 'You'; myId = '__you__'; myAvatar = AVATARS[0]; hostAddPlayer(myId, myName, myAvatar); }
+  for (let i = H.players.length; i < n; i++) {
+    const id = '__bot_' + i;
+    hostAddPlayer(id, SIM_NAMES[i % SIM_NAMES.length], AVATARS[(i + 1) % AVATARS.length]);
+    guestConns[id] = { peer: id, send() {} };
+  }
+  broadcastLobby(); render();
+  simTimer = setTimeout(() => { if (H.phase === 'lobby') { hostStartGame(); simDrive(); } }, 1600);
+}
+function simDrive() {
+  switch (H.phase) {
+    case 'write': simFillStep(); simTimer = setTimeout(simDrive, 420 + Math.random() * 250); break;
+    case 'vote': simVoteStep(); simTimer = setTimeout(simDrive, 380 + Math.random() * 250); break;
+    case 'reveal': simTimer = setTimeout(() => { if (H.phase === 'reveal') nextStatement(); simDrive(); }, 1300); break;
+    case 'podium': simTimer = setTimeout(simRestart, 4000); break;
+    default: simTimer = setTimeout(simDrive, 700);
+  }
+}
+function simFillStep() {
+  if (H.phase !== 'write') return;
+  const pending = H.players.filter(p => !p.fill);
+  if (!pending.length) return;
+  const p = pending[Math.floor(Math.random() * pending.length)];
+  hostFill(p, SIM_FILLS[Math.floor(Math.random() * SIM_FILLS.length)], null);
+}
+function simVoteStep() {
+  if (H.phase !== 'vote') return;
+  const pid = H.order[H.qi];
+  const pending = connectedPlayers().filter(p => p.id !== pid && !p.vote);
+  if (!pending.length) return;
+  const p = pending[Math.floor(Math.random() * pending.length)];
+  hostVote(p, Math.random() < 0.5 ? 'yes' : 'no', null);
+}
+function simRestart() {
+  hostNewGame();
+  simTimer = setTimeout(() => { if (H.phase === 'lobby') { hostStartGame(); simDrive(); } }, 1400);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════════
+(function boot() {
+  const params = new URLSearchParams(location.search);
+  const mode = (params.get('mode') || '').toLowerCase();
+  const simPlayers = parseInt(params.get('players'), 10) || 5;
+  if (mode === 'tvsimulation' || mode === 'simulation') { startSimulation(simPlayers, 'tv'); return; }
+  if (mode === 'playersimulation') { startSimulation(simPlayers, 'player'); return; }
+
+  if (!fAvatar) fAvatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (room) fCode = room;
+
+  const back = typeof savedRoom === 'function' ? savedRoom() : null;
+  if (back && (!room || room === back.code)) {
+    if (back.role === 'viewer') { joinAsViewer(back.code); return; }
+    joinGame(back.code, (typeof savedName === 'function' && savedName()) || 'Player');
+    return;
+  }
+  render();
+})();
+
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+</script>
+</body>
+</html>

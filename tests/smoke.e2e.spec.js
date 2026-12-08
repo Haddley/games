@@ -11,6 +11,7 @@ const GAMES = [
     'bingo', 'liarsdice', 'cornerthemarket', 'ticktacktoe', 'rockpaperscissors', 'lastlaugh',
     'buzzin', 'plumptrek', 'kingscorner', 'blackjack', 'gofish', 'idoubtit', 'lastcard',
     'bigmouth',
+    'splitsville',
 ];
 
 // noise we don't care about (offline broker, missing favicon, etc.)

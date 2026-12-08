@@ -61,6 +61,7 @@ const GAMES = [
     // lesson: a viewer that renders meaningfully before it is connected breaks any test that
     // uses "did it render?" as a proxy for "is it connected?".)
     { g: 'bigmouth', hostPhone: /Host & play on this phone/, openTv: /Open TV screen/, join: /Join with your phone/ },
+    { g: 'splitsville', hostPhone: /Host & play on this phone/, openTv: /Open TV screen/, join: /Join with your phone/ },
 ];
 
 // open a TV-hosted room and return its code
