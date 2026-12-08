@@ -61,10 +61,8 @@ h1,h2,h3{ font-family:'Fraunces',Georgia,serif; font-weight:900; letter-spacing:
 .card{background:var(--plum); border:1px solid var(--border2); border-radius:14px;
   padding:16px; margin-bottom:12px; box-shadow:var(--sh)}
 .card.flat{box-shadow:none}
-.card.promoted{border-color:var(--spot); box-shadow:var(--sh), 0 0 0 2px var(--spot) inset}
-/* cards this device's role does not use: legible, obviously off, not clickable */
-.card.inert{opacity:.45; filter:saturate(.45)}
-.card.inert *{pointer-events:none}
+/* .card.promoted / .card.inert now come from common.js's injected #role-style, so the
+   rule for who is promoted lives in exactly one place. */
 label.fld{display:block; font-size:.72rem; text-transform:uppercase; letter-spacing:.14em;
   color:var(--cream-dim); margin-bottom:6px; font-weight:800}
 input,textarea,select{width:100%; font-family:inherit; font-weight:700; font-size:1.05rem;
@@ -1322,34 +1320,6 @@ function render() {
   }
 }
 
-// The manual override for the remembered role: a three-way switch, so a wrong guess
-// (or a device that gets passed around) can be corrected in one tap.
-//
-// Wording note: 'player' is "Join games", not "Join rooms". In this repo a ROOM is the
-// transport — the 4-letter code, the room lobby — while the GAME is the thing you join, and
-// every other game's home screen heads that card "Join a Game" with a "Join with your
-// phone" button. Two nouns for one action on the same screen is the kind of small
-// inconsistency that makes a UI feel unconsidered.
-const ROLE_OPTS = [
-  { r: 'tv', icon: '📺', label: 'Big screen' },
-  { r: 'phone', icon: '🗣️', label: 'Host here' },
-  { r: 'player', icon: '📱', label: 'Join games' }
-];
-// the role strings themselves are no longer shown anywhere (the Continue button that used
-// them was removed), so this is a validity test, not a label map
-const isRole = r => ROLE_OPTS.some(o => o.r === r);
-
-function roleSegHTML(current) {
-  return `<div class="seg">${ROLE_OPTS.map(o =>
-    `<button class="${o.r === current ? 'on' : ''}" aria-pressed="${o.r === current}" onclick="setRole('${o.r}')">${o.icon} ${o.label}</button>`).join('')}</div>`;
-}
-
-function setRole(r) {
-  if (typeof saveRole === 'function') saveRole(r);
-  uiErr = '';
-  render();
-}
-
 // The room-code field comes from common.js now. Guarded per the house convention — a stale
 // cached common.js must degrade to this local markup, never blank the page — and the fallback
 // carries the same data-room-code hook so the e2e helpers still find it either way.
@@ -1369,15 +1339,9 @@ function codeField(o) {
 function renderHome() {
   const app = $id('app');
   const fromQR = !!fCode;
-  const roleNow = typeof savedRole === 'function' ? savedRole() : '';
-  const hasRole = isRole(roleNow);
-  // Hidden when arriving on a ?room= link — you have already been told what to do.
-  const roleCard = fromQR ? '' : `
-    <div class="card${hasRole ? '' : ' flat'}"${hasRole ? ' style="border-color:var(--spot)"' : ''}>
-      <div class="tag">This device is…</div>
-      <div style="margin-top:8px">${roleSegHTML(roleNow)}</div>
-      <p class="tag" style="margin:9px 0 0; line-height:1.5">Remembered on this device. Switch it if this screen is doing something else today.</p>
-    </div>`;
+  // Switch, labels and stylesheet come from common.js — bigmouth carried its own copy of
+  // the same three strings. Hidden on a ?room= link, where the player has been told what to do.
+  const roleCard = typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : '';
   const tvCard = `
     <div class="card">
       <div class="tag">TV / Big Screen</div>
@@ -1416,41 +1380,13 @@ function renderHome() {
   // joinByCode() reads input[placeholder="4-letter code"]).nth(1), so if the Join card ever
   // drifted above the TV card for an unremembered device, every spec would quietly fill the
   // viewer's code field and join the wrong room.
-  const CARD_BY_KEY = { tv: tvCard, you: youCard, join: joinCard, host: hostCard };
-  const ORDER_BY_ROLE = {
-    '': ['tv', 'you', 'join', 'host'],
-    tv: ['tv', 'you', 'join', 'host'],
-    phone: ['you', 'host', 'join', 'tv'],
-    player: ['you', 'join', 'host', 'tv']
-  };
-  // On a ?room= link the role card is hidden, so the remembered role must be ignored
-  // ENTIRELY here too — otherwise a device remembered as 'tv' that follows a join link
-  // would promote the TV card and disable the Join card it was sent to use.
-  const activeRole = (fromQR || !hasRole) ? '' : roleNow;
-
-  // Which cards each role actually needs. Everything else is dimmed and made inert:
-  // visible enough to know it exists and why it is off, but not clickable. The switch
-  // above is never inert, so it always remains the one-tap way out.
-  const ENABLED_BY_ROLE = { tv: ['tv'], phone: ['you', 'host'], player: ['you', 'join'] };
-  const ROLE_CARD = { tv: 'tv', phone: 'host', player: 'join' };
-
-  const order = ORDER_BY_ROLE[activeRole] || ORDER_BY_ROLE[''];
-  const enabled = ENABLED_BY_ROLE[activeRole] || null;
-  const cards = order.map(k => {
-    let html = CARD_BY_KEY[k];
-    if (activeRole && k === ROLE_CARD[activeRole]) {
-      // Accent what the role promotes — not simply whatever sits first, since for
-      // phone/player the name card is hoisted above it and would take the highlight.
-      return html.replace(/<div class="card"/, '<div class="card promoted"');
-    }
-    if (enabled && !enabled.includes(k)) {
-      return html
-        .replace(/<div class="card"/, '<div class="card inert" aria-disabled="true"')
-        .replace(/<button /g, '<button disabled ')
-        .replace(/<input /g, '<input disabled ');
-    }
-    return html;
-  }).join('');
+  // Ordering, promotion and the inert states are common.js's homeCardsHTML now — the same
+  // code the other sixteen games use. `silent` is the ?room= link case: the role card is
+  // hidden there, so the remembered role must be ignored ENTIRELY, or a device remembered as
+  // 'tv' would promote the TV card and disable the Join card it followed the link to use.
+  const cards = typeof homeCardsHTML === 'function'
+    ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR })
+    : tvCard + youCard + joinCard + hostCard;
   setHTML(app, `<div class="wrap">
     ${hdrHTML('a shouting match')}
     ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}

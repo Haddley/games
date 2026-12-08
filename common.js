@@ -766,7 +766,7 @@ function roleSwitchHTML(opts) {
             ` onclick="setRoleGlobal('${k}')">${m.icon} ${m.label}</button>`;
     }).join('');
     return `<div class="card role-card${cur ? '' : ' flat'}">
-        <div class="slbl tag">This device is…</div>
+        <div class="slbl tag">This device:</div>
         <div class="role-seg">${btns}</div>
         <div class="role-hint">Remembered on this device. Switch it if this screen is doing something else today.</div>
     </div>`;
