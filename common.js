@@ -495,6 +495,20 @@ function tvLobby(opts) {
 function savedName() { try { return localStorage.getItem('games-name') || ''; } catch (_) { return ''; } }
 function saveName(n) { try { localStorage.setItem('games-name', n); } catch (_) {} }
 
+// Which role this device last played in — the basis for a "continue as last time"
+// shortcut on the home screen. Deliberately NOT device sniffing: a browser cannot
+// reliably tell a TV from a desktop, and the case that matters most (a laptop on an
+// HDMI cable into a TV) is byte-for-byte a desktop — no UA token, no coarse pointer,
+// nothing. So this remembers what the person DECLARED by pressing a button, which is
+// both deterministic and self-correcting when they change their mind.
+//   'tv'     — opened the game on the big screen (hosts, no seats)
+//   'phone'  — hosting and playing on this phone
+//   'player' — joined somebody else's room
+// Same-origin, so the living-room laptop stays 'tv' and the pocket phone stays
+// 'player'. A hint, never a lock: never hide or disable an option on the strength of it.
+function savedRole() { try { return localStorage.getItem('games-role') || ''; } catch (_) { return ''; } }
+function saveRole(r) { try { localStorage.setItem('games-role', r); } catch (_) {} }
+
 // Day/night theme, for the games that expose a toggle. Dark is the default; the
 // toggle flips `body.day` and updates the #theme-btn icon. Games call
 // `applySavedTheme()` once at load and wire the button to `toggleTheme()`.
