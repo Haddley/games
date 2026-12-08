@@ -418,7 +418,7 @@ const QUESTIONS = [
 // ═══════════════════════════════════════════
 const PFX = 'FIBBERS-';
 const MAX_PLAYERS = 12, MIN_PLAYERS = 2;
-const AVATARS = ['🦊', '🐼', '🦁', '🐸', '🐙', '🦄', '🐝', '🐶', '🐨', '🐯', '🐢', '🦉', '🐱', '🐭', '🐹', '🐰', '🐻', '🐷', '🐮', '🐵', '🐔', '🐧', '🐦', '🐺'];
+const AVATARS = (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : ['🦊', '🐼', '🦁', '🐸', '🐙', '🦄', '🐝', '🐶', '🐨', '🐯', '🐢', '🦉', '🐱', '🐭', '🐹', '🐰', '🐻', '🐷', '🐮', '🐵', '🐔', '🐧', '🐦', '🐺'];
 const LETTERS = 'ABCDEFGHIJKLM'.split('');
 const LIE_SECS = 45, VOTE_SECS = 30;
 
@@ -772,7 +772,9 @@ let hostConn = null, guestConns = {}, viewerConns = {};
 let ui = 'home';   // home|creating|connecting|lobby_h|lobby_g|lie|vote|reveal|podium|viewer
 let uiErr = '';
 let fName = (typeof savedName === 'function' ? savedName() : '');
-let fAvatar = localStorage.getItem('fib-avatar') || '';
+let fAvatar = (typeof resolveAvatarChoice === 'function')
+    ? resolveAvatarChoice('fib', AVATARS)
+    : (localStorage.getItem('fib-avatar') || '');
 let fCode = '', fVCode = '';
 let D = null, vD = null;
 
@@ -1550,9 +1552,19 @@ function isCaptain() { return !!(D && D.tvHost && D.captain && D.captain === myN
 function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
 
 function avatarPickerHTML() {
-    return `<div class="fg"><label>Pick your face</label><div class="avrow">${
-        AVATARS.map(a => `<div class="av${fAvatar === a ? ' sel' : ''}" onclick="fAvatar='${a}';localStorage.setItem('fib-avatar','${a}');render()">${a}</div>`).join('')
-    }</div></div>`;
+    if (typeof avatarPicker === 'function') {
+        return avatarPicker({ store: 'fib', current: fAvatar, pool: AVATARS, cls: 'av', label: 'Pick your face' });
+    }
+    // stale cached common.js: offer the flat list rather than no faces at all
+    return `<div class="fg"><label>Pick your face</label><div class="avrow">${AVATARS.slice(0, 12).map(a =>
+        `<div class="av${fAvatar === a ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</div>`).join('')}</div></div>`;
+}
+// named so the shared picker can call it (it used to be an inline onclick)
+function pickAvatar(a) {
+    fAvatar = a;
+    if (typeof saveAvatar === 'function') saveAvatar(a);
+    localStorage.setItem('fib-avatar', a);
+    render();
 }
 
 function railRowsHTML(players, showDone) {

@@ -436,7 +436,11 @@ let hostConn = null, guestConns = {}, viewerConns = {};
 let ui = 'home';   // home|creating|connecting|lobby_h|lobby_g|write|vote|pair_reveal|lash_write|lash_vote|lash_reveal|podium
 let uiErr = '';
 let fName = (typeof savedName === 'function' ? savedName() : '');
-let fAvatar = resolveAvatar();
+// shared resolution: shared pick → this game's key → random (persisted locally). Guarded so a
+// stale common.js still produces a usable face rather than crashing the page.
+let fAvatar = (typeof resolveAvatarChoice === 'function')
+  ? resolveAvatarChoice('bm', AVATARS)
+  : (localStorage.getItem('bm-avatar') || AVATARS[0]);
 let fCode = '', fVCode = '';
 let D = null, vD = null;
 // In-progress typing. Every render rebuilds the DOM, so without this a phone that
@@ -1454,89 +1458,23 @@ function renderHome() {
     <p class="tag" style="text-align:center; line-height:1.5">Everyone writes, the room decides,<br>somebody's ego takes the hit.</p>
   </div>`);
 }
-// Fixed-size tokens in a wrapping row — NOT .seg. Segmented buttons are flex:1 1 auto and
-// stretch to fill, so twelve emoji came out uneven with a ragged last row. These mirror the
-// 42px tokens the other games use, so any count lays out evenly.
-// The tokens THIS device can actually draw. emojiOK (common.js) canvas-measures the glyph;
-// without this a phone or TV with a thin emoji font renders a blank box you can tap but not
-// recognise. Cached inside emojiOK, so calling it per token per render is cheap.
-function cast() {
-  if (typeof emojiOK !== 'function') return AVATARS;
-  const ok = AVATARS.filter(a => { try { return emojiOK(a); } catch (e) { return true; } });
-  return ok.length ? ok : AVATARS;   // never render an empty picker
-}
-
-// The twelve faces actually offered. The pool is 54; showing all of it would be five rows on
-// a phone. The SAMPLE is stored, not re-rolled per render — otherwise the picker shuffles
-// under your finger and you are back to the "face changes on every refresh" bug.
-function loadSample() {
-  try {
-    const raw = localStorage.getItem('bm-face-sample');
-    const a = raw ? JSON.parse(raw) : null;
-    return Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
-  } catch (e) { return []; }
-}
-function saveSample(a) { try { localStorage.setItem('bm-face-sample', JSON.stringify(a)); } catch (e) {} }
-
-function drawSample(keep) {                     // keep = the face that must be included
-  const pool = cast().filter(a => a !== keep);
-  for (let i = pool.length - 1; i > 0; i--) {   // Fisher-Yates
-    const j = Math.floor(Math.random() * (i + 1));
-    const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
-  }
-  return (keep ? [keep] : []).concat(pool).slice(0, 12);
-}
-
-function visibleCast() {
-  const pool = cast();
-  // the remembered face is always offered — "random" must never hide the one you already are
-  const want = (fAvatar && pool.indexOf(fAvatar) >= 0) ? fAvatar : null;
-  let s = loadSample().filter(a => pool.indexOf(a) >= 0);
-  if (!s.length) { s = drawSample(want); saveSample(s); }
-  if (want && s.indexOf(want) < 0) { s = [want].concat(s).slice(0, 12); saveSample(s); }
-  for (let i = 0; s.length < Math.min(12, pool.length) && i < pool.length; i++) {
-    if (s.indexOf(pool[i]) < 0) s.push(pool[i]);
-  }
-  return s;
-}
-
-function reshuffleFaces() {
-  const pool = cast();
-  const keep = (fAvatar && pool.indexOf(fAvatar) >= 0) ? fAvatar : null;
-  saveSample(drawSample(keep));
-  render();
-}
-
+// The picker itself now lives in common.js (avatarPicker) — five other games had the same
+// markup byte for byte, and the pool sampling, remembered-face inclusion and reroll belong
+// in one place. bigmouth keeps only its own token styling and its own pick handler.
 function avatarPickerHTML() {
-  return `<div class="avrow">${visibleCast().map(a =>
-    `<button class="avtok${a === fAvatar ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>
-    <button class="btn ghost sm" style="margin-top:8px; font-size:.8rem; padding:7px 10px" onclick="reshuffleFaces()">🔄 Show other faces</button>`;
+  if (typeof avatarPicker === 'function') {
+    return avatarPicker({ store: 'bm', current: fAvatar, pool: AVATARS, cls: 'avtok', label: '', btnCls: 'btn ghost sm' });
+  }
+  // stale cached common.js: offer the flat list rather than no faces at all
+  return `<div class="avrow">${AVATARS.slice(0, 12).map(a =>
+    `<button class="avtok${a === fAvatar ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
 }
+
 function pickAvatar(a) {
   fAvatar = a;
   if (typeof saveAvatar === 'function') saveAvatar(a);   // shared: follows you to other games
   localStorage.setItem('bm-avatar', a);                   // this game's own key, kept as before
   render();
-}
-
-// Where the face comes from, in order: the shared pick (if this game has that token at all),
-// then this game's own older key, then a random one. The membership test matters because
-// another game may have handed us a token from a different cast — open herdmind, pick 🐄,
-// then come here and 🐄 is not in AVATARS. Honouring it would join with a face that cannot
-// render in any of the reveals.
-function resolveAvatar() {
-  const shared = typeof savedAvatar === 'function' ? savedAvatar() : '';
-  const legacy = localStorage.getItem('bm-avatar') || '';
-  const pool = cast();
-  for (const cand of [shared, legacy]) if (cand && pool.indexOf(cand) >= 0) return cand;
-  // Nothing usable, so choose — and KEEP IT. The random pick used to be thrown away, so the
-  // face changed on every single refresh until the player deliberately tapped one.
-  const picked = pool[Math.floor(Math.random() * pool.length)];
-  try { localStorage.setItem('bm-avatar', picked); } catch (e) {}
-  // This is the local, first-visit pick — not a room assignment — so it stays on this game's
-  // key. A face the ROOM assigns is recorded everywhere instead (see the 'assigned' message),
-  // because that is the face the player actually plays with.
-  return picked;
 }
 
 function renderLobbyH() {

@@ -737,6 +737,84 @@ function roomCodeInputHTML(opts) {
         ` oninput="${setter}=this.value=this.value.toUpperCase()"${enter}>`;
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// AVATAR PICKER — shared, because five games had it byte-identical
+// ═══════════════════════════════════════════════════════════════════════════
+// Options: { store, current, pool, cls, wrap, label, btnCls }
+//   store   per-game key prefix: storage is `<store>-avatar`, sample `<store>-face-sample`
+//   current the face this player already is (always offered, never hidden by the sample)
+//   cls     token class ('av' in most games, 'avtok' in bigmouth)
+// Games keep their own CSS (.avrow / .av / .avtok) and their own pick function.
+function _avKey(store, suffix) { return store + suffix; }
+function _avLoadSample(store) {
+    try {
+        const raw = localStorage.getItem(_avKey(store, '-face-sample'));
+        const a = raw ? JSON.parse(raw) : null;
+        return Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
+    } catch (_) { return []; }
+}
+function _avSaveSample(store, a) {
+    try { localStorage.setItem(_avKey(store, '-face-sample'), JSON.stringify(a)); } catch (_) {}
+}
+// Which faces this device can actually draw. emojiOK canvas-measures the glyph (cached), so
+// a thin emoji font shows fewer tokens rather than blank boxes you can tap but not recognise.
+function _avDrawable(pool) {
+    if (typeof emojiOK !== 'function') return pool;
+    const ok = pool.filter(a => { try { return emojiOK(a); } catch (_) { return true; } });
+    return ok.length ? ok : pool;
+}
+// Resolve this player's face: the shared pick first (if this game's pool has it), then the
+// game's own older key, then a random member. The random one is PERSISTED to the game's own
+// key only — a first visit must not broadcast a random face to every other game; joining a
+// room is what commits a face (see the 'assigned' handler in bigmouth).
+function resolveAvatarChoice(store, pool) {
+    const p = (pool && pool.length) ? pool : ((typeof AVATAR_POOL !== 'undefined') ? AVATAR_POOL : []);
+    if (!p.length) return '';
+    const shared = savedAvatar();
+    let own = '';
+    try { own = localStorage.getItem(_avKey(store, '-avatar')) || ''; } catch (_) {}
+    for (const cand of [shared, own]) if (cand && p.indexOf(cand) >= 0) return cand;
+    const picked = p[Math.floor(Math.random() * p.length)];
+    try { localStorage.setItem(_avKey(store, '-avatar'), picked); } catch (_) {}
+    return picked;
+}
+function reshuffleAvatars(store) {
+    try { localStorage.removeItem(_avKey(store, '-face-sample')); } catch (_) {}
+    if (typeof render === 'function') render();
+}
+function avatarPicker(opts) {
+    const o = opts || {};
+    const store = o.store || 'game';
+    const pool = _avDrawable((o.pool && o.pool.length) ? o.pool : ((typeof AVATAR_POOL !== 'undefined') ? AVATAR_POOL : []));
+    const cls = o.cls || 'av';
+    const current = o.current || '';
+    // The remembered face is always offered: "random" must never hide the one you already are.
+    const want = (current && pool.indexOf(current) >= 0) ? current : null;
+    let sample = _avLoadSample(store).filter(a => pool.indexOf(a) >= 0);
+    if (!sample.length) sample = _avSample(pool, want, store);
+    if (want && sample.indexOf(want) < 0) { sample = [want].concat(sample).slice(0, 12); _avSaveSample(store, sample); }
+    for (let i = 0; sample.length < Math.min(12, pool.length) && i < pool.length; i++) {
+        if (sample.indexOf(pool[i]) < 0) sample.push(pool[i]);
+    }
+    const tokens = sample.map(a =>
+        `<div class="${cls}${a === current ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</div>`).join('');
+    const reroll = `<button class="${o.btnCls || 'btn btn-g btn-sm'}" style="margin-top:8px;font-size:.8rem;padding:7px 10px" ` +
+        `onclick="reshuffleAvatars('${store}')">🔄 Show other faces</button>`;
+    const inner = `<div class="avrow">${tokens}</div>${reroll}`;
+    return o.label ? `<div class="${o.wrap || 'fg'}"><label>${_cxlEsc(o.label)}</label>${inner}</div>` : `<div>${inner}</div>`;
+}
+// twelve from the pool, always including `keep`
+function _avSample(pool, keep, store) {
+    const rest = pool.filter(a => a !== keep);
+    for (let i = rest.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = rest[i]; rest[i] = rest[j]; rest[j] = t;
+    }
+    const out = (keep ? [keep] : []).concat(rest).slice(0, 12);
+    _avSaveSample(store, out);
+    return out;
+}
+
 function copyRoomLink(url, btn) {
     const done = () => { if (!btn) return; const was = btn.textContent; btn.textContent = '✅ Copied!';
         setTimeout(() => { btn.textContent = was; }, 1600); };

@@ -418,7 +418,7 @@ const PFX = 'FAMTRIV-';
 const MAX_PLAYERS = 12;
 const ANS_COLORS = ['#e5484d', '#3b82f6', '#eab308', '#22a06b', '#8b5cf6', '#0d9488'];
 const ANS_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-const AVATARS = ['🦊', '🐼', '🦁', '🐸', '🐙', '🦄', '🐝', '🐶', '🐨', '🐯', '🐢', '🦉', '🐱', '🐭', '🐹', '🐰', '🐻', '🐷', '🐮', '🐵', '🐔', '🐧', '🐦', '🐺'];
+const AVATARS = (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : ['🦊', '🐼', '🦁', '🐸', '🐙', '🦄', '🐝', '🐶', '🐨', '🐯', '🐢', '🦉', '🐱', '🐭', '🐹', '🐰', '🐻', '🐷', '🐮', '🐵', '🐔', '🐧', '🐦', '🐺'];
 
 function $id(id) { return document.getElementById(id); }
 
@@ -795,7 +795,9 @@ let hostConn = null, guestConns = {}, viewerConns = {};
 let ui = 'home';   // home|creating|connecting|lobby_h|lobby_g|story|question|reveal|podium|viewer
 let uiErr = '';
 let fName = (typeof savedName === 'function' ? savedName() : '');
-let fAvatar = localStorage.getItem('ft-avatar') || '';
+let fAvatar = (typeof resolveAvatarChoice === 'function')
+    ? resolveAvatarChoice('ft', AVATARS)
+    : (localStorage.getItem('ft-avatar') || '');
 let fCode = '', fVCode = '', fShowCustom = false, fCustomText = '';
 let D = null;      // latest message driving the phone UI
 let vD = null;     // latest message driving the TV UI
@@ -1585,9 +1587,19 @@ function isCaptain() { return !!(D && D.tvHost && D.captain && D.captain === myN
 function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
 
 function avatarPickerHTML() {
-    return `<div class="fg"><label>Pick your face</label><div class="avrow">${
-        AVATARS.map(a => `<div class="av${fAvatar === a ? ' sel' : ''}" onclick="fAvatar='${a}';localStorage.setItem('ft-avatar','${a}');render()">${a}</div>`).join('')
-    }</div></div>`;
+    if (typeof avatarPicker === 'function') {
+        return avatarPicker({ store: 'ft', current: fAvatar, pool: AVATARS, cls: 'av', label: 'Pick your face' });
+    }
+    // stale cached common.js: offer the flat list rather than no faces at all
+    return `<div class="fg"><label>Pick your face</label><div class="avrow">${AVATARS.slice(0, 12).map(a =>
+        `<div class="av${fAvatar === a ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</div>`).join('')}</div></div>`;
+}
+// named so the shared picker can call it (it used to be an inline onclick)
+function pickAvatar(a) {
+    fAvatar = a;
+    if (typeof saveAvatar === 'function') saveAvatar(a);
+    localStorage.setItem('ft-avatar', a);
+    render();
 }
 
 function railRowsHTML(players, showLocked) {
