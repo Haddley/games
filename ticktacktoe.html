@@ -975,7 +975,63 @@
 
         // Unlock audio on first interaction (browser autoplay policy)
         let _audioUnlocked = false;
-        document.addEventListener('pointerdown', () => {
+        // ── "This device:" for ticktacktoe ─────────────────────────────────────────────
+// This game keeps its lobby as STATIC markup with listeners already attached, so it cannot
+// re-render it like the others do. Instead the existing cards are re-APPENDED in the role's
+// order (moving a node keeps its listeners) and given the same promoted / inert treatment
+// common.js's homeCardsHTML applies elsewhere.
+function tttApplyRole() {
+    if (typeof currentRole !== 'function' || typeof ROLE_ORDER === 'undefined') return;
+    const wrap = document.getElementById('lobby-screen');
+    if (!wrap) return;
+    const role = currentRole();
+    const meta = role ? ROLE_META[role] : null;
+    const cards = [...wrap.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('role-card'));
+    const byKey = {};
+    cards.forEach(c => {
+        const t = ((c.querySelector('.slbl') || {}).textContent || '').toLowerCase();
+        if (t.indexOf('tv') >= 0) byKey.tv = c;
+        else if (t.indexOf('who are you') >= 0) byKey.you = c;
+        else if (t.indexOf('join') >= 0) byKey.join = c;
+        else if (t.indexOf('start') >= 0) byKey.host = c;
+    });
+    if (!byKey.tv || !byKey.you || !byKey.join || !byKey.host) return;
+
+    Object.keys(byKey).forEach(k => {
+        const c = byKey[k];
+        c.classList.remove('promoted', 'inert');
+        c.removeAttribute('aria-disabled');
+        c.querySelectorAll('button,input').forEach(el => { el.disabled = false; });
+    });
+    if (meta) {
+        Object.keys(byKey).forEach(k => {
+            const c = byKey[k];
+            if (k === meta.card) c.classList.add('promoted');
+            else if (meta.live.indexOf(k) < 0) {
+                c.classList.add('inert');
+                c.setAttribute('aria-disabled', 'true');
+                c.querySelectorAll('button,input').forEach(el => { el.disabled = true; });
+            }
+        });
+    }
+    (ROLE_ORDER[role] || ROLE_ORDER['']).forEach(k => { if (byKey[k]) wrap.appendChild(byKey[k]); });
+
+    // the switch sits above everything, and is never inert — it is the way back
+    if (typeof roleSwitchHTML === 'function') {
+        let sw = wrap.querySelector('.role-card');
+        if (!sw) {
+            const holder = document.createElement('div');
+            holder.innerHTML = roleSwitchHTML({});
+            sw = holder.firstElementChild;
+        }
+        if (sw) wrap.insertBefore(sw, wrap.firstChild);
+    }
+}
+document.addEventListener('DOMContentLoaded', tttApplyRole);
+window.addEventListener('dsh-role', tttApplyRole);
+try { window.addEventListener('load', tttApplyRole); } catch (e) {}
+
+document.addEventListener('pointerdown', () => {
             if (_audioUnlocked) return;
             _audioUnlocked = true;
             if (ac()) startMusicLoop();
@@ -1239,6 +1295,7 @@
             },
 
             createGame() {
+            if (typeof saveRole === 'function') saveRole('phone');
                 this._leaving = false;
                 this.playerName = this.elements.playerNameInput.value.trim() || 'Player X';
                 saveName(this.playerName);
@@ -1289,6 +1346,7 @@
             },
 
             joinGame() {
+            if (typeof saveRole === 'function') saveRole('player');
                 this.playerName = this.elements.playerNameInput.value.trim() || 'Player O';
                 saveName(this.playerName);
                 const code = this.elements.roomCodeInput.value.toUpperCase().trim();
@@ -2093,6 +2151,7 @@
             // as read-only viewers and receive board snapshots.
             // ═══════════════════════════════════════════════════════════
             hostOnTV() {
+            if (typeof saveRole === 'function') saveRole('tv');
                 this._leaving = false;
                 if (ac()) startMusicLoop();     // unlock audio on this gesture
                 this.roomCode = this.generateRoomCode();

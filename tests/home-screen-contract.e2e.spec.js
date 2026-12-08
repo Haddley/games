@@ -130,7 +130,11 @@ for (const spec of GAMES) {
         // role = player: joining is live, hosting and watching are not
         expect(state.promoted, `${spec.g}: exactly one card is promoted`).toBe(1);
         expect(state.inert, `${spec.g}: the other cards are inert`).toBeGreaterThan(0);
-        await expect(p.getByRole('button', { name: spec.join }),
+        // ticktacktoe names its join control by selector instead of by wording, and passing an
+        // undefined name to getByRole matches EVERY button — so honour joinSel here the way the
+        // first loop above already does.
+        const joinControl = spec.joinSel ? p.locator(spec.joinSel) : p.getByRole('button', { name: spec.join });
+        await expect(joinControl,
             `${spec.g}: joining must stay live for a device that joins games`).toBeEnabled();
         if (spec.hostPhone) {
             await expect(p.getByRole('button', { name: spec.hostPhone }),

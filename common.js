@@ -732,7 +732,13 @@ const ROLE_ORDER = {
 };
 function isRoleKey(r) { return ROLE_KEYS.indexOf(r) >= 0; }
 function currentRole() { const r = savedRole(); return isRoleKey(r) ? r : ''; }
-function setRoleGlobal(r) { saveRole(r); if (typeof render === 'function') render(); }
+function setRoleGlobal(r) {
+    saveRole(r);
+    // A game with a render() redraws itself; one without (ticktacktoe keeps static markup and
+    // moves nodes) needs to be told. Fired before render() so either style can listen.
+    try { window.dispatchEvent(new CustomEvent('dsh-role', { detail: { role: r } })); } catch (_) {}
+    if (typeof render === 'function') render();
+}
 
 function _ensureRoleStyle() {
     if (typeof document === 'undefined' || document.getElementById('role-style')) return;
@@ -760,10 +766,16 @@ function roleSwitchHTML(opts) {
     if (o.hidden || typeof savedRole !== 'function') return '';
     _ensureRoleStyle();
     const cur = currentRole();
+    // opts.labels lets a game keep its own vocabulary — the four card games say "table"
+    // everywhere ("Join a Table", "Host a Table", "Open Table"), so a switch reading "Join
+    // games" hovering over them looks like two different products. Overriding only the words
+    // that clash keeps one implementation and one behaviour.
+    const labels = o.labels || {};
     const btns = ROLE_KEYS.map(k => {
         const m = ROLE_META[k];
+        const text = labels[k] || m.label;
         return `<button type="button" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}"` +
-            ` onclick="setRoleGlobal('${k}')">${m.icon} ${m.label}</button>`;
+            ` onclick="setRoleGlobal('${k}')">${m.icon} ${text}</button>`;
     }).join('');
     return `<div class="card role-card${cur ? '' : ' flat'}">
         <div class="slbl tag">This device:</div>

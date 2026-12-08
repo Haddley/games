@@ -61,6 +61,11 @@ test('TV-hosted table: deal, draw, play, open a corner, win a round, win the mat
     // player's hand.
     const hands = await tv.evaluate(() => H.players.map(p => ({ name: p.name, hand: p.hand.slice() })));
     hands.forEach(p => expect(p.hand.length).toBe(7));
+    // Wait for the guest to RECEIVE the state before reading it. The host flips H.phase
+    // locally a moment before the message crosses the wire, so sampling Ann's D right after
+    // the host's phase poll is a race with only ~20ms of margin — it was passing by luck.
+    await expect.poll(() => ann.evaluate(() => (D && Array.isArray(D.myHand)) ? D.myHand.length : -1),
+        { timeout: 10_000, message: 'Ann never received her hand from the host' }).toBe(7);
     const annSees = await ann.evaluate(() => (D && D.myHand) || []);
     const annReal = hands.find(p => p.name === 'Ann').hand;
     expect(annSees.map(c => c.id).sort()).toEqual(annReal.map(c => c.id).sort());

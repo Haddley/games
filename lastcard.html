@@ -621,16 +621,19 @@ function makeRoom(onOpen) {
     });
 }
 function hostGame(name) {
+    if (typeof saveRole === 'function') saveRole('phone');
     myName = name.trim().slice(0, 16) || 'Host';
     try { saveName(myName); } catch (_) {}
     uiErr = ''; ui = 'creating'; render();
     makeRoom(() => { hostAddPlayer(myId, myName, clientId()); ui = 'lobby'; render(); });
 }
 function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
     uiErr = ''; ui = 'creating'; render();
     makeRoom(() => { isTvHost = true; document.body.classList.add('viewer-mode'); vD = { ...lobbyMsg(), type: 'viewer_lobby' }; ui = 'viewer'; render(); });
 }
 function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
     myName = name.trim().slice(0, 16) || 'Player';
     try { saveName(myName); } catch (_) {}
     uiErr = ''; ui = 'connecting'; render();
@@ -972,7 +975,10 @@ function joinURL() { return location.origin + location.pathname + '?room=' + roo
 
 function renderHome() {
     const fromQR = !!fCode;
-    return `${hdrHTML()}${errHTML()}
+    // The four cards are named so common.js's homeCardsHTML can order them for this device's
+    // remembered role, the shape the other games use. Labels say "table" like the rest of
+    // this game's home screen.
+    const tvCard = `
     <div class="card">
         <div class="slbl">TV / Big Screen</div>
         <button class="btn btn-p btn-full" style="padding:16px" onclick="hostOnTV()">📺 Host the party on this TV</button>
@@ -982,11 +988,15 @@ function renderHome() {
                 oninput="fVCode=this.value=this.value.toUpperCase()"></div>
         <button class="btn btn-g btn-full btn-sm" onclick="if(fVCode.trim()){joinAsViewer(fVCode)}else{uiErr='Enter a room code for the table.';render()}">📺 Open Table</button>
     </div>
+    `;
+    const youCard = `
     <div class="card">
         <div class="slbl">Who are you?</div>
         <div class="fg"><label>Your Name</label>
             <input type="text" maxlength="16" placeholder="Enter name" value="${esc(fName)}" ${fromQR ? 'autofocus' : ''} data-save-name oninput="fName=this.value"></div>
     </div>
+    `;
+    const joinCard = `
     <div class="card${fromQR ? ' highlight' : ''}">
         <div class="slbl">Join a Table</div>
         <div class="fg"><label>Room Code</label>
@@ -996,11 +1006,17 @@ function renderHome() {
         <button id="btn-join" class="btn ${fromQR ? 'btn-p' : 'btn-g'} btn-full"
             onclick="if(fName.trim()&&fCode.trim()){joinGame(fCode,fName)}else{uiErr='Enter your name and the room code.';render()}">🎴 Join with your phone</button>
     </div>
+    `;
+    const hostCard = `
     <div class="card">
         <div class="slbl">Host a Table</div>
         <button class="btn btn-g btn-full" onclick="if(fName.trim()){hostGame(fName)}else{uiErr='Enter your name first.';render()}">🎴 Host & play on this phone</button>
         <div class="hint">2–8 players — no TV handy? This phone hosts the table and joins in as a player.</div>
-    </div>`;
+    </div>
+    `;
+    return `${hdrHTML()}${errHTML()}
+    ${typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR, labels: { player: 'Join a table', phone: 'Host a table' } }) : ''}
+    ${typeof homeCardsHTML === 'function' ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR }) : tvCard + youCard + joinCard + hostCard}`;
 }
 
 function renderLobby() {

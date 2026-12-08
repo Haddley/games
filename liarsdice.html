@@ -1568,6 +1568,7 @@ document.addEventListener('fullscreenchange', function() {
 //  PEER SETUP
 // ═══════════════════════════════════════════════
 function createGame(name, wild) {
+    if (typeof saveRole === 'function') saveRole('phone');
     myName = name.trim() || 'Host';
     saveName(myName);
     fWild  = wild;
@@ -1597,6 +1598,7 @@ function createGame(name, wild) {
 // TV / big-screen host: the TV creates the room, shows a QR + scoreboard, and
 // the FIRST phone to join becomes Captain (H.players[0]) with the Start button.
 function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
     isTvHost = true; isViewer = true;
     document.body.classList.add('viewer-mode');
     ui = 'creating'; render();
@@ -1622,6 +1624,7 @@ function hostOnTV() {
 }
 
 function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
     myName = name.trim() || 'Player';
     saveName(myName);
     const pid = code.trim().toUpperCase();
@@ -2244,9 +2247,7 @@ function screenHome() {
     const auto = new URLSearchParams(location.search).get('join') || '';
     if (auto && !fCode) fCode = auto;
 
-    return `
-    <div class="hdr"><h1>Liar's Dice</h1><div class="sub">A wager aboard the Flying Dutchman</div></div>
-    <div class="card" style="margin-top:8px">
+    const tvCard = `    <div class="card" style="margin-top:8px">
       <div class="slbl">TV / Big Screen</div>
       <button class="btn btn-p btn-full" style="padding:16px" onclick="hostOnTV()">📺 Host the party on this TV</button>
       <div style="font-size:.72rem;color:var(--muted);margin:7px 0 12px">Shows a big QR code to join — the first pirate aboard becomes 🧭 Captain and gets the Start.</div>
@@ -2260,6 +2261,8 @@ function screenHome() {
       <button type="submit" class="btn btn-g btn-full">📺 Open Scoreboard</button>
       </form>
     </div>
+    `;
+const youCard = `
     <div class="card">
       <div class="slbl">Who be ye?</div>
       <div class="fg"><label>Yer name</label>
@@ -2267,6 +2270,8 @@ function screenHome() {
           ${auto ? 'autofocus' : ''} data-save-name oninput="fName=this.value">
       </div>
     </div>
+    `;
+const joinCard = `
     <div class="card">
       <form onsubmit="joinGame(fCode,fName);return false">
       <div class="slbl">Join a crew</div>
@@ -2278,6 +2283,8 @@ function screenHome() {
       ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
       </form>
     </div>
+    `;
+const hostCard = `
     <div class="card">
       <form onsubmit="createGame(fName,fWild);return false">
       <div class="slbl">Start a game on yer phone</div>
@@ -2286,7 +2293,14 @@ function screenHome() {
         No ship's screen? This phone captains the crew and still takes a seat.
       </div>
       </form>
-    </div>`;
+    </div>
+    `;
+    // Named cards so common.js's homeCardsHTML can order them for the remembered role.
+    // Switch labels follow this game's own words: it says "crew", not "game" or "table".
+    return `
+    <div class="hdr"><h1>Liar's Dice</h1><div class="sub">A wager aboard the Flying Dutchman</div></div>
+${typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: !!fCode, labels: { player: 'Join a crew', phone: 'Captain here' } }) : ''}
+    ${typeof homeCardsHTML === 'function' ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: !!fCode }) : tvCard + youCard + joinCard + hostCard}`;
 }
 
 function screenCreating() {
