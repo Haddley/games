@@ -374,7 +374,12 @@ const SIM_NAMES = ['Doreen', 'Big Kev', 'Shazza', 'Gary', 'Tracey', 'Baz', 'Nev'
 // ═══════════════════════════════════════════════════════════════
 const PFX = 'BIGMOU-';
 const MAX_PLAYERS = 12, MIN_PLAYERS = 3;
-const AVATARS = ['🦊','🐼','🦁','🐸','🐙','🦄','🐝','🐶','🐨','🐯','🐢','🦉','🐱','🐭','🐹','🐰','🐻','🐷','🐮','🐵','🐔','🐧','🐦','🐺'];
+// The cast is the shared POOL (common.js). Guarded so a stale cached common.js degrades to
+// the previous fixed list rather than blanking the page.
+const AVATARS = (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : [
+  '🦊','🐼','🦁','🐸','🐙','🦄','🐝','🐶','🐨','🐯','🐢','🦉',
+  '🐱','🐭','🐹','🐰','🐻','🐷','🐮','🐵','🐔','🐧','🐦','🐺'
+];
 const WRITE_SECS = 90, VOTE_SECS = 15, LASH_WRITE_SECS = 60, LASH_VOTE_SECS = 25;
 const PAIR_REVEAL_MS = 3200, LASH_REVEAL_MS = 7000;
 const POT = 1000;          // split by vote share
@@ -1461,9 +1466,51 @@ function cast() {
   return ok.length ? ok : AVATARS;   // never render an empty picker
 }
 
+// The twelve faces actually offered. The pool is 54; showing all of it would be five rows on
+// a phone. The SAMPLE is stored, not re-rolled per render — otherwise the picker shuffles
+// under your finger and you are back to the "face changes on every refresh" bug.
+function loadSample() {
+  try {
+    const raw = localStorage.getItem('bm-face-sample');
+    const a = raw ? JSON.parse(raw) : null;
+    return Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
+  } catch (e) { return []; }
+}
+function saveSample(a) { try { localStorage.setItem('bm-face-sample', JSON.stringify(a)); } catch (e) {} }
+
+function drawSample(keep) {                     // keep = the face that must be included
+  const pool = cast().filter(a => a !== keep);
+  for (let i = pool.length - 1; i > 0; i--) {   // Fisher-Yates
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+  }
+  return (keep ? [keep] : []).concat(pool).slice(0, 12);
+}
+
+function visibleCast() {
+  const pool = cast();
+  // the remembered face is always offered — "random" must never hide the one you already are
+  const want = (fAvatar && pool.indexOf(fAvatar) >= 0) ? fAvatar : null;
+  let s = loadSample().filter(a => pool.indexOf(a) >= 0);
+  if (!s.length) { s = drawSample(want); saveSample(s); }
+  if (want && s.indexOf(want) < 0) { s = [want].concat(s).slice(0, 12); saveSample(s); }
+  for (let i = 0; s.length < Math.min(12, pool.length) && i < pool.length; i++) {
+    if (s.indexOf(pool[i]) < 0) s.push(pool[i]);
+  }
+  return s;
+}
+
+function reshuffleFaces() {
+  const pool = cast();
+  const keep = (fAvatar && pool.indexOf(fAvatar) >= 0) ? fAvatar : null;
+  saveSample(drawSample(keep));
+  render();
+}
+
 function avatarPickerHTML() {
-  return `<div class="avrow">${cast().map(a =>
-    `<button class="avtok${a === fAvatar ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
+  return `<div class="avrow">${visibleCast().map(a =>
+    `<button class="avtok${a === fAvatar ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>
+    <button class="btn ghost sm" style="margin-top:8px; font-size:.8rem; padding:7px 10px" onclick="reshuffleFaces()">🔄 Show other faces</button>`;
 }
 function pickAvatar(a) {
   fAvatar = a;

@@ -421,3 +421,46 @@ test('the assigned face survives a refresh', async ({ browser }) => {
 
     await ctx.close();
 });
+
+// The cast is a 54-token pool, of which twelve are offered. Picking uniformly from a random
+// 12-of-54 subset is the same distribution as picking from all 54, so collisions behave as
+// if the whole pool were on screen — while the picker stays two rows.
+test('twelve faces are sampled from the pool, and your own is always one of them', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: PHONE });
+    const p = await ctx.newPage();
+    const shown = () => p.evaluate(() => [...document.querySelectorAll('.avtok')].map(x => x.textContent.trim()));
+
+    await p.goto('/bigmouth.html', { waitUntil: 'domcontentloaded' });
+    const first = await shown();
+    expect(first.length, 'exactly twelve are offered').toBe(12);
+    const poolSize = await p.evaluate(() => (typeof AVATAR_POOL !== 'undefined' ? AVATAR_POOL.length : 0));
+    expect(poolSize, 'the pool behind the sample is much larger than what is shown').toBeGreaterThan(24);
+    for (const a of first) {
+        expect(await p.evaluate(t => AVATAR_POOL.includes(t), a),
+            `"${a}" must come from the pool`).toBe(true);
+    }
+
+    // the sample is STORED, not re-rolled per render — otherwise this is the
+    // "face changes on every refresh" bug wearing a different hat
+    await p.reload({ waitUntil: 'domcontentloaded' });
+    expect(await shown(), 'the sample must survive a reload').toEqual(first);
+
+    // whatever you are, you are always offered
+    const picked = first[2];
+    await p.locator('.avtok', { hasText: picked }).click();
+    for (let i = 0; i < 2; i++) {
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        expect(await shown(), 'your own face must always be offered').toContain(picked);
+        expect(await p.evaluate(() => fAvatar)).toBe(picked);
+    }
+
+    // and the reroll changes the offering without ever hiding it
+    const before = await shown();
+    await p.getByRole('button', { name: /Show other faces/ }).click();
+    const after = await shown();
+    expect(after, 'the reroll must actually change the offering').not.toEqual(before);
+    expect(after, 'the reroll must not hide your own face').toContain(picked);
+    expect(after.length).toBe(12);
+
+    await ctx.close();
+});

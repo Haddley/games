@@ -517,6 +517,20 @@ function saveRole(r) { try { localStorage.setItem('games-role', r); } catch (_) 
 function savedAvatar() { try { return localStorage.getItem('games-avatar') || ''; } catch (_) { return ''; } }
 function saveAvatar(a) { try { localStorage.setItem('games-avatar', a); } catch (_) {} }
 
+// The shared cast: a POOL, not a menu. A game shows a sample of it (see bigmouth's
+// visibleCast), which decouples how many faces a player sees from how many exist — picking
+// uniformly from a random 12-of-54 subset is the same distribution as picking from all 54,
+// so collision behaviour is that of the whole pool while the picker stays two rows.
+// All Unicode 6–9 creatures: the same vintage as the original twelve, so device support is
+// comparable, and anything a device still cannot draw is filtered out by emojiOK().
+const AVATAR_POOL = [
+    '🦊', '🐼', '🦁', '🐸', '🐙', '🦄', '🐝', '🐶', '🐨', '🐯', '🐢', '🦉',
+    '🐱', '🐭', '🐹', '🐰', '🐻', '🐷', '🐮', '🐵', '🐔', '🐧', '🐦', '🐺',
+    '🐴', '🦒', '🦓', '🐘', '🐑', '🐐', '🦌', '🐗', '🦃', '🦆', '🦅', '🦇',
+    '🐊', '🐍', '🐳', '🐬', '🐟', '🦈', '🦀', '🦋', '🐌', '🐞', '🦂', '🐜',
+    '🐛', '🦔', '🐇', '🐤', '🦕', '🦖'
+];
+
 // Day/night theme, for the games that expose a toggle. Dark is the default; the
 // toggle flips `body.day` and updates the #theme-btn icon. Games call
 // `applySavedTheme()` once at load and wire the button to `toggleTheme()`.
