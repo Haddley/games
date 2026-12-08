@@ -52,14 +52,15 @@ const GAMES = [
     // hostBtn/a text locator for TV-hosts-from-scratch — a different helper from openTv,
     // which only the viewer-attaches-to-an-existing-room path reads).
     { g: 'blackjack', hostPhone: /Deal me in/, hostBtn: 'text=Deal on the big screen', openTv: /Deal on the big screen/, join: /Join with your phone/ },
-    // ⚠ bigmouth is deliberately NOT in this table yet. Its home screen already follows the
-    // standardised wording (share-room passes for it), but phone-host-room's viewer case
-    // fails: a TV attaching to a phone-hosted bigmouth room never opens its peer — joinPeer's
-    // onReady is never called, no error is raised, and it hangs in 'connecting' forever.
-    // Reproduced in the runner (traced to beforeJoinPeer → never onReady) but NOT standalone,
-    // and a control game passes in the same run, so it is specific to this game. Until that is
-    // understood, adding the entry turns four shared specs red. Re-add it as:
-    //   { g: 'bigmouth', hostPhone: /Host & play on this phone/, openTv: /Open TV screen/, join: /Join with your phone/ },
+    // bigmouth follows the standardised home screen exactly, so no per-game hooks are needed.
+    // (It once failed phone-host-room's viewer case for its OWN reason, worth remembering:
+    // its TV page rendered a complete viewer lobby — QR and all — before the host's first
+    // snapshot had arrived, so "the page has rendered something" was true before it had
+    // connected, and the spec's no-retry `ui !== 'connecting'` assertion fired mid-connect.
+    // A viewer now shows a plain "Connecting…" until it actually has a snapshot. The general
+    // lesson: a viewer that renders meaningfully before it is connected breaks any test that
+    // uses "did it render?" as a proxy for "is it connected?".)
+    { g: 'bigmouth', hostPhone: /Host & play on this phone/, openTv: /Open TV screen/, join: /Join with your phone/ },
 ];
 
 // open a TV-hosted room and return its code

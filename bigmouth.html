@@ -1562,7 +1562,19 @@ function renderPodium() {
 // ── TV render ────────────────────────────────────────────
 function renderViewer() {
   const app = $id('app');
-  const d = vD || {};
+  // Until the host's first snapshot arrives we genuinely do not know anything — not the
+  // room code, not the players. Rendering a full lobby here (with a QR for an empty code)
+  // was wrong twice over: it showed a bogus screen to a real TV, and it made "has this page
+  // rendered yet?" a useless question for anything watching, because ~23k of markup existed
+  // before a single byte came back from the host.
+  if (!vD) {
+    setHTML(app, `<div class="tv"><div class="tv-body">
+      <div class="tv-prompt">Connecting…</div>
+      <div class="tv-note">Waiting for the room</div>
+    </div></div>`);
+    return;
+  }
+  const d = vD;
   const t = (d.type || 'viewer_lobby');
   let body = '';
 
