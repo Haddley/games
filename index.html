@@ -90,11 +90,39 @@
         .foot a { color: var(--cyan); text-decoration: none; }
         .bmc-qr { display: block; width: 150px; max-width: 100%; margin: 8px auto 0; border-radius: 6px; overflow: hidden; opacity: .85; }
         .bmc-qr:hover { opacity: 1; }
+
+        /* ── You: the name and face that follow you into every game ──
+           Both live on shared localStorage keys (games-name / games-avatar) that common.js
+           already owns, so this is a front door to them rather than a second source of truth. */
+        .profile { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 4px auto 8px;
+            padding: 9px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+        .profile .plabel { font-family: 'JetBrains Mono', monospace; font-size: .68rem; letter-spacing: .16em;
+            text-transform: uppercase; color: var(--muted); }
+        .profile input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text);
+            border-bottom: 1px solid var(--border); font-family: inherit; font-size: 1rem; padding: 6px 2px; outline: none; }
+        .profile input:focus { border-bottom-color: var(--cyan); }
+        .facebtn { font-size: 1.35rem; line-height: 1; background: var(--s2); color: var(--text);
+            border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; cursor: pointer; }
+        .facebtn[aria-expanded="true"] { border-color: var(--gold); }
+        #face-panel { max-width: 760px; margin: 0 auto 14px; padding: 10px 12px; background: var(--surface);
+            border: 1px solid var(--border); border-radius: 14px; }
+        #face-panel .avtok { width: 100%; max-width: 44px; aspect-ratio: 1; display: flex; align-items: center;
+            justify-content: center; background: var(--s2); color: var(--text); border: 1px solid var(--border);
+            border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+        #face-panel .avtok.sel { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; }
+        #face-panel .pbtn { margin-top: 8px; background: var(--s2); color: var(--text); border: 1px solid var(--border);
+            border-radius: 10px; padding: 7px 10px; font-family: inherit; font-size: .8rem; cursor: pointer; }
     </style>
 </head>
 <body>
     <h1>GAME NIGHT</h1>
     <p class="sub">multiplayer browser games — no installs, phones as controllers</p>
+    <div class="profile">
+        <label class="plabel" for="launcher-name">You</label>
+        <input id="launcher-name" data-save-name maxlength="16" placeholder="Your name — type it once, it follows you into every game">
+        <button id="face-btn" type="button" class="facebtn" aria-expanded="false" aria-label="Choose your face" onclick="toggleFace()">🦊</button>
+    </div>
+    <div id="face-panel" hidden></div>
     <div class="grid">
         <a class="game featured" style="--i:0" href="letterstorm.html">
             <div class="emoji">🎉</div>
@@ -267,5 +295,49 @@
         <a href="LICENSE">Business Source License 1.1</a> — free for personal and
         educational use; converts to Apache 2.0 on 2030-12-08.</span></p>
     <script src="common.js?v=20261209-a530c4b"></script>
+    <script>
+    // The launcher's own name + face. Both are the SAME shared keys every game already reads
+    // (games-name via data-save-name, games-avatar via savedAvatar/saveAvatar), so nothing is
+    // duplicated here — and the picker is the shared avatarPicker, sample-and-reroll included.
+    // Guarded like every other call into common.js: a stale cached copy degrades, never blanks.
+    (function () {
+        var fAvatar = (typeof savedAvatar === 'function' ? savedAvatar() : '') || '';
+        function pool() {
+            return (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : ['🦊', '🐼'];
+        }
+        // common.js's reshuffleAvatars() calls render() by name, so this is that hook
+        window.render = function () {
+            var btn = document.getElementById('face-btn');
+            if (btn) btn.textContent = fAvatar;
+            var panel = document.getElementById('face-panel');
+            if (panel && !panel.hidden) {
+                panel.innerHTML = (typeof avatarPicker === 'function')
+                    ? avatarPicker({ store: 'games', current: fAvatar, pool: pool(), cls: 'avtok', label: '', btnCls: 'pbtn' })
+                    : '';
+            }
+        };
+        window.pickAvatar = function (a) {
+            fAvatar = a;
+            if (typeof saveAvatar === 'function') saveAvatar(a);
+            window.render();
+        };
+        window.toggleFace = function () {
+            var panel = document.getElementById('face-panel');
+            var btn = document.getElementById('face-btn');
+            panel.hidden = !panel.hidden;
+            btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+            window.render();
+        };
+        var nameEl = document.getElementById('launcher-name');
+        if (nameEl && typeof savedName === 'function') nameEl.value = savedName() || '';
+        if (!fAvatar) {
+            // pick one AND keep it — a face that re-rolls every visit is the bug, not a feature
+            var p = pool();
+            fAvatar = p[Math.floor(Math.random() * p.length)];
+            if (typeof saveAvatar === 'function') saveAvatar(fAvatar);
+        }
+        window.render();
+    })();
+    </script>
 </body>
 </html>

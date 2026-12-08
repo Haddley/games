@@ -873,7 +873,9 @@ let hostConn = null, guestConns = {}, viewerConns = {};
 let ui = 'home';   // home|creating|connecting|lobby_h|lobby_g|answer|grouping|reveal|podium|viewer
 let uiErr = '';
 let fName = (typeof savedName === 'function' ? savedName() : '');
-let fAvatar = localStorage.getItem('herd-avatar') || '';
+let fAvatar = (typeof resolveAvatarChoice === 'function')
+    ? resolveAvatarChoice('herd', AVATARS)
+    : (localStorage.getItem('herd-avatar') || '');
 let fCode = '', fVCode = '';
 let D = null, vD = null;
 
@@ -1482,9 +1484,19 @@ function isFarmer() { return !!(D && D.tvHost && D.captain && D.captain === myNa
 function canDrive() { return (isHost && !isTvHost) || isFarmer(); }
 
 function avatarPickerHTML() {
-    return `<div class="fg"><label>Pick your animal</label><div class="avrow">${
-        AVATARS.map(a => `<div class="av${fAvatar === a ? ' sel' : ''}" onclick="fAvatar='${a}';localStorage.setItem('herd-avatar','${a}');render()">${a}</div>`).join('')
-    }</div></div>`;
+    if (typeof avatarPicker === 'function') {
+        return avatarPicker({ store: 'herd', current: fAvatar, pool: AVATARS, cls: 'av', label: 'Pick your animal' });
+    }
+    // stale cached common.js: offer the flat list rather than no faces at all
+    return `<div class="fg"><label>Pick your animal</label><div class="avrow">${AVATARS.slice(0, 12).map(a =>
+        `<div class="av${fAvatar === a ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</div>`).join('')}</div></div>`;
+}
+// named so the shared picker can call it
+function pickAvatar(a) {
+    fAvatar = a;
+    if (typeof saveAvatar === 'function') saveAvatar(a);
+    localStorage.setItem('herd-avatar', a);
+    render();
 }
 
 function railRowsHTML(players, showLocked) {

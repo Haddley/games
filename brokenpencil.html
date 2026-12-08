@@ -396,7 +396,7 @@ const MAX_STEPS = 6;
 const CV_W = 1000, CV_H = 750;            // logical canvas space
 const PENS = ['#2b3442', '#e5484d', '#3b82f6', '#22a06b', '#f59e0b', '#8b5cf6'];
 const PEN_W = 9, ERASER_W = 46;
-const AVATARS = ['🦊', '🐼', '🦁', '🐸', '🐙', '🦄', '🐝', '🐶', '🐨', '🐯', '🐢', '🦉'];
+const AVATARS = (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : ['🦊', '🐼', '🦁', '🐸', '🐙', '🦄', '🐝', '🐶', '🐨', '🐯', '🐢', '🦉'];
 
 const STARTERS = [
     'a dragon doing the washing up', 'a snail winning a marathon', 'grandma riding a skateboard',
@@ -808,7 +808,9 @@ let hostConn = null, guestConns = {}, viewerConns = {};
 let ui = 'home';   // home|creating|connecting|lobby_h|lobby_g|work|reveal|vote|voted|podium|viewer
 let uiErr = '';
 let fName = (typeof savedName === 'function' ? savedName() : '');
-let fAvatar = localStorage.getItem('bp2-avatar') || '';
+let fAvatar = (typeof resolveAvatarChoice === 'function')
+    ? resolveAvatarChoice('bp2', AVATARS)
+    : (localStorage.getItem('bp2-avatar') || '');
 let fCode = '', fVCode = '';
 let D = null, vD = null;
 
@@ -1836,9 +1838,19 @@ function kindMeta(kind) {
 }
 
 function avatarPickerHTML() {
-    return `<div class="fg"><label>Pick your face</label><div class="avrow">${
-        AVATARS.map(a => `<div class="av${fAvatar === a ? ' sel' : ''}" onclick="fAvatar='${a}';localStorage.setItem('bp2-avatar','${a}');render()">${a}</div>`).join('')
-    }</div></div>`;
+    if (typeof avatarPicker === 'function') {
+        return avatarPicker({ store: 'bp2', current: fAvatar, pool: AVATARS, cls: 'av', label: 'Pick your face' });
+    }
+    // stale cached common.js: offer the flat list rather than no faces at all
+    return `<div class="fg"><label>Pick your face</label><div class="avrow">${AVATARS.slice(0, 12).map(a =>
+        `<div class="av${fAvatar === a ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</div>`).join('')}</div></div>`;
+}
+// named so the shared picker can call it
+function pickAvatar(a) {
+    fAvatar = a;
+    if (typeof saveAvatar === 'function') saveAvatar(a);
+    localStorage.setItem('bp2-avatar', a);
+    render();
 }
 
 function progressHTML(progress) {
