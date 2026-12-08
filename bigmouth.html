@@ -1279,10 +1279,6 @@ function render() {
   }
 }
 
-// "Continue as last time" — remembered, not sniffed (see saveRole's note in common.js).
-// Deliberately ADDITIVE: it sits above the standardised cards and never reorders or
-// hides them, and it carries no code input, so the home screen still has exactly the
-// two "4-letter code" fields that tests/games.js' joinByCode() counts on.
 const ROLE_LABEL = { tv: 'the big screen', phone: 'hosting on this phone', player: 'joining a room' };
 // The manual override for the remembered role: a three-way switch, so a wrong guess
 // (or a device that gets passed around) can be corrected in one tap. It only sets the
@@ -1304,32 +1300,6 @@ function setRole(r) {
   render();
 }
 
-function flashField(id) {
-  const el = $id(id);
-  if (!el) return;
-  el.focus();
-  try { el.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); } catch (e) {}
-  el.style.borderColor = 'var(--spot)';
-  setTimeout(() => { el.style.borderColor = ''; }, 1600);
-}
-
-function continueAs(role) {
-  if (typeof saveRole === 'function') saveRole(role);
-  const nm = (((typeof savedName === 'function' ? savedName() : '') || fName || '') + '').trim();
-  if (role === 'tv') { hostOnTV(); return; }
-  if (role === 'phone') {
-    if (!nm) { uiErr = 'Enter your name first.'; render(); flashField('home-name'); return; }
-    hostGame(nm); return;
-  }
-  // player: a room code from last time has almost certainly expired, so the only
-  // honest thing to do is put the cursor where the one thing we still need goes.
-  if (fCode.trim() && nm) { joinGame(fCode, nm); return; }
-  // put the cursor on the first thing that is actually missing
-  uiErr = nm ? 'Type the room code to get back in.' : 'Enter your name, then the room code.';
-  render();
-  flashField(nm ? 'home-code' : 'home-name');
-}
-
 // Home screen follows the repo-wide standardised layout (commit 0cff424):
 // TV first, phone-host demoted, and the exact button wording every other game
 // uses — tests/games.js matches on "Host the party on this TV",
@@ -1344,8 +1314,7 @@ function renderHome() {
     <div class="card${roleLabel ? '' : ' flat'}"${roleLabel ? ' style="border-color:var(--spot)"' : ''}>
       <div class="tag">This device is usually…</div>
       <div style="margin-top:8px">${roleSegHTML(roleNow)}</div>
-      ${roleLabel ? `<button class="btn" style="margin-top:10px" onclick="continueAs('${roleNow}')">Continue — ${esc(roleLabel)}</button>` : ''}
-      <p class="tag" style="margin:9px 0 0; line-height:1.5">Remembered on this device. It only picks the default — nothing is hidden or locked.</p>
+      <p class="tag" style="margin:9px 0 0; line-height:1.5">Remembered on this device — it moves what this device usually does to the top. Nothing is hidden.</p>
     </div>`;
   const tvCard = `
     <div class="card">

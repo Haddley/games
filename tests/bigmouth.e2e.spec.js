@@ -203,12 +203,7 @@ test('tvsimulation self-plays a whole game to the podium', async ({ page }) => {
 // device with no remembered role (which is every fresh profile, and so every spec), and the
 // two room-code fields never change. This fails loudly if any of that stops being true.
 test('home screen offers the same standardised choices whatever role it remembers', async ({ browser }) => {
-    const CASES = [
-        { role: null,     cont: null },
-        { role: 'tv',     cont: /Continue — the big screen/ },
-        { role: 'phone',  cont: /Continue — hosting on this phone/ },
-        { role: 'player', cont: /Continue — joining a room/ },
-    ];
+    const CASES = [{ role: null }, { role: 'tv' }, { role: 'phone' }, { role: 'player' }];
 
     for (const c of CASES) {
         const ctx = await browser.newContext({ viewport: PHONE });
@@ -233,17 +228,18 @@ test('home screen offers the same standardised choices whatever role it remember
         await expect(p.locator('input[placeholder="4-letter code"]'),
             `role=${c.role}: the role UI added or removed a room-code field`).toHaveCount(2);
 
-        // 3. the Continue shortcut appears only when a role is remembered, and its label
-        //    must track the role — but it must NEVER match what openRoom() clicks
-        const cont = p.locator('button[onclick^="continueAs"]');
-        if (c.cont) {
-            await expect(cont, `role=${c.role}: no Continue shortcut`).toHaveCount(1);
-            await expect(cont, `role=${c.role}: Continue label did not track the role`).toHaveText(c.cont);
-            await expect(p.getByRole('button', { name: /Host the party on this (screen|TV)|Host on this screen/i }),
-                `role=${c.role}: more than one button matches openRoom()'s TV regex`).toHaveCount(1);
-        } else {
-            await expect(cont, 'a fresh device must not be offered a shortcut').toHaveCount(0);
-        }
+        // 3. exactly ONE button matches what openRoom() clicks, in every role state. A
+        //    role-aware page may add controls; it must never add a second match, or .first()
+        //    would click something arbitrary while the test still passed.
+        await expect(p.getByRole('button', { name: /Host the party on this (screen|TV)|Host on this screen/i }),
+            `role=${c.role}: more than one button matches openRoom()'s TV regex`).toHaveCount(1);
+
+        // and the "Continue" shortcut lives here no more. It could never work for 'player'
+        // (a normal visit has no room code — only a ?room= link supplies one, and that hides
+        // this card entirely), and once the role started promoting its own card it merely
+        // duplicated that card's button one tap earlier. Guard against it quietly returning.
+        await expect(p.locator('button[onclick^="continueAs"]'),
+            'the Continue shortcut should not come back without solving the player case').toHaveCount(0);
 
         // 4. all four choices are always present, and the remembered role promotes its card.
         const order = await p.evaluate(() => [...document.querySelectorAll('button')]
