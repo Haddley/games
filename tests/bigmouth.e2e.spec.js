@@ -354,3 +354,45 @@ test('the remembered face is honoured, unless it belongs to another game\'s cast
     expect(other.state.selected, 'exactly one token is selected').toHaveLength(1);
     await other.ctx.close();
 });
+
+// 12 tokens, 12 seats, and with a random fallback two phones collide more often than not
+// (62% at five players, 95% at eight). The host assigns a face per seat, so the same token
+// can never appear twice in a room — and it must do that without overwriting the player's
+// remembered preference on their own device.
+test('two phones remembering the same face still get different seats', async ({ browser }) => {
+    const tv = await browser.newPage({ viewport: TV });
+    await tv.goto('/bigmouth.html');
+    await tv.getByRole('button', { name: /Host the party on this TV/ }).click();
+    await expect(tv.locator('.cxl-code')).toBeVisible({ timeout: 30_000 });
+    const code = await tv.evaluate(() => roomCode);
+
+    // three phones that all remember 🦊 — the collision case, made deliberate
+    const phones = [];
+    for (const name of ['Ava', 'Ben', 'Cam']) {
+        const ctx = await browser.newContext({ viewport: PHONE });
+        await ctx.addInitScript(() => { try { localStorage.setItem('games-avatar', '🦊'); } catch (e) {} });
+        const p = await ctx.newPage();
+        await p.goto('/bigmouth.html?room=' + code);
+        await p.locator('input[placeholder="Enter name"]').fill(name);
+        await p.getByRole('button', { name: /Join with your phone/ }).click();
+        phones.push({ ctx, p });
+    }
+
+    await expect.poll(() => tv.evaluate(() => (H.players || []).length), { timeout: 30_000 }).toBe(3);
+    const seats = await tv.evaluate(() => (H.players || []).map(p => ({ name: p.name, avatar: p.avatar })));
+    const avatars = seats.map(s => s.avatar);
+    expect(new Set(avatars).size, `all three seats must be distinct, got ${JSON.stringify(avatars)}`).toBe(3);
+    // exactly one of them kept the face they asked for; the others were reassigned
+    expect(avatars.filter(a => a === '🦊')).toHaveLength(1);
+    // every assigned face is a real token from this game's cast
+    const cast = await tv.evaluate(() => AVATARS);
+    avatars.forEach(a => expect(cast, `"${a}" must be in the cast`).toContain(a));
+
+    // and the reassignment is a SEAT, not a preference: the phones still remember 🦊
+    for (const { p } of phones) {
+        expect(await p.evaluate(() => localStorage.getItem('games-avatar')),
+            'the room must not rewrite the remembered face').toBe('🦊');
+    }
+
+    await Promise.all([tv, ...phones.map(x => x.ctx)].map(x => x.close ? x.close() : x));
+});

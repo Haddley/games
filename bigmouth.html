@@ -487,8 +487,15 @@ function isCaptain() { return !!(vD && vD.tvHost && vD.captain && vD.captain ===
 function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
 
 function hostAddPlayer(id, name, avatar) {
-  if (H.players.length >= MAX_PLAYERS) return;
-  H.players.push({ id, name: String(name).slice(0, 16), avatar: avatar || '🙂', score: 0, wins: 0, dups: 0, lashGot: 0, cid: null });
+  // One face per seat, decided by the host because it is the only party that can see the
+  // whole room — the same rule bestguess and brokenpencil already use. The id check is part
+  // of it: without it a second join from the same phone could produce two rows for one person.
+  if (H.players.find(p => p.id === id) || H.players.length >= MAX_PLAYERS) return;
+  const taken = new Set(H.players.map(p => p.avatar));
+  // This is a SEAT assignment, not a preference: it must never be written back to
+  // games-avatar, or one crowded room would permanently change the face you get everywhere.
+  const av = (avatar && !taken.has(avatar)) ? avatar : (AVATARS.find(a => !taken.has(a)) || '🙂');
+  H.players.push({ id, name: String(name).slice(0, 16), avatar: av, score: 0, wins: 0, dups: 0, lashGot: 0, cid: null });
 }
 function playerBy(id) { return H.players.find(p => p.id === id); }
 function pName(id) { const p = playerBy(id); return p ? p.name : '—'; }
