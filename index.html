@@ -112,6 +112,21 @@
         #face-panel .avtok.sel { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; }
         #face-panel .pbtn { margin-top: 8px; background: var(--s2); color: var(--text); border: 1px solid var(--border);
             border-radius: 10px; padding: 7px 10px; font-family: inherit; font-size: .8rem; cursor: pointer; }
+
+        /* "This device:" on the launcher. Kept visually secondary to the name and face, and
+           given an explicit hint line, because its effect is in the NEXT game you open rather
+           than on this page — a control with an invisible effect needs to say so. The switch's
+           own stylesheet is injected by common.js; these rules only re-theme it. */
+        .rolewrap { max-width: 760px; margin: 0 auto 14px; }
+        .rolewrap .role-card { background: var(--surface); border: 1px solid var(--border);
+            border-radius: 14px; padding: 10px 12px; margin: 0; outline: 0; }
+        .rolewrap .role-card .slbl { font-family: 'JetBrains Mono', monospace; font-size: .68rem;
+            letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+        .rolewrap .role-card .role-seg { margin-top: 8px; }
+        .rolewrap .role-card .role-seg button { border-color: var(--border); background: var(--s2);
+            color: var(--text); font-family: inherit; }
+        .rolewrap .role-card .role-seg button.on { background: var(--gold); color: #07030f; border-color: var(--gold); }
+        .rolewrap .role-hint { color: var(--muted); }
     </style>
 </head>
 <body>
@@ -123,6 +138,7 @@
         <button id="face-btn" type="button" class="facebtn" aria-expanded="false" aria-label="Choose your face" onclick="toggleFace()">🦊</button>
     </div>
     <div id="face-panel" hidden></div>
+    <div class="rolewrap" id="role-slot"></div>
     <div class="grid">
         <a class="game featured" style="--i:0" href="letterstorm.html">
             <div class="emoji">🎉</div>
@@ -305,7 +321,10 @@
         function pool() {
             return (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : ['🦊', '🐼'];
         }
-        // common.js's reshuffleAvatars() calls render() by name, so this is that hook
+        // common.js's reshuffleAvatars() and setRoleGlobal() both call render() by name, so this
+        // is that hook. It rebuilds the role switch too: on a game page render() redraws the whole
+        // home screen, which is what makes the switch show its own selection — the launcher has no
+        // such redraw, so without this the switch would look inert when tapped.
         window.render = function () {
             var btn = document.getElementById('face-btn');
             if (btn) btn.textContent = fAvatar;
@@ -314,6 +333,13 @@
                 panel.innerHTML = (typeof avatarPicker === 'function')
                     ? avatarPicker({ store: 'games', current: fAvatar, pool: pool(), cls: 'avtok', label: '', btnCls: 'pbtn' })
                     : '';
+            }
+            var slot = document.getElementById('role-slot');
+            if (slot && typeof roleSwitchHTML === 'function') {
+                slot.innerHTML = roleSwitchHTML({}) +
+                    '<div class="role-hint" style="font-size:.72rem;margin-top:8px;line-height:1.5">' +
+                    'Arranges the next game you open — a TV leads with the big screen, a phone leads with hosting. ' +
+                    'You can also change it inside any game.</div>';
             }
         };
         window.pickAvatar = function (a) {
