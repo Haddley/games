@@ -88,6 +88,15 @@ textarea{resize:none; min-height:84px; font-family:'Nunito',sans-serif}
 .seg button{flex:1 1 auto; background:var(--ink); color:var(--cream-dim); border:2px solid var(--border2);
   border-radius:10px; padding:9px 12px; font-family:inherit; font-weight:800; font-size:.9rem; cursor:pointer}
 .seg button.on{background:var(--spot); color:#20130a; border-color:var(--spot)}
+/* avatar tokens: fixed size so a wrap is always a clean grid */
+/* A six-column grid, not a wrapping row: with wrap, a slightly wider phone fits 7 and the
+   last row is left with 5, which is the ragged look this replaces. 12 tokens are always
+   2 rows of 6, and 1fr columns shrink on narrow screens rather than overflowing. */
+.avrow{display:grid; grid-template-columns:repeat(6, 1fr); gap:7px; justify-items:center}
+.avtok{width:100%; max-width:52px; aspect-ratio:1; display:flex; align-items:center; justify-content:center;
+  font-size:1.35rem; line-height:1; padding:0; cursor:pointer; border-radius:12px;
+  background:var(--ink); border:2px solid var(--border2); color:var(--cream)}
+.avtok.sel{border-color:var(--spot); background:rgba(255,197,49,.18); box-shadow:0 4px 12px rgba(255,197,49,.3)}
 
 /* ── prompt cards: card stock, marker ink ── */
 .prompt{background:var(--cream); color:#231428; border-radius:12px; padding:14px 16px;
@@ -1404,9 +1413,12 @@ function renderHome() {
     <p class="tag" style="text-align:center; line-height:1.5">Everyone writes, the room decides,<br>somebody's ego takes the hit.</p>
   </div>`);
 }
+// Fixed-size tokens in a wrapping row — NOT .seg. Segmented buttons are flex:1 1 auto and
+// stretch to fill, so twelve emoji came out uneven with a ragged last row. These mirror the
+// 42px tokens the other games use, so any count lays out evenly.
 function avatarPickerHTML() {
-  return `<div class="seg">${AVATARS.map(a =>
-    `<button class="${a === fAvatar ? 'on' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
+  return `<div class="avrow">${AVATARS.map(a =>
+    `<button class="avtok${a === fAvatar ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
 }
 function pickAvatar(a) { fAvatar = a; localStorage.setItem('bm-avatar', a); render(); }
 
