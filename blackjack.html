@@ -718,6 +718,7 @@ function makeRoom(onOpen) {
 // through the 'viewer' path (see render()). Nobody types a name to host this way;
 // only joining players (and hostGameAndPlay, below) do.
 function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
     uiErr = ''; ui = 'creating'; render();
     makeRoom(() => { isTvHost = true; document.body.classList.add('viewer-mode'); vD = { ...lobbyMsg(), type: 'viewer_lobby' }; ui = 'viewer'; render(); });
 }
@@ -726,6 +727,7 @@ function hostOnTV() {
 // here). `hostPlays` is what every other branch in this file checks to tell this apart from
 // the dealer-only TV path, which is otherwise identical (isHost && isTvHost).
 function hostGameAndPlay(name) {
+    if (typeof saveRole === 'function') saveRole('phone');
     myName = name.trim().slice(0, 16) || 'Player';
     try { saveName(myName); } catch (_) {}
     uiErr = ''; ui = 'creating'; render();
@@ -736,6 +738,7 @@ function hostGameAndPlay(name) {
     });
 }
 function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
     myName = name.trim().slice(0, 16) || 'Player';
     try { saveName(myName); } catch (_) {}
     uiErr = ''; ui = 'connecting'; render();
@@ -1030,7 +1033,10 @@ function joinURL() { return location.origin + location.pathname + '?room=' + roo
 
 function renderHome() {
     const fromQR = !!fCode;
-    return `${hdrHTML()}${errHTML()}
+    // Split into the four standardised cards so common.js's homeCardsHTML can order them for
+    // this device's remembered role — the shape the other sixteen games already use. Without
+    // the split there was nothing to reorder, which is why blackjack sat out the rollout.
+    const tvCard = `
     <div class="card">
         <div class="slbl">TV / Big Screen</div>
         <button class="btn btn-p btn-full" style="padding:16px" onclick="hostOnTV()">📺 Deal on the big screen</button>
@@ -1040,12 +1046,14 @@ function renderHome() {
             <input type="text" maxlength="4" placeholder="4-letter code" value="${esc(fVCode)}"
                 oninput="fVCode=this.value=this.value.toUpperCase()"></div>
         <button class="btn btn-g btn-full btn-sm" onclick="if(fVCode.trim()){joinAsViewer(fVCode)}else{uiErr='Enter a room code for the table.';render()}">📺 Open Table</button>
-    </div>
+    </div>`;
+    const youCard = `
     <div class="card">
         <div class="slbl">Who are you?</div>
         <div class="fg"><label>Your Name</label>
             <input type="text" maxlength="16" placeholder="Enter name" value="${esc(fName)}" ${fromQR ? 'autofocus' : ''} data-save-name oninput="fName=this.value"></div>
-    </div>
+    </div>`;
+    const joinCard = `
     <div class="card${fromQR ? ' highlight' : ''}">
         <div class="slbl">Join a Table</div>
         <div class="fg"><label>Room Code</label>
@@ -1054,12 +1062,16 @@ function renderHome() {
                 onkeydown="if(event.key==='Enter')document.getElementById('btn-join').click()"></div>
         <button id="btn-join" class="btn ${fromQR ? 'btn-p' : 'btn-g'} btn-full"
             onclick="if(fName.trim()&&fCode.trim()){joinGame(fCode,fName)}else{uiErr='Enter your name and the room code.';render()}">🂡 Join with your phone</button>
-    </div>
+    </div>`;
+    const hostCard = `
     <div class="card">
         <div class="slbl">Host a Table</div>
         <button class="btn btn-g btn-full" onclick="if(fName.trim()){hostGameAndPlay(fName)}else{uiErr='Enter your name first.';render()}">🎲 Deal me in</button>
         <div class="hint">No TV handy? This phone is BOTH the dealer and your own hand — the only way to play solo on one device. Others can still scan in and join the table.</div>
     </div>`;
+    return `${hdrHTML()}${errHTML()}
+    ${typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : ''}
+    ${typeof homeCardsHTML === 'function' ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR }) : tvCard + youCard + joinCard + hostCard}`;
 }
 
 function renderLobby() {
