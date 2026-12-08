@@ -276,11 +276,11 @@ const TOKENS = new Function([
     grab('const IDLES = [', '];'),
     grab('const EMO = {', '};'),
     grab('const IDLE_EMOTES = [', '];'),
-    grab('function idleOf(pl)', '}'),
+    grab('function poseOf(pl)', '}'),
     grab('function beatOf(pl)', '}'),
     'const POSE = ' + /const POSE = (\{[^}]*\})/.exec(SCRIPT)[1] + ';',
     'return { SEAT_COLS, TREK_POOL, tokenOf, pawnColor, tokenScale, tokenCols, tokenStep,',
-    '         IDLES, EMO, IDLE_EMOTES, idleOf, beatOf, nameSeed, POSE };',
+    '         IDLES, EMO, IDLE_EMOTES, poseOf, beatOf, nameSeed, POSE };',
 ].join('\n'))();
 
 test('the cast is the shared pool, and every token in it is a real one', () => {
@@ -339,10 +339,12 @@ test('a pile stays short enough to read: every face shows, nothing hits the next
     assert.strictEqual(tokenCols(5), 2, 'five splits, or the tower gets silly');
 });
 
-test('every player is dealt an idle and an emote, always the same one', () => {
-    const { idleOf, IDLES, IDLE_EMOTES, EMO, beatOf } = TOKENS;
+test('every player is dealt a standing pose and an emote, always the same one', () => {
+    const { poseOf, IDLES, IDLE_EMOTES, EMO, beatOf } = TOKENS;
     assert.strictEqual(IDLES.length, 6);
     IDLES.forEach(c => assert.match(c, /^i-[a-z]+$/));
+    // the standing poses are still classes, so the CSS above must define them all
+    IDLES.forEach(c => assert.match(HTML, new RegExp('\\.' + c + '\\s*\\{'), `${c} has no rule`));
     // the idle emotes are all real columns of emotes.png
     IDLE_EMOTES.forEach(e => assert.ok(Number.isInteger(e) && e >= 0 && e <= 11, `emote ${e} is off the sheet`));
     assert.strictEqual(Object.keys(EMO).length, 12, 'twelve balloons on the sheet, twelve names');
@@ -350,9 +352,9 @@ test('every player is dealt an idle and an emote, always the same one', () => {
     assert.strictEqual(new Set(Object.values(EMO)).size, 12, 'two names point at one balloon');
     // stable, and spread across the six idles for a normal set of names
     const names = ['Ace', 'Bux', 'Cass', 'Duke', 'Edie', 'Fox', 'Gus', 'Hal', 'Ivy', 'Jo', 'Kit', 'Lex'];
-    names.forEach(n => assert.strictEqual(idleOf({ name: n }), idleOf({ name: n })));
-    const kinds = new Set(names.map(n => idleOf({ name: n })));
-    assert.ok(kinds.size >= 4, `twelve players only got ${kinds.size} distinct idles`);
+    names.forEach(n => assert.strictEqual(poseOf({ name: n }), poseOf({ name: n })));
+    const kinds = new Set(names.map(n => poseOf({ name: n })));
+    assert.ok(kinds.size >= 4, `twelve players only got ${kinds.size} distinct standing poses`);
     // the beat is a real CSS time, so the rail and the board tick together
     names.forEach(n => assert.match(beatOf({ name: n }), /^\d+(\.\d+)?s$/));
 });

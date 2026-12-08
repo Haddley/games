@@ -234,6 +234,33 @@ Everything else survives untouched, and that is most of what the game is:
    read from six feet away — that has to be re-measured, not assumed).
 4. Playtest: a full simulated game to the podium, watching the rail across all five moods.
 
+### The board stands still (a follow-up decision, same day)
+
+After the swap the token kept the sprite's motion vocabulary — six idle animations, a rock and
+a riffle in the pile — and it read as busy. Twelve tokens fidgeting is noise on a board you
+have to read, and a glyph cannot be animated as convincingly as a sprite drawn for it. So:
+
+- **the six idles are six STANDING POSES** — same names, same per-player deal, no movement.
+  Every piece stands a degree or two out of true, so a row of players looks hand-placed rather
+  than stamped into a grid;
+- **`MOOD_LOOK` lost its `mf` tempo multiplier**: with nothing animating there is no tempo to
+  multiply, and a field that looks load-bearing but is inert is a trap. Mood is now carried by
+  posture (tilt, slump), colour (saturation, brightness) and balloon cadence;
+- **the pile's riffle and the tower's sway are gone too.** The riffle existed so every face in
+  a pile got seen; replacing it with a held-open fan was tried and MEASURED and rejected —
+  opening the fan for the whole pile walks the edge pieces 25–37px into the neighbouring
+  square, and a piece on the wrong square is worse than a partly hidden face. A static tower
+  with the rail as the roster won.
+
+What still moves, deliberately, because it MEANS something: a piece travelling between squares
+(the trundle), straining at a gate, flinching at an event, and the mood balloon popping every
+7–16s. A test asserts that a standing token has ZERO running animations, which is now the
+invariant rather than the opposite.
+
+Measured after the change, at 1920×1080 and 1280×720, for piles of 1, 2, 4, 8 and 12: side
+spill inside the square at every size, **no token overlapping a neighbouring square**, and only
+`emoIdle` (plus `spWalk` while a piece is actually travelling) running on the board.
+
 ### What actually happened
 
 All six steps landed. Four things differed from this spec once the code was in front of me:

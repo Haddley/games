@@ -371,22 +371,23 @@
         .sq.occupied { box-shadow: 0 0 1.6vmin rgba(255,255,255,.35); }
         /* ── Player tokens ──────────────────────────────────────────────────────
            Positioned from the square's centre with left/top so `transform` stays free:
-           the token itself carries the fan-out, and the inner .tk carries the move
-           animation (FLIP). --fan is a real animatable custom property, which is what
-           lets one keyframe on the pile open every token in it. */
-        @property --fan { syntax: '<number>'; inherits: true; initial-value: 0; }
+           the token itself carries its own lean, and the inner .tk carries the move
+           animation (FLIP).
+
+           A pile used to RIFFLE — each piece leaning out in turn so every face got seen —
+           and before that a fan that held them all out at once. Both are gone: the fan
+           cannot fit (opening it for the whole pile walks the edge pieces into the
+           neighbouring square, and a piece on the wrong square is worse than a partly
+           hidden face), and the riffle was the last thing on the board that never stopped
+           moving. What is left is a still, slightly-leaning tower, with the rail as the
+           roster: everyone is listed there with their token and colour. */
         .sqp { position: absolute; inset: 0; pointer-events: none; }
-        .sqp.stack { animation: pileSway 4.6s ease-in-out infinite; transform-origin: 50% 90%; }
+        .sqp.stack { transform-origin: 50% 90%; }
         .tok { position: absolute; left: calc(50% + var(--tx, 0%)); top: calc(50% + var(--ty, 0%));
             width: 1em; height: 1em; margin-left: -.5em; margin-top: -.5em;
             font-size: calc(var(--ts, 1) * 3.2vmin); line-height: 1;
             z-index: calc(4 + var(--k, 0));
-            transform: translateX(calc(var(--fan) * var(--fx, 0em))) rotate(var(--rot, 0deg)); }
-        /* A riffle: the peek travels UP the pile, one animal at a time leaning out to be
-           seen and tucking back. A wide fan would cover the neighbouring squares; this
-           stays over its own. Twelve players → the wave takes a couple of seconds to
-           climb, and everybody gets their moment. */
-        .sqp.stack .tok { animation: tokPeek calc(2.4s + var(--n, 1) * .28s) ease-in-out infinite calc(var(--k, 0) * .13s); }
+            transform: rotate(var(--rot, 0deg)); }
         .board.big .tok { font-size: calc(var(--ts, 1) * 4.4vmin); }
         .tk { display: block; }
         /* Which way the trekker faces — set by the mover, so they walk forwards — and the
@@ -402,18 +403,16 @@
         .tok.up { animation-duration: 1.1s; }
         .tok.up .trk { filter: saturate(var(--sat, 1)) brightness(var(--bri, 1))
             drop-shadow(0 0 .22em var(--pc, #fff)) drop-shadow(0 .06em .05em rgba(0,0,0,.55)); }
-        /* Eager on your own turn — and the class sits on the TREKKER, not on the board
-           token, so the copy in the rail speeds up by exactly the same amount. Anything
-           that changes how a piece moves has to be expressed here, or the two copies of
-           the same player drift apart, which is worse than no animation at all. */
-        .trk.now { animation-duration: calc(var(--idle, 3s) * var(--mf, 1) * .45); }
+        /* Your own turn used to be shown by speeding the piece's idle up. With the idles gone
+           there is nothing to speed, so the turn is carried by things that do not move: the
+           `.up` glow and lifted scale on the token, and the order of the pile. (The class is
+           still applied — the rail and the board copies must stay in step — it just has no
+           effect of its own now.) */
         /* A still token for lists and buttons: same glyph, no idle. */
         .minitrk { display: inline-block; font-size: .95em; line-height: 1;
             filter: drop-shadow(0 .04em .03em rgba(0,0,0,.5)); margin-right: .35em; }
-        /* in a pile they lean into each other — layered ON TOP of each trekker's own
-           idle by putting the lean on .tk, so the idle keeps its personality */
-        .sqp.stack .tk { animation: tokLean 2.4s ease-in-out infinite var(--lean, 0s); }
-        @keyframes tokLean { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+        /* in a pile they lean into each other — a still lean, set per piece on .tok's --rot */
+        .sqp.stack .tk { transform-origin: 50% 100%; }
         /* ── the trekker ───────────────────────────────────────────────────────
            A TOKEN from the shared pool (common.js's AVATAR_POOL), the same cast every other
            game uses, so the face you pick on the launcher is the piece on this board. It is
@@ -438,27 +437,25 @@
                 drop-shadow(0 .06em .05em rgba(0,0,0,.55));
             transition: filter .6s ease; }
 
-        /* ── idles: six of them, dealt from your name, each on its own clock ────
-           One animation each now, because there are no frames to step alongside the
-           transform: the glyph's own BODY LANGUAGE is the personality. A shuffle shifts its
-           weight, a peek leans out to look, a crouch squashes, a sway rocks, a pace shuffles
-           side to side. Deliberately small — a dozen of these run at once. */
-        .i-shuffle { animation: iShuffle calc(var(--idle, 1.2s) * var(--mf, 1)) ease-in-out infinite var(--dl, 0s); }
-        @keyframes iShuffle { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg) translateY(-2%); } }
-        .i-peek { animation: iPeek calc(var(--idle, 6s) * var(--mf, 1)) ease-in-out infinite var(--dl, 0s); }
-        @keyframes iPeek { 0%, 72%, 96% { transform: none; } 78%, 90% { transform: rotate(-9deg) translateY(-4%); } }
-        .i-hop { animation: iHop calc(var(--idle, 3.4s) * var(--mf, 1)) cubic-bezier(.3,.9,.4,1) infinite var(--dl, 0s); }
-        @keyframes iHop { 0%, 62%, 100% { transform: translateY(0); } 72% { transform: translateY(-22%); } }
-        .i-crouch { animation: iCrouch calc(var(--idle, 5.2s) * var(--mf, 1)) ease-in-out infinite var(--dl, 0s); }
-        @keyframes iCrouch { 0%, 78%, 96% { transform: none; } 84%, 91% { transform: scaleY(.88) translateY(5%); } }
-        .i-sway { animation: iSway calc(var(--idle, 2.8s) * var(--mf, 1)) ease-in-out infinite var(--dl, 0s); }
-        @keyframes iSway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-        .i-pace { animation: iPace calc(var(--idle, 4.4s) * var(--mf, 1)) ease-in-out infinite var(--dl, 0s); }
-        @keyframes iPace {           /* a few steps on the spot, then stand still a while */
-            0%, 100% { transform: translateX(-7%); }
-            12%, 24%, 36% { transform: translateX(7%); }
-            6%, 18%, 30% { transform: translateX(0); }
-        }
+        /* ── standing poses: six of them, dealt from your name ─────────────────
+           These were six idle ANIMATIONS (a shuffle, a peek, a hop, a squash, a sway, a
+           pace). They are now six still poses — same names, same per-player deal, no
+           movement. The board was too busy: twelve tokens fidgeting is noise on a board
+           you have to read, and a glyph cannot be animated as convincingly as a sprite
+           drawn to be. What is left is deliberate imperfection instead — every piece stands
+           a degree or two out of true, so a row of players looks HAND-PLACED rather than
+           stamped into a grid. Mood still moves the piece (MOOD_LOOK's tilt and slump on the
+           wrapper); it just does it by posture, not by fidgeting.
+
+           The motion that remains is the motion that MEANS something: travelling between
+           squares (the trundle), straining at a gate, and flinching at an event. */
+        .i-shuffle { transform: rotate(-2deg) translateY(-1%); }
+        .i-peek { transform: rotate(-4deg); }
+        .i-hop { transform: translateY(-2%); }
+        .i-crouch { transform: scaleY(.97) translateY(2%); }
+        .i-sway { transform: rotate(3deg); }
+        .i-pace { transform: translateX(-3%); }
+
         /* ── walking between squares ────────────────────────────────────────────
            Two frames of a leg cycle used to step across the square. A glyph has no legs, so
            this is a TRUNDLE: a two-beat bob with a stride-tilt, stepped rather than eased
@@ -515,10 +512,7 @@
             16%, 74%  { opacity: 1; transform: scale(1) translateY(0); }
             100%      { opacity: 0; transform: scale(.85) translateY(-.22em); }
         }
-        /* the whole tower lists one way then the other, hinged at its base */
-        @keyframes pileSway { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.4deg); } }
         /* …and each trekker leans out of the pile in turn (see .sqp.stack .tok) */
-        @keyframes tokPeek { 0%, 72%, 100% { --fan: 0; } 84%, 88% { --fan: 1; } }
         @media (prefers-reduced-motion: reduce) {
             .sqp.stack, .sqp.stack .tok, .sqp.stack .tk, .tb, .trk, .emo { animation: none !important; }
             .tb, .trk { transition: none !important; }
@@ -2334,12 +2328,16 @@ function resetMoods() { Object.keys(MOOD).forEach(k => { delete MOOD[k]; }); }
 // How a mood shows while nothing is happening. Slower and slumped when fed up, quicker and
 // taller when delighted; the colour shift is what makes a rail of twelve readable at a
 // glance from the sofa.
+// NOTE on `mf`: this table used to carry a tempo multiplier (1.8× glum, 0.62× elated) that
+// sped up or slowed the piece's idle. The idles are standing poses now, so there is no tempo
+// to multiply and the field is gone rather than left in the table looking load-bearing.
+// Mood is carried by POSTURE (tilt, slump), COLOUR (sat, bri) and the balloon cadence (every).
 const MOOD_LOOK = {
-    glum:    { mf: 1.8, tilt: 7,  slump: 6,  sat: 0.55, bri: 0.82, every: 9,  emotes: [2, 10, 6] },      // sad, drop, sleep
-    down:    { mf: 1.35, tilt: 4, slump: 3,  sat: 0.78, bri: 0.92, every: 13, emotes: [2, 5] },          // sad, question
-    ok:      { mf: 1,    tilt: 0, slump: 0,  sat: 1,    bri: 1,    every: 16, emotes: null },            // whatever they were dealt
-    chuffed: { mf: 0.82, tilt: -2, slump: -2, sat: 1.08, bri: 1.05, every: 11, emotes: [0, 11] },        // happy, music
-    elated:  { mf: 0.62, tilt: -4, slump: -4, sat: 1.18, bri: 1.1,  every: 7,  emotes: [3, 7, 8] },      // laugh, star, heart
+    glum:    { tilt: 7,  slump: 6,  sat: 0.55, bri: 0.82, every: 9,  emotes: [2, 10, 6] },      // sad, drop, sleep
+    down:    { tilt: 4,  slump: 3,  sat: 0.78, bri: 0.92, every: 13, emotes: [2, 5] },          // sad, question
+    ok:      { tilt: 0,  slump: 0,  sat: 1,    bri: 1,    every: 16, emotes: null },            // whatever they were dealt
+    chuffed: { tilt: -2, slump: -2, sat: 1.08, bri: 1.05, every: 11, emotes: [0, 11] },         // happy, music
+    elated:  { tilt: -4, slump: -4, sat: 1.18, bri: 1.1,  every: 7,  emotes: [3, 7, 8] },       // laugh, star, heart
 };
 
 // The same event, felt from a different place. [emote, pose, holdMs]
@@ -2489,15 +2487,13 @@ function tokenCols(n) { return n <= 4 ? 1 : 2; }
 function tokenStep(n) { return +(23.5 * tokenScale(n)).toFixed(1); }
 
 // ── the trekkers ─────────────────────────────────────────────────────────────
-// Emoji can't act: 🐰 is one fixed glyph, so it can never take a step or flinch. The
-// pieces are therefore SPRITES, and every animation is a fixed frame sequence off one
-// sheet — a flipbook, not a tween (see the CSS above for the frame map).
-//
-// Each player is dealt, from their name, an IDLE and an EMOTE, so the same person always
-// behaves the same way and no two neighbours in a pile are doing the same thing:
-//   idles:   shuffle · peek · hop · crouch · sway · pace
+// A piece IS the token you picked. Each player is dealt, from their name, a STANDING POSE
+// and an EMOTE, so the same person always stands the same way and no two neighbours in a
+// pile are identical:
+//   poses:   shuffle · peek · hop · crouch · sway · pace   (still, a degree or two out of true)
 //   emotes:  a balloon that pops over their head every 12–20s, on their own clock
-// The animal they picked rides along as a badge, so the board still matches the rail.
+// The class names are still `i-…` for the six; they were idles once and the CSS says why they
+// are not any more. Movement is reserved for travel, strain and reactions.
 const IDLES = ['i-shuffle', 'i-peek', 'i-hop', 'i-crouch', 'i-sway', 'i-pace'];
 function nameSeed(pl) {
     const s = (pl.name || '') + (pl.col || '');
@@ -2505,7 +2501,7 @@ function nameSeed(pl) {
     for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) & 0xffff;
     return h;
 }
-function idleOf(pl) { return IDLES[nameSeed(pl) % IDLES.length]; }
+function poseOf(pl) { return IDLES[nameSeed(pl) % IDLES.length]; }
 // Each player's rhythm comes from their NAME, not from where they happen to be standing.
 // That means the trekker in the rail is doing exactly what the trekker on the board is
 // doing, at the same moment — the same person, in two places.
@@ -2520,24 +2516,22 @@ function creatureHTML(pl, now) {
     const set = look.emotes || IDLE_EMOTES;
     const emo = set[(seed >> 3) % set.length];
     const eDur = (look.every + ((seed >> 5) % 40) / 10).toFixed(1);   // ±4s, so no chorus
-    return `<span class="tb" style="--mf:${look.mf};--tilt:${look.tilt}deg;--slump:${look.slump}%;` +
+    return `<span class="tb" style="--tilt:${look.tilt}deg;--slump:${look.slump}%;` +
         `--sat:${look.sat};--bri:${look.bri}">${trekkerHTML(pl, now)}</span>` +
         `<span class="emo always" style="--e:${emo};--eDur:${eDur}s;--eDl:${beatOf(pl)}"></span>`;
 }
 // The piece on the board is the token you picked — the same glyph as the chip in the rail,
-// because they are the same player. What a glyph cannot do is change its drawing, so the
-// animation vocabulary below (six idles, a trundle, a strain) is BODY LANGUAGE rather than a
-// flipbook, and the mood rides on tempo/tilt/colour exactly as it always did.
+// because they are the same player.
+//
+// It STANDS STILL. It used to fidget: six idle animations dealt from your name, whose clock
+// the mood sped up or slowed down. Twelve tokens fidgeting is noise on a board you are meant
+// to read, and a glyph cannot be animated as convincingly as a sprite drawn for it. So the
+// six are standing POSES now (a degree or two out of true, so the row looks hand-placed) and
+// mood is carried by posture and colour. Movement is reserved for things that happen:
+// travelling, straining at a gate, reacting.
 function trekkerHTML(pl, now) {
-    const seed = nameSeed(pl);
     const mood = moodBucket(moodOf(pl.id));
-    // everyone's clock is their own, so a pile never marches in step
-    const idle = (1.1 + (seed % 46) / 10).toFixed(1);           // 1.1–5.6s
-    // The mood's --mf (set on the wrapper, inherited here) MULTIPLIES that clock rather than
-    // replacing it: a fed-up trekker moves at 1.8× their own tempo, so they still move like
-    // themselves — just heavily.
-    return `<span class="trk ${idleOf(pl)} md-${mood}${now ? ' now' : ''}"` +
-        ` style="--idle:${idle}s;--dl:${beatOf(pl)}">${esc(tokenOf(pl))}</span>`;
+    return `<span class="trk ${poseOf(pl)} md-${mood}${now ? ' now' : ''}">${esc(tokenOf(pl))}</span>`;
 }
 
 // Only the loud feelings get a posture. A token in a list can carry ONE readable cue, and a
@@ -2573,12 +2567,11 @@ function pawnStackHTML(on, turnId) {
         // The pile lists a little — but a tall one has to stand up straighter, or six
         // pieces each leaning a degree further walk the top of the tower off its square.
         const lean = (row - (per - 1) / 2) * (per > 4 ? 1.2 : per > 2 ? 1.6 : 3);
-        const fan = (i % 2 ? 0.82 : -0.82);                        // leans out left, then right
         // Lower pieces are drawn IN FRONT, which is what makes a stack legible: each face
         // covers the feet of the trekker standing above it, rather than the other way round.
         return `<span class="tok${mine ? ' up' : ''}" data-p="${esc(pl.id)}" title="${esc(pl.name)}"
-            style="--k:${n - row};--tx:${spread + jitter}%;--ty:${(-row * step).toFixed(1)}%;--fx:${fan}em;--rot:${lean.toFixed(1)}deg;
-                   --ts:${(scale * (mine ? 1.14 : 1)).toFixed(2)};--lean:${(i * 0.17).toFixed(2)}s;--pc:${pawnColor(pl)}"
+            style="--k:${n - row};--tx:${spread + jitter}%;--ty:${(-row * step).toFixed(1)}%;--rot:${lean.toFixed(1)}deg;
+                   --ts:${(scale * (mine ? 1.14 : 1)).toFixed(2)};--pc:${pawnColor(pl)}"
             >
             <span class="tk">${creatureHTML(pl, mine)}</span></span>`;
     }).join('');

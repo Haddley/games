@@ -463,9 +463,9 @@ const tokenGeo = tv => tv.evaluate(() => {
 // ═══════════════════════════════════════════════════════════════════════════════
 // THE TREKKERS — shared tokens
 // ═══════════════════════════════════════════════════════════════════════════════
-// The pieces are AVATAR_POOL tokens now (the migration): one glyph, animated by BODY
-// LANGUAGE — the six idles, a trundle while travelling, a strain at a gate — instead of a
-// sprite sheet's frame flipbook. The tests below used to read `background-position` to
+// The pieces are AVATAR_POOL tokens now (the migration): one glyph, standing in one of six
+// poses, that moves only when something happens — a trundle while travelling, a push at a
+// gate, a flinch at an event. The tests below used to read `background-position` to
 // answer "did it walk?"; they now read the class the game applies and the animation that is
 // actually running, which is the same question asked of a glyph.
 //
@@ -719,9 +719,9 @@ test('a reaction wears off and the trekker goes back to idling', async ({ browse
                  anims: t.getAnimations().length, anim: getComputedStyle(t).animationName };
     });
     expect(after.rx, 'the pose is released').toBe(false);
-    expect(after.cls, 'and no pose class is left behind, so the idle owns it again').not.toMatch(/tk-|rx-hop|rx-duck/);
-    expect(after.anim, 'and an idle is running').toMatch(/^i[A-Z]/);
-    expect(after.anims, 'and the idle is running again').toBeGreaterThan(0);
+    expect(after.cls, 'and no pose class is left behind').not.toMatch(/tk-|rx-hop|rx-duck/);
+    expect(after.anim, 'and nothing is animating any more — the token stands still again').toBe('none');
+    expect(after.anims, 'nothing left running on it').toBe(0);
     await tv.close();
 });
 
@@ -760,9 +760,9 @@ test('every token comes from the shared pool, all different, and board matches r
             return {
                 glyph: trk.textContent.trim(),
                 inPool: pool.indexOf(trk.textContent.trim()) >= 0,
-                idle: (trk.className.match(/i-[a-z]+/) || [])[0],
+                pose: (trk.className.match(/i-[a-z]+/) || [])[0],
+                tilt: getComputedStyle(trk).transform,
                 colour: getComputedStyle(t).getPropertyValue('--pc').trim(),
-                beat: trk.style.getPropertyValue('--dl'),
                 emote: emo ? emo.style.getPropertyValue('--e') : null,
                 emoteEvery: emo ? emo.style.getPropertyValue('--eDur') : null,
                 anims: trk.getAnimations().length,
@@ -773,17 +773,21 @@ test('every token comes from the shared pool, all different, and board matches r
     expect(cast.length).toBe(12);
     cast.forEach((c, i) => {
         expect(c.inPool, `#${i} ("${c.glyph}") is a shared-pool token`).toBe(true);
-        expect(c.idle, `#${i} has an idle`).toBeTruthy();
-        expect(c.anims, `#${i} is actually animating`).toBeGreaterThan(0);
+        expect(c.pose, `#${i} has a standing pose`).toBeTruthy();
         expect(c.emote, `#${i} has an emote to pull out`).toBeTruthy();
+        // THE BOARD IS STILL. Twelve tokens fidgeting is noise on a board you have to read,
+        // so standing still is now the assertion rather than the opposite. (Movement is
+        // reserved for travelling, straining and reacting — each tested separately.)
+        expect(c.anims, `#${i} must not be animating while it stands`).toBe(0);
     });
     // the point of a seat: twelve players, twelve different animals
     expect(new Set(cast.map(c => c.glyph)).size, 'twelve distinct tokens').toBe(12);
     // the point of a colour: it identifies the PLAYER, and no two players share one
     expect(new Set(cast.map(c => c.colour)).size, 'twelve distinct colours').toBe(12);
-    // the repertoire is actually used, not one animation for everybody
-    expect(new Set(cast.map(c => c.idle)).size, 'several different idles').toBeGreaterThan(2);
-    expect(new Set(cast.map(c => c.beat)).size, 'and nobody moves in time with anybody else').toBeGreaterThan(4);
+    // the repertoire is actually used, not one pose for everybody — and no two pieces stand
+    // at exactly the same angle, so a row of players looks hand-placed rather than stamped
+    expect(new Set(cast.map(c => c.pose)).size, 'several different standing poses').toBeGreaterThan(2);
+    expect(new Set(cast.map(c => c.tilt)).size, 'and nobody stands exactly like their neighbour').toBeGreaterThan(2);
     expect(new Set(cast.map(c => c.emote)).size, 'and they do not all pull the same face').toBeGreaterThan(2);
 
     // …and the token in the rail is the same animal as the piece on the board
@@ -799,7 +803,7 @@ test('every token comes from the shared pool, all different, and board matches r
     await tv.close();
 });
 
-test('a player keeps the same character, colour and idle wherever they are', async ({ browser }) => {
+test('a player keeps the same token, colour and pose wherever they are', async ({ browser }) => {
     const tv = await browser.newPage({ viewport: TV });
     await tv.goto('/plumptrek.html?mode=tvsimulation&players=3');
     await expect(tv.locator('.sq').first()).toBeVisible({ timeout: 15_000 });
@@ -811,8 +815,7 @@ test('a player keeps the same character, colour and idle wherever they are', asy
         const trk = t.querySelector('.trk');
         return { c: getComputedStyle(t).getPropertyValue('--pc').trim(),
                  glyph: trk.textContent.trim(),
-                 idle: (trk.className.match(/i-[a-z]+/) || [])[0],
-                 beat: trk.style.getPropertyValue('--dl') };
+                 pose: (trk.className.match(/i-[a-z]+/) || [])[0] };
     }, sel);
 
     const board = await read('.tok[data-p="t1"]');
@@ -947,7 +950,7 @@ test('a trekker held up at a gate strains to climb rather than freezing', async 
     expect(climbing.state, 'and it is the shared token state').toBe(true);
     expect(/^(spStrain|tk-strain)$/.test(climbing.name), `the strain loop is running (${climbing.name})`).toBe(true);
 
-    // and it lets go afterwards, back to the idle
+    // and it lets go afterwards, back to standing still
     await tv.waitForTimeout(1000);
     const after = await tv.evaluate(() => {
         const t = document.querySelector('.tok[data-p="t0"] .trk');
@@ -955,7 +958,8 @@ test('a trekker held up at a gate strains to climb rather than freezing', async 
                  anims: t.getAnimations().length };
     });
     expect(after.strain).toBe(false);
-    expect(after.anims, 'back to idling').toBeGreaterThan(0);
+    // and the piece is still again: the strain is the ONLY thing that was moving it
+    expect(after.anims, 'back to standing still').toBe(0);
     await tv.close();
 });
 
@@ -1036,30 +1040,39 @@ test('the active player speeds up in the rail and on the board by the same amoun
     await pileUp(tv, 4);
     await tv.waitForTimeout(250);
 
-    const speeds = await tv.evaluate(() => {
+    // This test used to compare animationDuration across the two copies, because a piece's
+    // idle speed was how you told the board and the rail were in sync. The pieces stand still
+    // now, so the same question is asked of what a standing piece actually carries: its pose
+    // class, its mood posture and its colour.
+    const state = await tv.evaluate(() => {
         const out = {};
         H.players.forEach(p => {
             const els = [...document.querySelectorAll(`[data-p="${p.id}"] .trk`)];
-            out[p.id] = els.map(e => ({
-                where: e.closest('.tok') ? 'board' : 'rail',
-                now: e.classList.contains('now'),
-                dur: getComputedStyle(e).animationDuration,
-                delay: getComputedStyle(e).animationDelay,
-                name: getComputedStyle(e).animationName,
-            }));
+            out[p.id] = els.map(e => {
+                const tb = e.closest('.tb');
+                return {
+                    where: e.closest('.tok') ? 'board' : 'rail',
+                    now: e.classList.contains('now'),
+                    pose: (e.className.match(/i-[a-z]+/) || [])[0],
+                    mood: (e.className.match(/md-(\w+)/) || [])[1],
+                    tilt: tb && tb.style.getPropertyValue('--tilt'),
+                    colour: getComputedStyle(e.closest('.tok') || e.closest('.rrow') || e)
+                        .getPropertyValue('--pc').trim(),
+                };
+            });
         });
         return { turn: H.turn, out };
     });
-    for (const [id, copies] of Object.entries(speeds.out)) {
+    for (const [id, copies] of Object.entries(state.out)) {
         expect(copies.length, `${id} is on screen in both places`).toBeGreaterThanOrEqual(2);
         const [a, ...rest] = copies;
         for (const b of rest) {
-            expect(b.dur, `${id}: the ${b.where} copy runs at the ${a.where} copy's speed`).toBe(a.dur);
-            expect(b.delay, `${id}: …and on the same beat`).toBe(a.delay);
-            expect(b.name, `${id}: …playing the same animation`).toBe(a.name);
+            expect({ pose: b.pose, mood: b.mood, tilt: b.tilt },
+                `${id}: the ${b.where} copy stands exactly like the ${a.where} copy`)
+                .toEqual({ pose: a.pose, mood: a.mood, tilt: a.tilt });
         }
         // and the player whose turn it is is the one marked eager, in both places
-        copies.forEach(c => expect(c.now, `${id} eager == its turn`).toBe(id === speeds.turn));
+        copies.forEach(c => expect(c.now, `${id} eager == its turn`).toBe(id === state.turn));
     }
     await tv.close();
 });
@@ -1076,8 +1089,12 @@ const moodStyle = (tv, id) => tv.evaluate(pid => [...document.querySelectorAll(`
     return {
         where: el.closest('.tok') ? 'board' : 'rail',
         mood: (trk.className.match(/md-(\w+)/) || [])[1],
-        dur: cs.animationDuration,
+        // NOTE: this used to read the idle's animationDuration, because a glum piece moved
+        // slower. The pieces stand still now — mood is posture and colour only — so there is
+        // no tempo here to compare. `anims` is asserted to be zero where stillness matters.
+        anims: trk.getAnimations().length,
         sat: (cs.filter.match(/saturate\(([\d.]+)\)/) || [])[1],
+        bri: (cs.filter.match(/brightness\(([\d.]+)\)/) || [])[1],
         // the DECLARED posture, not the resolved matrix: `translateY(6%)` is a percentage
         // of the element's own height, so the board piece and the smaller rail portrait
         // legitimately compute to different pixel values from identical CSS
@@ -1115,9 +1132,9 @@ test('a run of bad luck leaves a trekker visibly fed up, and it wears off', asyn
     await tv.waitForTimeout(2400);
     const glum = await moodStyle(tv, 't1');
     expect(glum[0].mood, 'two knocks and they are properly fed up').toBe('glum');
-    // and it SHOWS: slower, duller, slumped forward
-    expect(parseFloat(glum[0].dur)).toBeGreaterThan(parseFloat(neutral.dur));
+    // and it SHOWS: duller, slumped forward, leaning — and still standing still
     expect(parseFloat(glum[0].sat)).toBeLessThan(1);
+    expect(glum[0].anims, 'mood is posture now, not fidgeting').toBe(0);
     expect(glum[0].posture, 'a slumped posture, not the upright default').not.toBe('none');
     expect(parseFloat(glum[0].tilt), 'leaning forward').toBeGreaterThan(0);
     expect(parseFloat(glum[0].slump), 'and sagging').toBeGreaterThan(0);
@@ -1170,15 +1187,15 @@ test('a good run leaves them delighted — the opposite of fed up in every way',
     await tv.waitForTimeout(200);
     const up = (await moodStyle(tv, 't1'))[0];
     expect(up.mood).toBe('elated');
-    expect(parseFloat(up.dur), 'quicker on their feet').toBeLessThan(parseFloat(neutral.dur));
-    expect(parseFloat(up.sat), 'and brighter').toBeGreaterThan(1);
+    expect(parseFloat(up.sat), 'brighter').toBeGreaterThan(1);
+    expect(parseFloat(up.tilt), 'and drawn up rather than slumped').toBeLessThan(0);
 
     await tv.evaluate(() => { MOOD.t1 = -3; applyViewerMsg(viewerStateMsg()); });
     await tv.waitForTimeout(200);
     const down = (await moodStyle(tv, 't1'))[0];
     // the two extremes must be unmistakably different, not a shade apart
-    expect(parseFloat(down.dur)).toBeGreaterThan(parseFloat(up.dur) * 1.5);
     expect(parseFloat(down.sat)).toBeLessThan(parseFloat(up.sat) * 0.7);
+    expect(parseFloat(down.bri), 'darker as well as duller').toBeLessThan(parseFloat(up.bri));
     expect(parseFloat(down.tilt), 'and leaning the other way').toBeGreaterThan(parseFloat(up.tilt));
     await tv.close();
 });
