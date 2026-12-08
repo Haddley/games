@@ -374,7 +374,7 @@ const SIM_NAMES = ['Doreen', 'Big Kev', 'Shazza', 'Gary', 'Tracey', 'Baz', 'Nev'
 // ═══════════════════════════════════════════════════════════════
 const PFX = 'BIGMOU-';
 const MAX_PLAYERS = 12, MIN_PLAYERS = 3;
-const AVATARS = ['🦊','🐼','🦁','🐸','🐙','🦄','🐝','🐶','🐨','🐯','🐢','🦉'];
+const AVATARS = ['🦊','🐼','🦁','🐸','🐙','🦄','🐝','🐶','🐨','🐯','🐢','🦉','🐱','🐭','🐹','🐰','🐻','🐷','🐮','🐵','🐔','🐧','🐦','🐺'];
 const WRITE_SECS = 90, VOTE_SECS = 15, LASH_WRITE_SECS = 60, LASH_VOTE_SECS = 25;
 const PAIR_REVEAL_MS = 3200, LASH_REVEAL_MS = 7000;
 const POT = 1000;          // split by vote share
@@ -1445,8 +1445,17 @@ function renderHome() {
 // Fixed-size tokens in a wrapping row — NOT .seg. Segmented buttons are flex:1 1 auto and
 // stretch to fill, so twelve emoji came out uneven with a ragged last row. These mirror the
 // 42px tokens the other games use, so any count lays out evenly.
+// The tokens THIS device can actually draw. emojiOK (common.js) canvas-measures the glyph;
+// without this a phone or TV with a thin emoji font renders a blank box you can tap but not
+// recognise. Cached inside emojiOK, so calling it per token per render is cheap.
+function cast() {
+  if (typeof emojiOK !== 'function') return AVATARS;
+  const ok = AVATARS.filter(a => { try { return emojiOK(a); } catch (e) { return true; } });
+  return ok.length ? ok : AVATARS;   // never render an empty picker
+}
+
 function avatarPickerHTML() {
-  return `<div class="avrow">${AVATARS.map(a =>
+  return `<div class="avrow">${cast().map(a =>
     `<button class="avtok${a === fAvatar ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
 }
 function pickAvatar(a) {
@@ -1464,10 +1473,11 @@ function pickAvatar(a) {
 function resolveAvatar() {
   const shared = typeof savedAvatar === 'function' ? savedAvatar() : '';
   const legacy = localStorage.getItem('bm-avatar') || '';
-  for (const cand of [shared, legacy]) if (cand && AVATARS.indexOf(cand) >= 0) return cand;
+  const pool = cast();
+  for (const cand of [shared, legacy]) if (cand && pool.indexOf(cand) >= 0) return cand;
   // Nothing usable, so choose — and KEEP IT. The random pick used to be thrown away, so the
   // face changed on every single refresh until the player deliberately tapped one.
-  const picked = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  const picked = pool[Math.floor(Math.random() * pool.length)];
   try { localStorage.setItem('bm-avatar', picked); } catch (e) {}
   // This is the local, first-visit pick — not a room assignment — so it stays on this game's
   // key. A face the ROOM assigns is recorded everywhere instead (see the 'assigned' message),
