@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token × mood — the shared state vocabulary</title>
+<style>
+/* A REFERENCE SHEET, not a game. It renders every shared token state against every kind of
+   face so a person can judge the postures in one look, and prints the numbers that produce
+   them so the sheet cannot drift from common.js without saying so. */
+body { margin: 0; padding: 22px; font: 14px/1.5 'Nunito', system-ui, sans-serif;
+    background: #1a1512; color: #efe6d6; }
+h1 { font-size: 1.1rem; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 4px; }
+h2 { font-size: .82rem; letter-spacing: .12em; text-transform: uppercase; color: #b08d57;
+    margin: 26px 0 10px; border-bottom: 1px solid rgba(176,141,87,.3); padding-bottom: 5px; }
+p.note { color: #a89b88; font-size: .8rem; max-width: 70ch; margin: 0 0 16px; line-height: 1.6; }
+table { border-collapse: collapse; }
+th, td { padding: 6px 9px; text-align: center; }
+thead th { font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: #b08d57;
+    font-weight: 700; }
+tbody th { text-align: right; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase;
+    color: #cdbfa8; font-weight: 700; white-space: nowrap; padding-right: 14px; }
+tbody tr + tr td, tbody tr + tr th { border-top: 1px solid rgba(255,255,255,.05); }
+td.cell { width: 46px; }
+.chip { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+    font-size: 26px; background: rgba(255,255,255,.05); border-radius: 10px; }
+.board .chip { width: 30px; height: 30px; font-size: 20px; border-radius: 8px; }
+td.num { font: 700 .72rem/1.4 'Special Elite', monospace; color: #9d8f7c; text-align: right;
+    white-space: nowrap; }
+td.num b { color: #efe6d6; }
+tr.calm td.num { color: #6f6558; }
+.legend { color: #7d7365; font-size: .72rem; margin-top: 10px; }
+a { color: #c9a227; }
+</style>
+</head>
+<body>
+<h1>Token × mood</h1>
+<p class="note">
+  Every shared token state (<code>common.js</code> → <code>TOKEN_STATES</code>) against one of
+  each kind of face — symmetric animals, ones that already face left, ones drawn at an angle —
+  because the same tilt does not read the same on a turtle as on an owl. A state is posture and
+  colour only: the numbers under each row are read back out of the live CSS, so this sheet
+  cannot claim something the stylesheet does not do. Everything animates under
+  <code>prefers-reduced-motion</code> is listed separately.
+</p>
+
+<h2>At chip size (lobby / rail)</h2>
+<table id="gridA"></table>
+
+<h2>At board size — what a piece on the TV actually looks like</h2>
+<table id="gridB" class="board"></table>
+
+<h2>Plumptrek's board moods, on the same faces</h2>
+<p class="note">
+  Plumptrek does not use the named states continuously: its pieces carry a five-bucket mood
+  (tilt + slump + saturation + brightness from <code>MOOD_LOOK</code>, replicated here), and the
+  named states are used for discrete reactions — a hit, a shock, a gate.
+</p>
+<table id="gridC"></table>
+
+<h2>The numbers behind each state</h2>
+<table id="nums"></table>
+<p class="legend" id="legend"></p>
+
+<script src="common.js?v=20261209-ac33e54"></script>
+<script>
+'use strict';
+// A deliberately awkward cast: symmetric, left-facing, right-facing, and detailed.
+const FACES = ['🦊', '🐢', '🦆', '🦉', '🐙', '🐘', '🦋', '🐍', '🦔', '🐧', '🐳', '🦄'];
+// plumptrek's own numbers, copied from its MOOD_LOOK (kept literal on purpose: if they change
+// there, this sheet is a stale reference until it is updated, which is a visible diff)
+const MOODS = [
+    { k: 'elated (+3)',  tilt: -4, slump: -4, sat: 1.18, bri: 1.10 },
+    { k: 'chuffed (+1)', tilt: -2, slump: -2, sat: 1.08, bri: 1.05 },
+    { k: 'ok (0)',       tilt: 0,  slump: 0,  sat: 1.00, bri: 1.00 },
+    { k: 'down (−1)',    tilt: 4,  slump: 3,  sat: 0.78, bri: 0.92 },
+    { k: 'glum (−3)',    tilt: 7,  slump: 6,  sat: 0.55, bri: 0.82 },
+];
+
+function head(cols, first) {
+    return `<thead><tr><th style="text-align:right">${first}</th>` +
+        cols.map(c => `<th>${c}</th>`).join('') + '</tr></thead>';
+}
+
+function stateGrid(id) {
+    const tbl = document.getElementById(id);
+    tbl.innerHTML = head(FACES, 'state') + '<tbody>' + TOKEN_STATES.map(st =>
+        `<tr><th>${st}</th>` + FACES.map(f =>
+            `<td class="cell"><span class="chip">${tokenStateHTML(f, st)}</span></td>`).join('') + '</tr>'
+    ).join('') + '</tbody>';
+}
+
+function moodGrid() {
+    const tbl = document.getElementById('gridC');
+    tbl.innerHTML = head(FACES, 'mood') + '<tbody>' + MOODS.map(m =>
+        `<tr><th>${m.k}</th>` + FACES.map(f =>
+            `<td class="cell"><span class="chip">` +
+            `<span style="display:inline-block;transform:rotate(${m.tilt}deg) translateY(${m.slump}%);` +
+            `filter:saturate(${m.sat}) brightness(${m.bri})">${f}</span></span></td>`).join('') + '</tr>'
+    ).join('') + '</tbody>';
+}
+
+// read the DECLARED values back out of the live stylesheet, so the table is evidence
+function numbers() {
+    const probe = document.createElement('span');
+    probe.className = 'tk-state';
+    document.body.appendChild(probe);
+    const rows = TOKEN_STATES.map(st => {
+        probe.className = 'tk-state tk-' + st;
+        const cs = getComputedStyle(probe);
+        const get = n => cs.getPropertyValue(n).trim() || '—';
+        return { st, tilt: get('--tk-tilt'), scale: get('--tk-scale'), y: get('--tk-y'),
+                 sat: get('--tk-sat'), bri: get('--tk-bri'),
+                 anim: cs.animationName === 'none' ? 'static' : cs.animationName };
+    });
+    probe.remove();
+    document.getElementById('nums').innerHTML =
+        '<thead><tr><th style="text-align:right">state</th><th>tilt</th><th>scale</th><th>lift</th>' +
+        '<th>saturation</th><th>brightness</th><th>motion</th></tr></thead><tbody>' +
+        rows.map(r => `<tr class="${r.st === 'calm' ? 'calm' : ''}"><th>${r.st}</th>` +
+            `<td class="num">${r.tilt}</td><td class="num">${r.scale}</td><td class="num">${r.y}</td>` +
+            `<td class="num"><b>${r.sat}</b></td><td class="num"><b>${r.bri}</b></td>` +
+            `<td class="num">${r.anim}</td></tr>`).join('') + '</tbody>';
+    document.getElementById('legend').textContent =
+        'Posture = rotation, scale and lift. Feeling = saturation and brightness (which read in ' +
+        'monochrome only as posture, which is why gutted slumps and shocked swells). Motion is ' +
+        'suppressed under prefers-reduced-motion; the postures are not.';
+}
+
+stateGrid('gridA');
+stateGrid('gridB');
+moodGrid();
+numbers();
+
+// the reduced-motion truth, stated rather than assumed
+const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+document.getElementById('legend').textContent += mq.matches
+    ? ' This device has reduced motion ON, so no state is moving right now.'
+    : ' This device has reduced motion off; happy/cross/shocked/strain are also moving.';
+</script>
+</body>
+</html>
