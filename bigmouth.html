@@ -90,7 +90,8 @@ textarea{resize:none; min-height:84px; font-family:'Nunito',sans-serif}
 /* A six-column grid, not a wrapping row: with wrap, a slightly wider phone fits 7 and the
    last row is left with 5, which is the ragged look this replaces. 12 tokens are always
    2 rows of 6, and 1fr columns shrink on narrow screens rather than overflowing. */
-.avrow{display:grid; grid-template-columns:repeat(6, 1fr); gap:7px; justify-items:center}
+/* .avrow layout is injected by common.js so every game shares it; only the token
+   colours below are bigmouth's own. */
 .avtok{width:100%; max-width:52px; aspect-ratio:1; display:flex; align-items:center; justify-content:center;
   font-size:1.35rem; line-height:1; padding:0; cursor:pointer; border-radius:12px;
   background:var(--ink); border:2px solid var(--border2); color:var(--cream)}

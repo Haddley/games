@@ -836,6 +836,21 @@ function roomCodeInputHTML(opts) {
 //   current the face this player already is (always offered, never hidden by the sample)
 //   cls     token class ('av' in most games, 'avtok' in bigmouth)
 // Games keep their own CSS (.avrow / .av / .avtok) and their own pick function.
+// The picker's LAYOUT, injected once. Each game keeps its own token colours, but the grid
+// must not be per-game: with flex-wrap the same twelve tokens laid out as 6+6 at one phone
+// width and 7+5 at the next, and bigmouth's grid fix never reached the other five because
+// their stylesheets still said flex. 1fr columns shrink on narrow screens instead of
+// overflowing, and the tokens stay square.
+function _ensureAvatarStyle() {
+    if (typeof document === 'undefined' || document.getElementById('av-style')) return;
+    const st = document.createElement('style');
+    st.id = 'av-style';
+    st.textContent = `
+.avrow { display:grid; grid-template-columns:repeat(6, 1fr); gap:7px; justify-items:center; }
+.avrow > * { width:100%; max-width:52px; height:auto; aspect-ratio:1; }`;
+    document.head.appendChild(st);
+}
+
 function _avKey(store, suffix) { return store + suffix; }
 function _avLoadSample(store) {
     try {
@@ -875,6 +890,7 @@ function reshuffleAvatars(store) {
 }
 function avatarPicker(opts) {
     const o = opts || {};
+    _ensureAvatarStyle();
     const store = o.store || 'game';
     const pool = _avDrawable((o.pool && o.pool.length) ? o.pool : ((typeof AVATAR_POOL !== 'undefined') ? AVATAR_POOL : []));
     const cls = o.cls || 'av';
