@@ -12,6 +12,7 @@ const GAMES = [
     'buzzin', 'plumptrek', 'kingscorner', 'blackjack', 'gofish', 'idoubtit', 'lastcard',
     'bigmouth',
     'splitsville',
+    'glossary',
 ];
 
 // noise we don't care about (offline broker, missing favicon, etc.)
