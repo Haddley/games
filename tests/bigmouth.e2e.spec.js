@@ -319,3 +319,38 @@ test('a remembered role never disables the join flow on a ?room= link', async ({
 
     await ctx.close();
 });
+
+// The chosen face is remembered on a SHARED key (games-avatar) so it follows you between
+// games, like the name already does. But the games do not all use the same cast — herdmind
+// and oddsheep have a farm set — so a token handed over by another game must not be honoured
+// blindly, or a player would join holding a face that is not in this game's list and cannot
+// appear in any reveal.
+test('the remembered face is honoured, unless it belongs to another game\'s cast', async ({ browser }) => {
+    const load = async seed => {
+        const ctx = await browser.newContext({ viewport: PHONE });
+        await ctx.addInitScript(sd => {
+            try { localStorage.clear(); for (const k of Object.keys(sd)) localStorage.setItem(k, sd[k]); } catch (e) {}
+        }, seed);
+        const p = await ctx.newPage();
+        await p.goto('/bigmouth.html', { waitUntil: 'domcontentloaded' });
+        const state = await p.evaluate(() => ({
+            avatar: typeof fAvatar === 'string' ? fAvatar : null,
+            inCast: typeof AVATARS !== 'undefined' && AVATARS.includes(fAvatar),
+            selected: [...document.querySelectorAll('.avtok.sel')].map(x => x.textContent.trim())
+        }));
+        return { ctx, p, state };
+    };
+
+    // a face from THIS game's cast is used and pre-selected
+    const same = await load({ 'games-avatar': '🐼' });
+    expect(same.state.avatar, 'the shared face should be honoured').toBe('🐼');
+    expect(same.state.selected, 'and shown as selected').toEqual(['🐼']);
+    await same.ctx.close();
+
+    // a face from another game's cast (herdmind/oddsheep use 🐄🐷🐔…) is ignored
+    const other = await load({ 'games-avatar': '🐄' });
+    expect(other.state.avatar, 'a farm token must not be adopted here').not.toBe('🐄');
+    expect(other.state.inCast, 'the fallback must still be from this game\'s cast').toBe(true);
+    expect(other.state.selected, 'exactly one token is selected').toHaveLength(1);
+    await other.ctx.close();
+});

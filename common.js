@@ -509,6 +509,14 @@ function saveName(n) { try { localStorage.setItem('games-name', n); } catch (_) 
 function savedRole() { try { return localStorage.getItem('games-role') || ''; } catch (_) { return ''; } }
 function saveRole(r) { try { localStorage.setItem('games-role', r); } catch (_) {} }
 
+// The player's chosen token, shared for the same reason the name is: pick a face once and
+// keep it. Unlike the name this needs a check on read — the games do NOT all use the same
+// cast (bigmouth/fibbers/lastlaugh/familytrivia/bestguess share the animals, herdmind and
+// oddsheep use a farm set), so a game must only honour a token it actually has, and fall
+// back to its own list otherwise. Games call it as: AVATARS.includes(savedAvatar()).
+function savedAvatar() { try { return localStorage.getItem('games-avatar') || ''; } catch (_) { return ''; } }
+function saveAvatar(a) { try { localStorage.setItem('games-avatar', a); } catch (_) {} }
+
 // Day/night theme, for the games that expose a toggle. Dark is the default; the
 // toggle flips `body.day` and updates the #theme-btn icon. Games call
 // `applySavedTheme()` once at load and wire the button to `toggleTheme()`.

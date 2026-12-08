@@ -431,7 +431,7 @@ let hostConn = null, guestConns = {}, viewerConns = {};
 let ui = 'home';   // home|creating|connecting|lobby_h|lobby_g|write|vote|pair_reveal|lash_write|lash_vote|lash_reveal|podium
 let uiErr = '';
 let fName = (typeof savedName === 'function' ? savedName() : '');
-let fAvatar = localStorage.getItem('bm-avatar') || '';
+let fAvatar = resolveAvatar();
 let fCode = '', fVCode = '';
 let D = null, vD = null;
 // In-progress typing. Every render rebuilds the DOM, so without this a phone that
@@ -1420,7 +1420,24 @@ function avatarPickerHTML() {
   return `<div class="avrow">${AVATARS.map(a =>
     `<button class="avtok${a === fAvatar ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
 }
-function pickAvatar(a) { fAvatar = a; localStorage.setItem('bm-avatar', a); render(); }
+function pickAvatar(a) {
+  fAvatar = a;
+  if (typeof saveAvatar === 'function') saveAvatar(a);   // shared: follows you to other games
+  localStorage.setItem('bm-avatar', a);                   // this game's own key, kept as before
+  render();
+}
+
+// Where the face comes from, in order: the shared pick (if this game has that token at all),
+// then this game's own older key, then a random one. The membership test matters because
+// another game may have handed us a token from a different cast — open herdmind, pick 🐄,
+// then come here and 🐄 is not in AVATARS. Honouring it would join with a face that cannot
+// render in any of the reveals.
+function resolveAvatar() {
+  const shared = typeof savedAvatar === 'function' ? savedAvatar() : '';
+  const legacy = localStorage.getItem('bm-avatar') || '';
+  for (const cand of [shared, legacy]) if (cand && AVATARS.indexOf(cand) >= 0) return cand;
+  return AVATARS[Math.floor(Math.random() * AVATARS.length)];
+}
 
 function renderLobbyH() {
   const app = $id('app');
@@ -1803,7 +1820,6 @@ function simRestart() {
   if (mode === 'tvsimulation' || mode === 'simulation') { startSimulation(simPlayers, 'tv'); return; }
   if (mode === 'playersimulation') { startSimulation(simPlayers, 'player'); return; }
 
-  if (!fAvatar) fAvatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
   const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   if (room) fCode = room;
 
