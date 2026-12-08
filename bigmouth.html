@@ -1,0 +1,1686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bigmouth — a shouting match with scoring</title>
+<meta name="description" content="Two players, one prompt, one vote. Write the funnier answer and let the room decide. A phone-and-TV party game.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%231b1020' width='100' height='100' rx='20'/><text x='50' y='70' font-size='54' text-anchor='middle'>🗣️</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="common.js?v=20260817-15113b3"></script><script src="fx.js?v=20260817-15113b3"></script><script src="ambient.js?v=20260817-15113b3"></script>
+<script src="p2p.js?v=20260817-15113b3"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,900&family=Nunito:wght@500;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════ COMEDY BASEMENT ═══════════════
+   Aubergine room, one hot spotlight, everything else is card stock.
+   No gradients-as-decoration, no glass, no rounded-everything. */
+:root{
+  --ink:#1b1020; --ink2:#2a1730; --plum:#3a1f42;
+  --spot:#ffc531; --spot-hi:#ffe07a;
+  --cream:#f4ead6; --cream-dim:#cdbfa6;
+  --pink:#ff4f7b; --mint:#4fd8a4;
+  --border:rgba(244,234,214,.16); --border2:rgba(244,234,214,.28);
+  --sh:0 10px 0 rgba(0,0,0,.45), 0 2px 0 rgba(0,0,0,.5);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;min-height:100%}
+body{
+  background:var(--ink); color:var(--cream);
+  font-family:'Nunito',system-ui,sans-serif; font-weight:700;
+  overscroll-behavior:none;
+}
+body.day{ --ink:#f4ead6; --ink2:#e8dcc4; --plum:#d9c9ab; --cream:#22131f; --cream-dim:#6b5a4a;
+  --border:rgba(34,19,31,.18); --border2:rgba(34,19,31,.3);
+  --sh:0 10px 0 rgba(120,95,60,.35), 0 2px 0 rgba(120,95,60,.4); }
+h1,h2,h3{ font-family:'Fraunces',Georgia,serif; font-weight:900; letter-spacing:-.02em; margin:0 }
+
+/* drifting emoji — the only motion that runs the whole time */
+#big-bg{position:fixed; inset:0; pointer-events:none; overflow:hidden; opacity:.10; z-index:0}
+#big-bg span{position:absolute; bottom:-8vh; left:var(--x); font-size:var(--s);
+  animation:drift var(--d) linear infinite; animation-delay:var(--dl)}
+@keyframes drift{from{transform:translateY(0) rotate(0)}to{transform:translateY(-118vh) rotate(22deg)}}
+#app{position:relative; z-index:1; min-height:100vh}
+#confetti-cv{position:fixed; inset:0; pointer-events:none; z-index:60; display:none}
+#sound-togs{position:fixed; top:8px; right:8px; z-index:70; display:flex; gap:6px}
+#sound-togs button{background:var(--ink2); color:var(--cream); border:1px solid var(--border);
+  border-radius:10px; font-size:15px; padding:6px 9px; cursor:pointer; line-height:1}
+#sound-togs button.off{opacity:.35}
+
+/* ── phone shell ── */
+.wrap{max-width:560px; margin:0 auto; padding:16px 16px 40px}
+.top{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px}
+.brand{font-family:'Fraunces',serif; font-weight:900; font-size:1.5rem; letter-spacing:-.03em}
+.brand em{font-style:normal; color:var(--spot)}
+.tag{font-size:.72rem; text-transform:uppercase; letter-spacing:.14em; color:var(--cream-dim); font-weight:800}
+.err{background:rgba(255,79,123,.14); border:1px solid var(--pink); color:var(--cream);
+  padding:10px 12px; border-radius:10px; font-size:.85rem; margin-bottom:12px}
+
+.card{background:var(--plum); border:1px solid var(--border2); border-radius:14px;
+  padding:16px; margin-bottom:12px; box-shadow:var(--sh)}
+.card.flat{box-shadow:none}
+label.fld{display:block; font-size:.72rem; text-transform:uppercase; letter-spacing:.14em;
+  color:var(--cream-dim); margin-bottom:6px; font-weight:800}
+input,textarea,select{width:100%; font-family:inherit; font-weight:700; font-size:1.05rem;
+  color:var(--cream); background:var(--ink); border:2px solid var(--border2);
+  border-radius:10px; padding:12px 14px; outline:none}
+input:focus,textarea:focus{border-color:var(--spot)}
+textarea{resize:none; min-height:84px; font-family:'Nunito',sans-serif}
+
+.btn{display:block; width:100%; border:none; cursor:pointer; font-family:'Fraunces',serif;
+  font-weight:900; font-size:1.15rem; letter-spacing:-.01em; padding:15px 18px; border-radius:12px;
+  background:var(--spot); color:#20130a; box-shadow:0 5px 0 #a97c12; transition:transform .06s}
+.btn:active{transform:translateY(3px); box-shadow:0 2px 0 #a97c12}
+.btn[disabled]{opacity:.45; cursor:not-allowed; box-shadow:0 5px 0 rgba(0,0,0,.3)}
+.btn.ghost{background:transparent; color:var(--cream); border:2px solid var(--border2); box-shadow:none}
+.btn.sm{font-size:.95rem; padding:10px 14px}
+.btn.row2{display:inline-block; width:calc(50% - 5px)}
+.btn.row2+.btn.row2{margin-left:8px}
+
+/* segmented settings */
+.seg{display:flex; gap:6px; flex-wrap:wrap}
+.seg button{flex:1 1 auto; background:var(--ink); color:var(--cream-dim); border:2px solid var(--border2);
+  border-radius:10px; padding:9px 12px; font-family:inherit; font-weight:800; font-size:.9rem; cursor:pointer}
+.seg button.on{background:var(--spot); color:#20130a; border-color:var(--spot)}
+
+/* ── prompt cards: card stock, marker ink ── */
+.prompt{background:var(--cream); color:#231428; border-radius:12px; padding:14px 16px;
+  box-shadow:0 6px 0 rgba(0,0,0,.42); position:relative; margin-bottom:12px}
+.prompt::before{content:'PROMPT'; position:absolute; top:-1px; left:12px; transform:translateY(-50%);
+  background:var(--ink); color:var(--spot); font-family:'JetBrains Mono',monospace; font-size:.6rem;
+  letter-spacing:.16em; padding:3px 7px; border-radius:4px}
+.prompt p{margin:6px 0 0; font-family:'Fraunces',serif; font-weight:900; font-size:1.22rem; line-height:1.24}
+.prompt.locked{opacity:.62}
+.prompt .locked-tag{font-family:'JetBrains Mono',monospace; font-size:.68rem; letter-spacing:.1em;
+  color:#6b4a1e; margin-top:10px; display:block}
+.prompt .myans{font-style:italic; margin-top:8px; font-size:.95rem; color:#4a3350}
+
+/* answer options in a matchup */
+.opt{background:var(--cream); color:#231428; border:3px solid transparent; border-radius:12px;
+  padding:14px 16px; margin-bottom:10px; font-family:'Fraunces',serif; font-weight:900; font-size:1.1rem;
+  line-height:1.25; cursor:pointer; box-shadow:0 6px 0 rgba(0,0,0,.42); width:100%; text-align:left}
+.opt:active{transform:translateY(3px); box-shadow:0 3px 0 rgba(0,0,0,.42)}
+.opt.picked{border-color:var(--mint); background:#dff7ec}
+.opt .who{display:block; font-family:'Nunito',sans-serif; font-weight:800; font-size:.72rem;
+  letter-spacing:.1em; text-transform:uppercase; margin-top:8px; color:#6b4a1e}
+.opt.dead{opacity:.5; cursor:default}
+.opt.win{border-color:var(--mint)}
+
+/* live split bar */
+.split{margin:10px 0 4px}
+.split .lbl{display:flex; justify-content:space-between; font-family:'JetBrains Mono',monospace;
+  font-size:.7rem; letter-spacing:.1em; color:var(--cream-dim); margin-bottom:5px}
+.split .bar{height:14px; border-radius:8px; background:var(--ink); overflow:hidden; display:flex}
+.split .bar i{display:block; height:100%; transition:width .35s}
+.split .bar i.l{background:var(--spot)}
+.split .bar i.r{background:var(--pink)}
+
+/* countdown */
+.timer{display:flex; align-items:center; gap:10px; margin:10px 0 14px}
+.timer .tb{flex:1; height:8px; background:var(--ink); border-radius:6px; overflow:hidden}
+.timer .tb i{display:block; height:100%; background:var(--spot); width:100%; transition:width .25s linear}
+.timer .tn{font-family:'JetBrains Mono',monospace; font-size:1rem; color:var(--spot); min-width:2ch; text-align:right}
+
+/* scoreboard rows */
+.row{display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed var(--border)}
+.row:last-child{border-bottom:none}
+.row .av{font-size:1.25rem; width:1.6em; text-align:center}
+.row .nm{flex:1; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.row .sc{font-family:'JetBrains Mono',monospace; font-weight:700; color:var(--spot)}
+.row.me{background:rgba(255,197,49,.08); border-radius:8px; padding-left:8px; margin-left:-8px}
+
+/* waiting / status */
+.wait{text-align:center; color:var(--cream-dim); font-size:.95rem; padding:22px 10px}
+.wait .dots::after{content:''; animation:dots 1.4s steps(4,end) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+.stamp{display:inline-block; font-family:'JetBrains Mono',monospace; font-weight:700; font-size:.72rem;
+  letter-spacing:.16em; text-transform:uppercase; padding:5px 10px; border-radius:5px;
+  border:2px solid var(--pink); color:var(--pink); transform:rotate(-4deg)}
+.stamp.good{border-color:var(--mint); color:var(--mint)}
+
+/* ── TV / viewer shell ── */
+body.viewer-mode #app{min-height:100vh}
+.tv{min-height:100vh; display:flex; flex-direction:column; padding:2.4vh 3vw; gap:1.6vh}
+.tv-head{display:flex; align-items:baseline; justify-content:space-between; gap:2vw}
+.tv-title{font-family:'Fraunces',serif; font-weight:900; font-size:2.4vw; letter-spacing:-.02em}
+.tv-sub{font-family:'JetBrains Mono',monospace; font-size:1vw; letter-spacing:.16em;
+  text-transform:uppercase; color:var(--spot)}
+.tv-body{flex:1; display:flex; flex-direction:column; justify-content:center; gap:2vh}
+.tv-prompt{font-family:'Fraunces',serif; font-weight:900; font-size:3.6vw; line-height:1.14;
+  letter-spacing:-.02em; text-align:center; max-width:20ch; margin:0 auto}
+.tv-cards{display:flex; gap:2vw; justify-content:center; align-items:stretch; width:100%}
+.tv-card{flex:1 1 0; background:var(--cream); color:#231428; border-radius:16px; padding:2.4vh 2vw;
+  box-shadow:0 12px 0 rgba(0,0,0,.45); display:flex; flex-direction:column; justify-content:space-between;
+  min-height:18vh}
+.tv-card .t{font-family:'Fraunces',serif; font-weight:900; font-size:2.5vw; line-height:1.16}
+.tv-card .w{font-family:'Nunito',sans-serif; font-weight:800; font-size:1.1vw; letter-spacing:.1em;
+  text-transform:uppercase; color:#6b4a1e; margin-top:1.6vh; min-height:1.4em}
+.tv-card .pts{font-family:'JetBrains Mono',monospace; font-weight:700; font-size:1.5vw; color:#231428}
+.tv-card.side-a{border-top:8px solid var(--spot)}
+.tv-card.side-b{border-top:8px solid var(--pink)}
+.tv-split{max-width:60vw; margin:0 auto; width:100%}
+.tv-note{text-align:center; font-family:'JetBrains Mono',monospace; font-size:1.05vw;
+  letter-spacing:.14em; text-transform:uppercase; color:var(--cream-dim)}
+.crown{color:var(--spot)}
+.tv-list{display:flex; flex-direction:column; gap:1vh; max-width:62vw; margin:0 auto; width:100%}
+.tv-list .li{display:flex; gap:1.4vw; align-items:baseline; background:var(--plum);
+  border:1px solid var(--border2); border-radius:10px; padding:1.3vh 1.6vw}
+.tv-list .li .tx{flex:1; font-family:'Fraunces',serif; font-weight:900; font-size:1.7vw}
+.tv-list .li .vv{font-family:'JetBrains Mono',monospace; color:var(--spot); font-size:1.3vw}
+.tv-list .li .pp{font-family:'JetBrains Mono',monospace; color:var(--mint); font-size:1.3vw; min-width:5ch; text-align:right}
+.podium-big{display:flex; flex-direction:column; gap:1.2vh; max-width:52vw; margin:0 auto; width:100%}
+.podium-big .p{display:flex; align-items:center; gap:1.4vw; background:var(--plum);
+  border:1px solid var(--border2); border-radius:12px; padding:1.6vh 1.8vw}
+.podium-big .p:first-child{background:var(--spot); color:#20130a}
+.podium-big .p .rk{font-family:'Fraunces',serif; font-weight:900; font-size:2vw; min-width:1.6em}
+.podium-big .p .nm{flex:1; font-family:'Fraunces',serif; font-weight:900; font-size:2.2vw}
+.podium-big .p .sc{font-family:'JetBrains Mono',monospace; font-weight:700; font-size:1.7vw}
+.awards{display:flex; gap:1.4vw; justify-content:center; flex-wrap:wrap; margin-top:1vh}
+.award{background:var(--plum); border:1px solid var(--border2); border-radius:10px;
+  padding:1.1vh 1.3vw; text-align:center; min-width:12vw}
+.award .e{font-size:1.7vw}
+.award .tt{font-family:'JetBrains Mono',monospace; font-size:.85vw; letter-spacing:.14em;
+  text-transform:uppercase; color:var(--spot)}
+.award .nn{font-family:'Fraunces',serif; font-weight:900; font-size:1.4vw}
+.award .dd{font-size:.85vw; color:var(--cream-dim)}
+@media (max-width:900px){
+  .tv-title{font-size:5vw}.tv-sub{font-size:2.4vw}.tv-prompt{font-size:7vw}
+  .tv-card .t{font-size:4.6vw}.tv-card .w{font-size:2.2vw}.tv-card .pts{font-size:3vw}
+  .tv-note{font-size:2.4vw}.podium-big .p .nm{font-size:4.4vw}.podium-big .p .sc{font-size:3.4vw}
+  .podium-big .p .rk{font-size:4vw}.tv-list .li .tx{font-size:3.4vw}
+}
+</style>
+</head>
+<body>
+    <div id="big-bg" aria-hidden="true">
+        <span style="--x:5%;--d:29s;--dl:0s;--s:2rem">🗣️</span>
+        <span style="--x:17%;--d:35s;--dl:-11s;--s:1.5rem">💬</span>
+        <span style="--x:29%;--d:26s;--dl:-6s;--s:2.3rem">🎤</span>
+        <span style="--x:42%;--d:32s;--dl:-19s;--s:1.7rem">😂</span>
+        <span style="--x:55%;--d:24s;--dl:-3s;--s:2.1rem">💬</span>
+        <span style="--x:68%;--d:37s;--dl:-23s;--s:1.6rem">🎙️</span>
+        <span style="--x:81%;--d:27s;--dl:-14s;--s:2.2rem">😬</span>
+        <span style="--x:93%;--d:33s;--dl:-8s;--s:1.8rem">🗣️</span>
+    </div>
+    <div id="app"></div>
+    <canvas id="confetti-cv"></canvas>
+    <div id="sound-togs">
+        <button id="tog-music" title="Music on/off" onclick="toggleMusic()">🎵</button>
+        <button id="tog-sfx" title="Sound effects on/off" onclick="toggleSfx()">🔊</button>
+    </div>
+<script>
+// Shared core (common.js / fx.js / ambient.js / p2p.js) is already loaded.
+// Guarded: a stale cached copy must degrade to "no scene", never a blank page.
+typeof mountScene === 'function' && mountScene('carnival');
+'use strict';
+
+// NB: REDUCED is already declared by common.js. Redeclaring it here is a fatal
+// "Identifier has already been declared" that blanks the entire page — exactly the
+// failure mode CLAUDE.md warns about, so it gets a comment rather than a re-introduction.
+const CONFETTI_COLS = ['#ffc531', '#ff4f7b', '#4fd8a4', '#f4ead6'];
+
+// ═══════════════════════════════════════════════════════════════
+// CONTENT — prompts are finishable, fair to both authors, and never
+// have one obvious answer (the duplicate rule punishes the obvious).
+// ═══════════════════════════════════════════════════════════════
+const FAMILY_PROMPTS = [
+  "The least reassuring thing to hear from your surgeon.",
+  "A new crisp flavour that would start a family argument.",
+  "A rejected James Bond gadget.",
+  "What the dog is actually thinking while you cry.",
+  "An unacceptable way to open a wedding speech.",
+  "A museum that really shouldn't exist.",
+  "The worst thing to discover in a hotel kettle.",
+  "What they should absolutely not add to the Monopoly board.",
+  "A theme park ride that would be shut down within a week.",
+  "Something you'd rather not hear your parents say on speakerphone.",
+  "The worst possible thing to find inside a birthday cake.",
+  "A new law that would ruin every barbecue.",
+  "The most suspicious thing to say to a police officer.",
+  "What your houseplant is silently judging you for.",
+  "An item that should never be sold at a school fete.",
+  "The worst possible name for a family pet.",
+  "A warning that should come with every washing machine.",
+  "Something you should never whisper during a minute's silence.",
+  "The worst thing your satnav could say.",
+  "A thing that is definitely not worth queueing four hours for.",
+  "The most disturbing thing to find in a library book.",
+  "What the cat knocks off the shelf first, and why.",
+  "A flavour of ice cream that should be illegal.",
+  "The worst possible theme for a child's birthday party.",
+  "Something that should be an Olympic sport.",
+  "The worst thing to say while being arrested.",
+  "A rejected slogan for toothpaste.",
+  "The most disappointing thing to find in a Christmas cracker.",
+  "What your car would say if it could talk.",
+  "The worst possible thing to be allergic to.",
+  "A very bad reason to call the fire brigade.",
+  "The least useful thing to learn at school.",
+  "Something you should never do on live television.",
+  "The worst thing to leave behind in a taxi.",
+  "A completely unnecessary superpower.",
+  "The most awkward thing to hear through a hotel wall.",
+  "What the seagull is planning.",
+  "A thing nobody has ever said and never will.",
+  "The worst possible place for a first date.",
+  "A clear sign your holiday is about to go wrong.",
+  "Something a weather forecaster should never say.",
+  "The worst gift to receive from your boss.",
+  "A new flavour of soup that should not exist.",
+  "What your phone is doing while you sleep.",
+  "The least reassuring thing to see on a plane's safety card.",
+  "A question you should never ask a hairdresser.",
+  "The worst thing to find in your shoe.",
+  "Something that is always, without exception, a bad idea.",
+  "The worst way to win an argument.",
+  "A thing your fridge has definitely seen.",
+  "The most passive-aggressive note you could leave.",
+  "What they should put in a museum of this year.",
+  "The worst possible thing to say at a funeral.",
+  "A rule that should apply to everyone on public transport.",
+  "The least helpful thing a doctor can say.",
+  "A thing that should never, ever be on a wedding menu.",
+  "The worst possible thing to be famous for."
+];
+const GROWN_PROMPTS = [
+  "The worst possible thing to hear during a work appraisal.",
+  "A genuinely terrible reason to get married.",
+  "The most damning thing to find in your search history.",
+  "A very bad idea for a stag do.",
+  "The worst thing to say in a job interview and still get the job.",
+  "What your boss actually does all day.",
+  "A truth you should absolutely not tell your mother-in-law.",
+  "The worst thing to be caught doing at the office Christmas party.",
+  "A message you should never accidentally send to the group chat.",
+  "The least romantic thing to say immediately afterwards.",
+  "A thing that costs far too much for what it is.",
+  "The worst possible thing to hear when you're buying a house.",
+  "Something you should never admit on a first date.",
+  "The most awful thing about being an adult.",
+  "A rejected title for a self-help book.",
+  "The worst possible thing to say during a salary negotiation.",
+  "What the hotel receptionist is thinking, word for word.",
+  "A very bad reason to move to another country.",
+  "The most devastating thing to find in the fridge.",
+  "A thing that is definitely, absolutely not your fault.",
+  "The worst possible advice to give a teenager.",
+  "Something you'd rather your accountant didn't see.",
+  "The worst possible thing to happen at a wedding you paid for.",
+  "A wildly inappropriate thing to say when choosing a coffin.",
+  "The most embarrassing thing to be caught caring about.",
+  "The worst possible thing to hear from your landlord.",
+  "A very bad slogan for a dating app.",
+  "The least helpful thing to be told during a panic attack.",
+  "The worst thing to say to someone who's just been promoted.",
+  "A thing you should never, under any circumstances, deep fry.",
+  "The most upsetting thing to hear from a mechanic.",
+  "A reason to leave a party immediately.",
+  "The worst possible thing to put on a dating profile.",
+  "Something you really shouldn't say to a police officer while drunk.",
+  "The most revealing thing to shout in your sleep.",
+  "The worst possible thing for a doctor to put in your notes.",
+  "A thing that everybody says and nobody means.",
+  "The worst possible way to end a work email.",
+  "The least convincing excuse for missing a school play.",
+  "The worst thing to discover the morning after a big night.",
+  "An item that should be banned from every hotel minibar.",
+  "The worst possible thing to say while being fired."
+];
+
+// Auto-filled when someone runs out of time — a blank slot must never stall the show.
+const SAFETY_QUIPS = [
+  "I had something brilliant and now it's gone.",
+  "My lawyer has advised me not to answer.",
+  "Sorry — I was eating.",
+  "Ask me again in five minutes.",
+  "I'm blaming the WiFi.",
+  "Honestly? No idea.",
+  "I panicked. That's my answer.",
+  "I refuse to dignify that with a joke."
+];
+const SIM_QUIPS = [
+  "A chocolate teapot with a health warning.",
+  "Nev from accounts, wearing a cape.",
+  "Anything involving a wasp and a lanyard.",
+  "Saying 'we're all friends here' at a funeral.",
+  "A small hat for the dog, obviously.",
+  "The sound of a bin lorry at 6am.",
+  "Gravy. Just gravy. Nothing else.",
+  "Uncle Barry with a drone.",
+  "Ten pounds and a firm handshake.",
+  "A laminated apology.",
+  "Crisps that taste like a car interior.",
+  "My nan's opinion, unprompted."
+];
+const SIM_NAMES = ['Doreen', 'Big Kev', 'Shazza', 'Gary', 'Tracey', 'Baz', 'Nev', 'Debs', 'Wazza', 'Kaz', 'Col', 'Mo'];
+
+// ═══════════════════════════════════════════════════════════════
+// TUNING
+// ═══════════════════════════════════════════════════════════════
+const PFX = 'BIGMOU-';
+const MAX_PLAYERS = 12, MIN_PLAYERS = 3;
+const AVATARS = ['🦊','🐼','🦁','🐸','🐙','🦄','🐝','🐶','🐨','🐯','🐢','🦉'];
+const WRITE_SECS = 90, VOTE_SECS = 15, LASH_WRITE_SECS = 60, LASH_VOTE_SECS = 25;
+const PAIR_REVEAL_MS = 3200, LASH_REVEAL_MS = 7000;
+const POT = 1000;          // split by vote share
+const SWEEP_BONUS = 500;   // unanimous, but only with >=3 eligible voters (see endMatchup)
+const TIE_SHARE = 500;     // exact tie, no bonus
+const LASH_VOTE_PTS = 200; // flat per vote in the finale
+const LASH_VOTES = 3;
+
+// ═══════════════════════════════════════════════════════════════
+// AUDIO — ambient.js profile: chord pad + SFX bus. Positional tone().
+// ═══════════════════════════════════════════════════════════════
+const AMBIENT_CHORDS = [
+  [130.81, 196.00, 261.63, 329.63],  // C add9
+  [174.61, 261.63, 349.23, 440.00],  // F
+  [196.00, 293.66, 392.00, 493.88],  // G
+  [146.83, 220.00, 293.66, 349.23]   // Dm7
+];
+let musicOn = localStorage.getItem('bm-music') !== '0';
+let sfxOn = localStorage.getItem('bm-sfx') !== '0';
+function playTone(f, d, type, vol) { if (!sfxOn) return; try { tone(f, d, type || 'sine', 0, vol == null ? 0.2 : vol); } catch (e) {} }
+function sJoin()   { playTone(523, .09, 'triangle', .18); setTimeout(() => playTone(784, .12, 'triangle', .16), 70); }
+function sSubmit() { playTone(660, .07, 'square', .12); setTimeout(() => playTone(990, .09, 'square', .10), 60); }
+function sFlip()   { playTone(340, .05, 'sawtooth', .10); }
+function sVote()   { playTone(520, .06, 'triangle', .14); }
+function sSweep()  { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, .16, 'triangle', .17), i * 80)); }
+function sWin()    { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, .2, 'sine', .18), i * 95)); }
+function sWrong()  { playTone(180, .22, 'sawtooth', .14); }
+function sTick()   { playTone(1244, .04, 'square', .07); }
+function sLash()   { [392, 494, 587, 784].forEach((f, i) => setTimeout(() => playTone(f, .18, 'square', .13), i * 90)); }
+function toggleMusic() {
+  musicOn = !musicOn; localStorage.setItem('bm-music', musicOn ? '1' : '0');
+  const b = $id('tog-music'); if (b) b.classList.toggle('off', !musicOn);
+  if (musicOn) startPad(); else stopPad();
+}
+function toggleSfx() {
+  sfxOn = !sfxOn; localStorage.setItem('bm-sfx', sfxOn ? '1' : '0');
+  const b = $id('tog-sfx'); if (b) b.classList.toggle('off', !sfxOn);
+}
+function unlockAudio() { try { ac(); if (musicOn) startPad(); } catch (e) {} }
+
+// ═══════════════════════════════════════════════════════════════
+// UTIL
+// ═══════════════════════════════════════════════════════════════
+function $id(id) { return document.getElementById(id); }
+// comparison key for the duplicate rule — case, spacing and punctuation shouldn't save you
+function dupKey(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }
+function barColors(i) { return ['#ffc531', '#ff4f7b', '#4fd8a4', '#a78bfa', '#7dd3fc'][i % 5]; }
+
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+let peer = null, myId = '', myName = '', myAvatar = '', isHost = false, isTvHost = false, isViewer = false, roomCode = '';
+let hostConn = null, guestConns = {}, viewerConns = {};
+let ui = 'home';   // home|creating|connecting|lobby_h|lobby_g|write|vote|pair_reveal|lash_write|lash_vote|lash_reveal|podium
+let uiErr = '';
+let fName = (typeof savedName === 'function' ? savedName() : '');
+let fAvatar = localStorage.getItem('bm-avatar') || '';
+let fCode = '';
+let D = null, vD = null;
+// In-progress typing. Every render rebuilds the DOM, so without this a phone that
+// re-renders mid-write (e.g. the ack for answer #1 arriving while #2 is half-typed)
+// silently eats whatever was in the box. Declared with `function` so inline
+// handlers can reach it regardless of how the global scope is set up.
+let drafts = {};
+function setDraft(id, v) { drafts[id] = v; }
+let _phaseTimeout = null, _clientTick = null, _vTick = null;
+let _lastTickSec = -1;
+let simTimer = null, simMode = '';
+
+// Host-authoritative truth. Everything else in the room is a render of this.
+let H = {
+  phase: 'lobby',
+  settings: { rounds: 2, deck: 'family' },
+  players: [],
+  round: 0,
+  pairs: [],        // [{pairId, prompt, a:playerId, b:playerId}]
+  quips: {},        // pairId -> {a:'text', b:'text'}
+  votes: {},        // pairId -> {a:n, b:n, voters:{voterId:choice}}
+  order: [],        // shuffled pairIds for the vote walk
+  mi: 0,            // index into order
+  curPair: null,
+  lastMatch: null,  // payload for the pair-reveal screen
+  lash: null        // {prompt, answers:{pid:text}, votes:{voterId:[targetId]}}
+};
+
+// ═══════════════════════════════════════════════════════════════
+// NET PLUMBING
+// ═══════════════════════════════════════════════════════════════
+function send(conn, msg) { try { conn.send(msg); } catch (e) { console.warn('send err', e); } }
+function broadcastViewers(msg) { Object.values(viewerConns).forEach(c => send(c, msg)); }
+function broadcastPlayers(fn) {
+  H.players.forEach(p => {
+    if (p.id === myId) { if (isHost && !isTvHost) applyMsg(fn(p)); return; }
+    const c = guestConns[p.id]; if (c) send(c, fn(p));
+  });
+}
+function connectedPlayers() {
+  return typeof presentPlayers === 'function'
+    ? presentPlayers(H.players, guestConns, myId, isHost && !isTvHost)
+    : H.players.filter(p => p.id === myId || guestConns[p.id]);
+}
+function capName() { return isTvHost ? (capPlayer()?.name || null) : null; }
+function capSync(prevId) {
+  if (!isTvHost) return;
+  const nowCap = capPlayer()?.id || null;
+  if (nowCap !== prevId) { broadcastLobby(); if (isTvHost) tvHostSync(); }
+}
+function capt() { return { tvHost: isTvHost, captain: capName() }; }
+function isCaptain() { return !!(vD && vD.tvHost && vD.captain && vD.captain === myName); }
+function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
+
+function hostAddPlayer(id, name, avatar) {
+  if (H.players.length >= MAX_PLAYERS) return;
+  H.players.push({ id, name: String(name).slice(0, 16), avatar: avatar || '🙂', score: 0, wins: 0, dups: 0, lashGot: 0, cid: null });
+}
+function playerBy(id) { return H.players.find(p => p.id === id); }
+function pName(id) { const p = playerBy(id); return p ? p.name : '—'; }
+function pAv(id) { const p = playerBy(id); return p ? p.avatar : '🙂'; }
+
+function standings() {
+  // NB: rankByScore returns RANKS (0-based indices), not the list — it's applied at
+  // render time, the way bestguess/fibbers do it. Returning its output here handed
+  // the renderers a list of numbers and printed "undefined".
+  return H.players
+    .map(p => ({ name: p.name, avatar: p.avatar, score: p.score, id: p.id, wins: p.wins, dups: p.dups }))
+    .sort((a, b) => b.score - a.score);
+}
+// medals for a sorted standings list; ties share a place
+function medalsFor(st) {
+  if (typeof rankByScore !== 'function') return st.map((_, i) => i);
+  return rankByScore(st, 'score');
+}
+function railPlayers() { return H.players.map(p => ({ name: p.name, avatar: p.avatar, score: p.score, id: p.id })); }
+function lobbyMsg() {
+  return {
+    type: 'lobby', room: roomCode, players: railPlayers(),
+    settings: { ...H.settings }, min: MIN_PLAYERS, max: MAX_PLAYERS,
+    canStart: connectedPlayers().length >= MIN_PLAYERS, ...capt()
+  };
+}
+function broadcastLobby() {
+  const msg = lobbyMsg();
+  broadcastPlayers(() => msg);
+  broadcastViewers({ ...msg, type: 'viewer_lobby' });
+  if (isTvHost) tvHostSync();
+}
+function joinURL() { return location.origin + location.pathname + '?room=' + roomCode; }
+
+// ═══════════════════════════════════════════════════════════════
+// PAIRING — the one genuinely new algorithm.
+// Each player answers 2 prompts; each prompt is answered by exactly 2
+// players. Dealing as a CYCLE makes that hold for odd counts too:
+//   prompt k is shared by order[k] and order[(k+1) % P]
+// so player k answers prompt[k-1] and prompt[k].
+// ═══════════════════════════════════════════════════════════════
+function dealPairs() {
+  const order = shuffle(H.players.map(p => p.id));
+  const P = order.length;
+  const deck = (H.settings.deck === 'grown' ? GROWN_PROMPTS : FAMILY_PROMPTS).slice();
+  const prompts = shuffle(deck).slice(0, P);
+  const out = [];
+  for (let k = 0; k < P; k++) {
+    out.push({
+      pairId: 'p' + k,
+      prompt: prompts[k % prompts.length],
+      a: order[k],
+      b: order[(k + 1) % P]
+    });
+  }
+  return out;
+}
+// the (exactly two) pairs this player is an author in, with their slot
+function pairsFor(playerId) {
+  const mine = [];
+  H.pairs.forEach(pr => {
+    if (pr.a === playerId) mine.push({ pair: pr, slot: 'a' });
+    else if (pr.b === playerId) mine.push({ pair: pr, slot: 'b' });
+  });
+  return mine;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MESSAGE BUILDERS
+// ═══════════════════════════════════════════════════════════════
+function writeMsgFor(p) {
+  const prompts = pairsFor(p.id).map(({ pair, slot }) => {
+    const q = H.quips[pair.pairId] || {};
+    return { pairId: pair.pairId, prompt: pair.prompt, slot, text: q[slot] || null, locked: !!q[slot] };
+  });
+  return {
+    type: 'write_phase', round: H.round + 1, rounds: H.settings.rounds,
+    prompts, seconds: WRITE_SECS, ...capt()
+  };
+}
+function voteMsgFor(p) {
+  const pr = H.pairs.find(x => x.pairId === H.curPair);
+  if (!pr) return { type: 'wait', text: 'Setting up…' };
+  const q = H.quips[pr.pairId] || {};
+  const isAuthor = pr.a === p.id || pr.b === p.id;
+  const v = H.votes[pr.pairId] || { a: 0, b: 0, voters: {} };
+  return {
+    type: 'vote_phase', pairId: pr.pairId, prompt: pr.prompt,
+    a: q.a || '…', b: q.b || '…', index: H.mi + 1, total: H.order.length,
+    isAuthor, myVote: v.voters[p.id] || null,
+    votesA: v.a, votesB: v.b, seconds: VOTE_SECS, ...capt()
+  };
+}
+function pairRevealFor(p) { return { ...H.lastMatch, type: 'pair_reveal', ...capt() }; }
+function lashWriteMsg() { return { type: 'lash_phase', prompt: H.lash.prompt, seconds: LASH_WRITE_SECS, ...capt() }; }
+function lashVoteMsgFor(p) {
+  const answers = Object.entries(H.lash.answers).map(([id, text]) => ({ id, text }));
+  const mine = H.lash.votes[p.id] || [];
+  return {
+    type: 'lash_vote_phase', answers, myAnswerId: p.id,
+    votesLeft: LASH_VOTES - mine.length, seconds: LASH_VOTE_SECS, ...capt()
+  };
+}
+function lashRevealMsg() {
+  const out = Object.entries(H.lash.answers).map(([id, text]) => ({ id, text, name: pName(id), avatar: pAv(id), votes: 0, pts: 0 }));
+  Object.values(H.lash.votes).forEach(targets => targets.forEach(t => { const a = out.find(x => x.id === t); if (a) a.votes++; }));
+  out.forEach(a => { a.pts = a.votes * LASH_VOTE_PTS; });
+  out.sort((a, b) => b.votes - a.votes);
+  return { type: 'lash_reveal', prompt: H.lash.prompt, answers: out, standings: standings(), isLast: true, ...capt() };
+}
+function podiumMsg() {
+  const top = k => H.players.filter(p => p[k] > 0).sort((a, b) => b[k] - a[k])[0];
+  const awards = [];
+  const w = top('wins'); if (w) awards.push({ emoji: '🏆', title: 'Crowd Pleaser', name: w.name, detail: w.wins + ' matchups won' });
+  const d = top('dups'); if (d) awards.push({ emoji: '🙃', title: 'Own Worst Enemy', name: d.name, detail: d.dups + '× great minds' });
+  const l = top('lashGot'); if (l) awards.push({ emoji: '🎤', title: 'Lash Bandit', name: l.name, detail: l.lashGot + ' finale votes' });
+  return { type: 'podium', standings: standings(), awards, players: railPlayers(), ...capt() };
+}
+
+// one snapshot to rule them all — the TV and any late joiner render from this
+function viewerSnapshot() {
+  const base = { ...capt(), players: railPlayers(), phase: H.phase, round: H.round + 1, rounds: H.settings.rounds };
+  switch (H.phase) {
+    case 'lobby': return { ...lobbyMsg(), type: 'viewer_lobby' };
+    case 'write': {
+      const total = H.players.reduce((n, p) => n + pairsFor(p.id).length, 0);
+      let done = 0; Object.values(H.quips).forEach(q => { if (q.a) done++; if (q.b) done++; });
+      return { type: 'viewer_write', written: done, total, seconds: WRITE_SECS, ...base };
+    }
+    case 'vote': {
+      const m = voteMsgFor({ id: '__tv__' });
+      return { type: 'viewer_vote', ...m };
+    }
+    case 'pair_reveal': return { type: 'viewer_pair_reveal', ...H.lastMatch, ...base };
+    case 'lash_write': return { type: 'viewer_lash_write', prompt: H.lash.prompt, written: Object.keys(H.lash.answers).length, total: H.players.length, seconds: LASH_WRITE_SECS, ...base };
+    case 'lash_vote': return { type: 'viewer_lash_vote', answers: Object.entries(H.lash.answers).map(([id, text]) => ({ id, text, name: pName(id), avatar: pAv(id) })), seconds: LASH_VOTE_SECS, ...base };
+    case 'lash_reveal': return { ...lashRevealMsg(), type: 'viewer_lash_reveal' };
+    case 'podium': return { ...podiumMsg(), type: 'viewer_podium' };
+    default: return { type: 'viewer_lobby', ...lobbyMsg() };
+  }
+}
+function phaseSnapshotFor(p) {
+  switch (H.phase) {
+    case 'lobby': return lobbyMsg();
+    case 'write': return writeMsgFor(p);
+    case 'vote': return voteMsgFor(p);
+    case 'pair_reveal': return pairRevealFor(p);
+    case 'lash_write': return lashWriteMsg();
+    case 'lash_vote': return lashVoteMsgFor(p);
+    case 'lash_reveal': return lashRevealMsg();
+    case 'podium': return podiumMsg();
+    default: return lobbyMsg();
+  }
+}
+function tvHostSync() { if (isTvHost) applyViewerMsg(viewerSnapshot()); }
+function hostSyncSelf(msg) { if (isTvHost) { tvHostSync(); return; } if (isHost && msg) applyMsg(msg); }
+
+// ═══════════════════════════════════════════════════════════════
+// HOST: incoming connections
+// ═══════════════════════════════════════════════════════════════
+function setupGuestConn(conn) {
+  conn.on('open', () => { conn._role = null; });
+  conn.on('data', msg => {
+    if (conn._role === null && msg.type === 'join_viewer') {
+      conn._role = 'viewer'; viewerConns[conn.peer] = conn;
+      send(conn, viewerSnapshot()); return;
+    }
+    if (conn._role === null) { conn._role = 'player'; guestConns[conn.peer] = conn; }
+    const player = playerBy(conn.peer);
+    if (typeof notePresence === 'function') notePresence(player);   // any message proves life
+
+    switch (msg.type) {
+      case 'join': {
+        if (typeof warnIfStale === 'function') warnIfStale(conn, msg, send);
+        const prevCap = capPlayer()?.id || null;
+        setTimeout(() => capSync(prevCap), 0);
+        const zombie = typeof claimSeat === 'function'
+          ? claimSeat(H.players, msg, conn.peer, guestConns, H.phase === 'lobby')
+          : H.players.find(p => msg.cid && p.cid === msg.cid && p.id !== conn.peer);
+        if (zombie) {
+          const oldId = zombie.id;
+          zombie.id = conn.peer;
+          rekeyPairs(oldId, conn.peer);      // ids are keys in pairs/lash — move them
+          sJoin();
+        } else {
+          hostAddPlayer(conn.peer, String(msg.name || 'Player').slice(0, 16), msg.avatar);
+          sJoin();
+        }
+        const p2 = playerBy(conn.peer);
+        if (p2 && msg.cid) p2.cid = msg.cid;
+        if (!p2) { send(conn, lobbyMsg()); break; }
+        if (H.phase === 'lobby') broadcastLobby();
+        else { send(conn, phaseSnapshotFor(p2)); tvHostSync(); }
+        break;
+      }
+      case 'quip': if (player) hostQuip(player, msg.pairId, msg.text, conn); break;
+      case 'vote': if (player) hostVote(player, msg.pairId, msg.choice, conn); break;
+      case 'lash_write': if (player) hostLashWrite(player, msg.text, conn); break;
+      case 'lash_vote': if (player) hostLashVote(player, msg.targetId, conn); break;
+      case 'ctl': {
+        if (!isTvHost || !player || player.id !== capPlayer()?.id) break;
+        hostCtl(msg.action, msg); break;
+      }
+    }
+  });
+  conn.on('close', () => {
+    const prevCap = capPlayer()?.id || null;
+    setTimeout(() => capSync(prevCap), 0);
+    delete guestConns[conn.peer]; delete viewerConns[conn.peer];
+    if (H.phase === 'lobby') {
+      const i = H.players.findIndex(p => p.id === conn.peer);
+      if (i >= 0) { H.players.splice(i, 1); broadcastLobby(); }
+    } else {
+      hostPresenceRecheck();   // a departure can make "everyone's done" true
+    }
+  });
+  conn.on('error', e => console.warn('conn err', e));
+}
+
+// ids are also keys in H.pairs and H.lash — a refresh mints a new one
+function rekeyPairs(oldId, newId) {
+  H.pairs.forEach(pr => { if (pr.a === oldId) pr.a = newId; if (pr.b === oldId) pr.b = newId; });
+  if (H.lash) {
+    if (H.lash.answers[oldId] != null) { H.lash.answers[newId] = H.lash.answers[oldId]; delete H.lash.answers[oldId]; }
+    if (H.lash.votes[oldId]) { H.lash.votes[newId] = H.lash.votes[oldId]; delete H.lash.votes[oldId]; }
+    Object.values(H.lash.votes).forEach(arr => arr.forEach((t, i) => { if (t === oldId) arr[i] = newId; }));
+  }
+}
+
+function hostCtl(action, msg) {
+  if (action === 'start' && H.phase === 'lobby') hostStartGame();
+  else if (action === 'next') {
+    if (H.phase === 'pair_reveal') { nextMatchup(); }
+    else if (H.phase === 'lash_reveal') showPodium();
+  } else if (action === 'again' && H.phase === 'podium') hostNewGame();
+  else if (action === 'set' && H.phase === 'lobby') {
+    if ([1, 2, 3].includes(msg.rounds)) H.settings.rounds = msg.rounds;
+    if (msg.deck === 'family' || msg.deck === 'grown') H.settings.deck = msg.deck;
+    broadcastLobby();
+  }
+}
+function guestCtl(action, extra) {
+  if (isHost && !isTvHost) { hostCtl(action, extra || {}); return; }
+  if (hostConn) send(hostConn, { type: 'ctl', action, ...(extra || {}) });
+}
+// Re-asked when anyone arrives or leaves: "has everyone finished?" can become
+// true because somebody LEFT, and nothing else would ever ask again.
+function hostPresenceRecheck() {
+  if (!isHost) return;
+  if (H.phase === 'write') maybeEndWrite();
+  else if (H.phase === 'vote') maybeEndMatchup();
+  else if (H.phase === 'lash_write') maybeEndLashWrite();
+  else if (H.phase === 'lash_vote') maybeEndLashVote();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ROOM + JOIN
+// ═══════════════════════════════════════════════════════════════
+function makeRoom(onOpen) {
+  forgetRoom();
+  roomCode = makeRoomCode();
+  peer = hostPeer(PFX + roomCode, {
+    onOpen: id => { myId = id; isHost = true; if (typeof watchPresence === 'function') watchPresence(hostPresenceRecheck); onOpen(); },
+    onConnection: conn => setupGuestConn(conn),
+    onFatalError: e => {
+      uiErr = 'Connection error: ' + e.message;
+      isHost = false; isTvHost = false;
+      document.body.classList.remove('viewer-mode');
+      ui = 'home'; render();
+    }
+  });
+}
+function hostGame(name) {
+  myName = (name || '').trim().slice(0, 16) || 'Host';
+  myAvatar = fAvatar || AVATARS[0];
+  saveName(myName); localStorage.setItem('bm-avatar', myAvatar);
+  uiErr = ''; ui = 'creating'; render();
+  makeRoom(() => {
+    hostAddPlayer(myId, myName, myAvatar);
+    ui = 'lobby_h'; render(); unlockAudio();
+  });
+}
+function hostOnTV() {
+  uiErr = ''; ui = 'creating'; render();
+  makeRoom(() => {
+    isTvHost = true;
+    document.body.classList.add('viewer-mode');
+    tvHostSync(); render(); unlockAudio();
+  });
+}
+function joinGame(code, name) {
+  myName = (name || '').trim().slice(0, 16) || 'Player';
+  myAvatar = fAvatar || AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  saveName(myName); localStorage.setItem('bm-avatar', myAvatar);
+  uiErr = ''; ui = 'connecting'; render();
+  let connected = false;
+  joinPeer({
+    hostFullId: PFX + code.trim().toUpperCase(), attempts: 3, delayMs: 700,
+    isConnected: () => connected,
+    onReady: (p, id, hc) => {
+      peer = p; myId = id; isHost = false; hostConn = hc;
+      hostConn.on('open', () => {
+        connected = true;
+        rememberRoom(code.trim().toUpperCase(), 'player');
+        send(hostConn, { type: 'join', cid: clientId(), name: myName, avatar: myAvatar });
+        if (typeof startHeartbeat === 'function') startHeartbeat(() => { try { send(hostConn, { type: 'hb' }); } catch (e) {} });
+      });
+      hostConn.on('data', msg => applyMsg(msg));
+    },
+    onLost: () => { connected = false; },
+    onGiveUp: wasIn => {
+      forgetRoom();
+      uiErr = wasIn ? 'Lost connection to the game — tap Join to get back in.'
+                    : 'Could not reach room "' + code.toUpperCase() + '". Check the code and try again.';
+      ui = 'home'; D = null; render();
+    }
+  });
+}
+function joinAsViewer(code) {
+  isViewer = true; uiErr = ''; ui = 'connecting'; render();
+  let connected = false;
+  joinPeer({
+    hostFullId: PFX + code.trim().toUpperCase(), attempts: 2, delayMs: 600,
+    isConnected: () => connected,
+    onReady: (p, id, hc) => {
+      peer = p; myId = id; hostConn = hc;
+      hostConn.on('open', () => { connected = true; rememberRoom(code.trim().toUpperCase(), 'viewer'); send(hostConn, { type: 'join_viewer' }); });
+      hostConn.on('data', msg => applyViewerMsg(msg));
+    },
+    onLost: () => { connected = false; },
+    onGiveUp: wasIn => {
+      forgetRoom();
+      uiErr = wasIn ? 'Lost connection to the game.' : 'Could not reach room "' + code.toUpperCase() + '".';
+      isViewer = false; vD = null;
+      document.body.classList.remove('viewer-mode');
+      ui = 'home'; render();
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HOST GAME FLOW
+// ═══════════════════════════════════════════════════════════════
+function clearHostTimers() { clearTimeout(_phaseTimeout); _phaseTimeout = null; }
+
+function hostStartGame() {
+  if (connectedPlayers().length < MIN_PLAYERS) {
+    uiErr = 'Need at least ' + MIN_PLAYERS + ' players.';
+    if (ui === 'lobby_h') render();
+    return;
+  }
+  clearHostTimers();
+  H.round = 0;
+  H.players.forEach(p => { p.score = 0; p.wins = 0; p.dups = 0; p.lashGot = 0; });
+  startRound();
+}
+
+function startRound() {
+  clearHostTimers();
+  H.pairs = dealPairs();
+  H.quips = {};
+  H.pairs.forEach(pr => { H.quips[pr.pairId] = { a: null, b: null }; });
+  H.phase = 'write';
+  broadcastPlayers(p => writeMsgFor(p));
+  broadcastViewers(viewerSnapshot());
+  hostSyncSelf(isTvHost ? null : writeMsgFor(playerBy(myId)));
+  _phaseTimeout = setTimeout(() => endWrite(false), WRITE_SECS * 1000 + 900);
+}
+
+function hostQuip(player, pairId, text, conn) {
+  if (H.phase !== 'write') return;
+  const pr = H.pairs.find(x => x.pairId === pairId);
+  if (!pr) return;
+  const slot = pr.a === player.id ? 'a' : (pr.b === player.id ? 'b' : null);
+  if (!slot) return;
+  const q = H.quips[pairId];
+  if (q[slot]) return;                        // one shot — commitment is the joke
+  const t = String(text || '').trim().slice(0, 90);
+  if (!t) return;
+  q[slot] = t;
+  if (conn) send(conn, { type: 'quip_ack', pairId, slot });
+  else if (player.id === myId) applyMsg({ type: 'quip_ack', pairId, slot });
+  sSubmit();
+  broadcastViewers(viewerSnapshot());
+  tvHostSync();
+  maybeEndWrite();
+}
+
+function maybeEndWrite() {
+  if (H.phase !== 'write') return;
+  const active = connectedPlayers();
+  if (!active.length) return;
+  const done = active.every(p => pairsFor(p.id).every(({ pair, slot }) => !!H.quips[pair.pairId][slot]));
+  if (done) { clearHostTimers(); _phaseTimeout = setTimeout(() => endWrite(true), 700); }
+}
+
+// Blanks are filled with a safety quip so a phone left in a pocket can never
+// stall the show. This is the whole reason the phase can end at all.
+function endWrite(timedOut) {
+  if (H.phase !== 'write') return;
+  clearHostTimers();
+  let filled = 0;
+  H.pairs.forEach(pr => {
+    ['a', 'b'].forEach(s => {
+      if (!H.quips[pr.pairId][s]) {
+        H.quips[pr.pairId][s] = SAFETY_QUIPS[Math.floor(Math.random() * SAFETY_QUIPS.length)];
+        filled++;
+      }
+    });
+  });
+  H.order = shuffle(H.pairs.map(pr => pr.pairId));
+  H.votes = {};
+  H.pairs.forEach(pr => { H.votes[pr.pairId] = { a: 0, b: 0, voters: {} }; });
+  H.mi = -1;
+  nextMatchup();
+}
+
+function nextMatchup() {
+  clearHostTimers();
+  H.mi += 1;
+  if (H.mi >= H.order.length) { afterMatchups(); return; }
+  H.curPair = H.order[H.mi];
+  H.phase = 'vote';
+  broadcastPlayers(p => voteMsgFor(p));
+  broadcastViewers(viewerSnapshot());
+  hostSyncSelf(isTvHost ? null : voteMsgFor(playerBy(myId)));
+  _phaseTimeout = setTimeout(() => endMatchup(false), VOTE_SECS * 1000 + 700);
+}
+
+function eligibleVoters(pr) { return connectedPlayers().filter(p => p.id !== pr.a && p.id !== pr.b); }
+
+function hostVote(player, pairId, choice, conn) {
+  if (H.phase !== 'vote' || pairId !== H.curPair) return;
+  const pr = H.pairs.find(x => x.pairId === pairId);
+  if (!pr) return;
+  if (player.id === pr.a || player.id === pr.b) return;   // authors don't vote their own
+  if (choice !== 'a' && choice !== 'b') return;
+  const v = H.votes[pairId];
+  if (v.voters[player.id]) return;                        // one vote each
+  v.voters[player.id] = choice;
+  v[choice] += 1;
+  if (conn) send(conn, { type: 'vote_ack', pairId, choice });
+  else if (player.id === myId) applyMsg({ type: 'vote_ack', pairId, choice });
+  sVote();
+  broadcastViewers(viewerSnapshot());
+  tvHostSync();
+  maybeEndMatchup();
+}
+
+function maybeEndMatchup() {
+  if (H.phase !== 'vote') return;
+  const pr = H.pairs.find(x => x.pairId === H.curPair);
+  if (!pr) return;
+  const el = eligibleVoters(pr);
+  const v = H.votes[pr.pairId];
+  if (el.length && el.every(p => v.voters[p.id])) {
+    clearHostTimers(); _phaseTimeout = setTimeout(() => endMatchup(true), 600);
+  }
+}
+
+// Pure scoring — no DOM, no globals beyond the tuning constants, so it is unit-testable.
+//   votesA/votesB  the tally for this matchup
+//   eligible       how many players were allowed to vote in it
+//   isDup          the two authors wrote the same answer
+function scoreMatchup(votesA, votesB, eligible, isDup) {
+  if (isDup) return { ptsA: 0, ptsB: 0, tie: false, sweep: false, bonus: 0, dup: true };
+  const total = votesA + votesB;
+  if (!total) return { ptsA: 0, ptsB: 0, tie: false, sweep: false, bonus: 0, dup: false };
+  if (votesA === votesB) return { ptsA: TIE_SHARE, ptsB: TIE_SHARE, tie: true, sweep: false, bonus: 0, dup: false };
+  let ptsA = Math.round(votesA / total * POT);
+  let ptsB = POT - ptsA;
+  const sweep = (votesA === 0 || votesB === 0);
+  let bonus = 0;
+  // A single eligible voter makes every matchup unanimous, so an ungated bonus
+  // would just be a farm at 3 players. Only a real room earns it.
+  if (sweep && eligible >= 3) {
+    bonus = SWEEP_BONUS;
+    if (votesA > votesB) ptsA += bonus; else ptsB += bonus;
+  }
+  return { ptsA, ptsB, tie: false, sweep, bonus, dup: false };
+}
+
+function endMatchup() {
+  if (H.phase !== 'vote') return;
+  clearHostTimers();
+  const pr = H.pairs.find(x => x.pairId === H.curPair);
+  if (!pr) { afterMatchups(); return; }
+  const q = H.quips[pr.pairId];
+  const v = H.votes[pr.pairId];
+  const el = eligibleVoters(pr);
+  const eligible = el.length || Math.max(1, H.players.length - 2);
+
+  // All the arithmetic lives in scoreMatchup() so `unit/bigmouth.test.js` can
+  // exercise it without a browser. This function only applies the result.
+  const sc = scoreMatchup(v.a, v.b, eligible, dupKey(q.a) === dupKey(q.b));
+  const { ptsA, ptsB, tie, sweep, bonus, dup } = sc;
+  if (dup) {
+    const dpa = playerBy(pr.a), dpb = playerBy(pr.b);
+    if (dpa) dpa.dups++;
+    if (dpb) dpb.dups++;
+  }
+
+  const pa = playerBy(pr.a), pb = playerBy(pr.b);
+  if (pa) { pa.score += ptsA; if (ptsA > ptsB) pa.wins++; }
+  if (pb) { pb.score += ptsB; if (ptsB > ptsA) pb.wins++; }
+
+  H.lastMatch = {
+    round: H.round + 1, rounds: H.settings.rounds,
+    prompt: pr.prompt, a: q.a, b: q.b,
+    authorA: pa ? pa.name : '—', authorB: pb ? pb.name : '—',
+    avatarA: pa ? pa.avatar : '🙂', avatarB: pb ? pb.avatar : '🙂',
+    votesA: v.a, votesB: v.b, ptsA, ptsB, tie, sweep, bonus, dup,
+    index: H.mi + 1, total: H.order.length,
+    standings: standings(), players: railPlayers(), canDrive: canDrive()
+  };
+  H.phase = 'pair_reveal';
+  if (sweep) sSweep(); else if (dup) sWrong(); else sFlip();
+
+  broadcastPlayers(p => pairRevealFor(p));
+  broadcastViewers(viewerSnapshot());
+  hostSyncSelf(isTvHost ? null : pairRevealFor(playerBy(myId)));
+  _phaseTimeout = setTimeout(nextMatchup, PAIR_REVEAL_MS);
+}
+
+function afterMatchups() {
+  clearHostTimers();
+  H.round += 1;
+  if (H.round < H.settings.rounds) { startRound(); return; }
+  startLashWrite();
+}
+
+// ── LAST LASH ─────────────────────────────────────────────
+function startLashWrite() {
+  clearHostTimers();
+  const deck = (H.settings.deck === 'grown' ? GROWN_PROMPTS : FAMILY_PROMPTS).slice();
+  H.lash = { prompt: shuffle(deck.slice(0, 12))[0] || 'The last lash.', answers: {}, votes: {} };
+  H.phase = 'lash_write';
+  broadcastPlayers(() => lashWriteMsg());
+  broadcastViewers(viewerSnapshot());
+  hostSyncSelf(isTvHost ? null : lashWriteMsg());
+  sLash();
+  _phaseTimeout = setTimeout(() => endLashWrite(false), LASH_WRITE_SECS * 1000 + 900);
+}
+function hostLashWrite(player, text, conn) {
+  if (H.phase !== 'lash_write') return;
+  if (H.lash.answers[player.id]) return;
+  const t = String(text || '').trim().slice(0, 90);
+  if (!t) return;
+  H.lash.answers[player.id] = t;
+  if (conn) send(conn, { type: 'lash_ack' });
+  else if (player.id === myId) applyMsg({ type: 'lash_ack' });
+  sSubmit();
+  broadcastViewers(viewerSnapshot());
+  tvHostSync();
+  maybeEndLashWrite();
+}
+function maybeEndLashWrite() {
+  if (H.phase !== 'lash_write') return;
+  const active = connectedPlayers();
+  if (active.length && active.every(p => H.lash.answers[p.id])) {
+    clearHostTimers(); _phaseTimeout = setTimeout(() => endLashWrite(true), 700);
+  }
+}
+function endLashWrite() {
+  if (H.phase !== 'lash_write') return;
+  clearHostTimers();
+  H.players.forEach(p => {
+    if (!H.lash.answers[p.id]) H.lash.answers[p.id] = SAFETY_QUIPS[Math.floor(Math.random() * SAFETY_QUIPS.length)];
+  });
+  H.lash.votes = {};
+  H.phase = 'lash_vote';
+  broadcastPlayers(p => lashVoteMsgFor(p));
+  broadcastViewers(viewerSnapshot());
+  hostSyncSelf(isTvHost ? null : lashVoteMsgFor(playerBy(myId)));
+  _phaseTimeout = setTimeout(() => endLashVote(false), LASH_VOTE_SECS * 1000 + 700);
+}
+function hostLashVote(player, targetId, conn) {
+  if (H.phase !== 'lash_vote') return;
+  if (!H.lash.answers[targetId]) return;
+  if (targetId === player.id) return;                     // no voting for yourself
+  const mine = H.lash.votes[player.id] || (H.lash.votes[player.id] = []);
+  if (mine.length >= LASH_VOTES) return;
+  mine.push(targetId);
+  const left = LASH_VOTES - mine.length;
+  if (conn) send(conn, { type: 'lash_vote_ack', votesLeft: left, targetId });
+  else if (player.id === myId) applyMsg({ type: 'lash_vote_ack', votesLeft: left, targetId });
+  sVote();
+  broadcastViewers(viewerSnapshot());
+  tvHostSync();
+  maybeEndLashVote();
+}
+function maybeEndLashVote() {
+  if (H.phase !== 'lash_vote') return;
+  const active = connectedPlayers();
+  if (active.length && active.every(p => (H.lash.votes[p.id] || []).length >= LASH_VOTES)) {
+    clearHostTimers(); _phaseTimeout = setTimeout(() => endLashVote(true), 700);
+  }
+}
+function endLashVote() {
+  if (H.phase !== 'lash_vote') return;
+  clearHostTimers();
+  // tally
+  const tally = {};
+  Object.values(H.lash.votes).forEach(targets => targets.forEach(t => { tally[t] = (tally[t] || 0) + 1; }));
+  Object.entries(tally).forEach(([id, n]) => {
+    const p = playerBy(id);
+    if (p) { p.score += n * LASH_VOTE_PTS; p.lashGot += n; }
+  });
+  H.phase = 'lash_reveal';
+  sWin();
+  const msg = lashRevealMsg();
+  broadcastPlayers(() => msg);
+  broadcastViewers({ ...msg, type: 'viewer_lash_reveal', canDrive: canDrive() });
+  hostSyncSelf(isTvHost ? null : msg);
+  _phaseTimeout = setTimeout(showPodium, LASH_REVEAL_MS);
+}
+
+function showPodium() {
+  clearHostTimers();
+  H.phase = 'podium';
+  const msg = podiumMsg();
+  broadcastPlayers(() => msg);
+  broadcastViewers({ ...msg, type: 'viewer_podium' });
+  hostSyncSelf(isTvHost ? null : msg);
+  sWin();
+  const cv = $id('confetti-cv');
+  if (cv && !REDUCED) { cv.style.display = 'block'; startConfetti(3400, CONFETTI_COLS); setTimeout(() => { cv.style.display = 'none'; }, 3600); }
+}
+function hostNewGame() {
+  clearHostTimers();
+  H.phase = 'lobby'; H.round = 0; H.pairs = []; H.quips = {}; H.votes = {}; H.order = []; H.mi = 0; H.curPair = null; H.lastMatch = null; H.lash = null;
+  H.players.forEach(p => { p.score = 0; p.wins = 0; p.dups = 0; p.lashGot = 0; });
+  H.players = H.players.filter(p => p.id === myId ? (isHost && !isTvHost) : !!guestConns[p.id]);
+  broadcastLobby();
+  if (isHost && !isTvHost) { ui = 'lobby_h'; render(); }
+}
+function hostSet(patch) {
+  Object.assign(H.settings, patch);
+  broadcastLobby();
+  if (ui === 'lobby_h') render();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHONE: inbound messages
+// ═══════════════════════════════════════════════════════════════
+function stopClientTimers() { clearInterval(_clientTick); _clientTick = null; }
+function startCountdown(seconds) {
+  stopClientTimers();
+  const ends = Date.now() + seconds * 1000;
+  _lastTickSec = -1;
+  _clientTick = setInterval(() => {
+    const left = Math.max(0, ends - Date.now());
+    const bar = $id('q-timebar'), num = $id('q-timenum');
+    if (bar) bar.style.width = (left / (seconds * 1000) * 100) + '%';
+    if (num) num.textContent = Math.ceil(left / 1000);
+    const sec = Math.ceil(left / 1000);
+    if (sec !== _lastTickSec) { _lastTickSec = sec; if (sec <= 10 && sec > 0) sTick(); }
+    if (left <= 0) stopClientTimers();
+  }, 200);
+}
+
+function applyMsg(msg) {
+  if (!msg || !msg.type) return;
+  switch (msg.type) {
+    case 'lobby': D = msg; ui = 'lobby_g'; break;
+    case 'write_phase': D = msg; ui = 'write'; drafts = {}; render(); startCountdown(msg.seconds); return;
+    case 'quip_ack': {
+      if (!D || !D.prompts) break;
+      const pr = D.prompts.find(x => x.pairId === msg.pairId && x.slot === msg.slot);
+      if (pr) { pr.locked = true; delete drafts['in-' + msg.pairId]; }
+      render(); return;
+    }
+    case 'vote_phase': D = msg; ui = 'vote'; render(); startCountdown(msg.seconds); return;
+    case 'vote_ack': {
+      if (D) { D.myVote = msg.choice; D.isAuthor = false; }
+      render(); return;
+    }
+    case 'pair_reveal': D = msg; ui = 'pair_reveal'; stopClientTimers(); render(); return;
+    case 'lash_phase': D = msg; ui = 'lash_write'; drafts = {}; render(); startCountdown(msg.seconds); return;
+    case 'lash_ack': {
+      if (D) D.locked = true;
+      render(); return;
+    }
+    case 'lash_vote_phase': D = msg; ui = 'lash_vote'; render(); startCountdown(msg.seconds); return;
+    case 'lash_vote_ack': {
+      if (D) { D.votesLeft = msg.votesLeft; (D.myVotes = D.myVotes || []).push(msg.targetId); }
+      render(); return;
+    }
+    case 'lash_reveal': D = msg; ui = 'lash_reveal'; stopClientTimers(); render(); return;
+    case 'podium': D = msg; ui = 'podium'; stopClientTimers(); render(); return;
+    case 'wait': D = msg; ui = 'vote'; render(); return;
+  }
+  render();
+}
+
+function submitQuip(pairId, slot) {
+  const el = $id('in-' + pairId);
+  if (!el) return;
+  const text = el.value.trim();
+  if (!text) { el.focus(); return; }
+  if (isHost && !isTvHost) { hostQuip(playerBy(myId), pairId, text, null); }
+  else if (hostConn) send(hostConn, { type: 'quip', pairId, slot, text });
+}
+function castVote(choice) {
+  if (!D) return;
+  if (isHost && !isTvHost) { hostVote(playerBy(myId), D.pairId, choice, null); }
+  else if (hostConn) { send(hostConn, { type: 'vote', pairId: D.pairId, choice }); D.myVote = choice; render(); }
+}
+function submitLash() {
+  const el = $id('lash-in');
+  if (!el) return;
+  const text = el.value.trim();
+  if (!text) { el.focus(); return; }
+  if (isHost && !isTvHost) { hostLashWrite(playerBy(myId), text, null); }
+  else if (hostConn) send(hostConn, { type: 'lash_write', text });
+}
+function castLashVote(targetId) {
+  if (!D) return;
+  if (D.votesLeft <= 0) return;
+  if (targetId === D.myAnswerId) return;
+  if (isHost && !isTvHost) { hostLashVote(playerBy(myId), targetId, null); }
+  else if (hostConn) send(hostConn, { type: 'lash_vote', targetId });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TV / VIEWER: inbound messages
+// ═══════════════════════════════════════════════════════════════
+function stopViewerTimers() { clearInterval(_vTick); _vTick = null; }
+function startViewerCountdown(seconds) {
+  stopViewerTimers();
+  const ends = Date.now() + seconds * 1000;
+  _vTick = setInterval(() => {
+    const left = Math.max(0, ends - Date.now());
+    const bar = $id('tv-timebar'), num = $id('tv-timenum');
+    if (bar) bar.style.width = (left / (seconds * 1000) * 100) + '%';
+    if (num) num.textContent = Math.ceil(left / 1000);
+    const sec = Math.ceil(left / 1000);
+    if (sec !== _lastTickSec) { _lastTickSec = sec; if (sec <= 5 && sec > 0) sTick(); }
+    if (left <= 0) stopViewerTimers();
+  }, 200);
+}
+function applyViewerMsg(msg) {
+  if (!msg || !msg.type) return;
+  vD = msg;
+  stopViewerTimers();
+  document.body.classList.add('viewer-mode');
+  render();
+  const sec = msg.seconds || 0;
+  if (sec) startViewerCountdown(sec);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════════
+function hdrHTML(sub) {
+  return `<div class="top"><div class="brand">big<em>mouth</em></div>
+    <div class="tag">${sub ? esc(sub) : ''}</div></div>`;
+}
+function standingsHTML(st, meName) {
+  const ranks = medalsFor(st || []);
+  return (st || []).map((r, i) => `<div class="row${r.name === meName ? ' me' : ''}">
+      <span class="av">${esc(r.avatar || '🙂')}</span>
+      <span class="nm">${esc(r.name)}</span>
+      <span class="sc">${ranks[i] != null ? (ranks[i] + 1) + '. ' : ''}${r.score}</span></div>`).join('');
+}
+function promptCardHTML(p) {
+  const id = 'in-' + p.pairId;
+  return `<div class="prompt${p.locked ? ' locked' : ''}">
+    <p>${esc(p.prompt)}</p>
+    ${p.locked
+      ? `<span class="locked-tag">✓ LOCKED IN</span><div class="myans">“${esc(p.text || '')}”</div>`
+      : `<div style="margin-top:10px"><textarea id="${id}" maxlength="90" placeholder="Type your answer…" oninput="setDraft('${id}', this.value)">${esc(drafts[id] || '')}</textarea>
+         <button class="btn sm" style="margin-top:8px" onclick="submitQuip('${p.pairId}','${p.slot}')">Submit</button></div>`}
+  </div>`;
+}
+
+function render() {
+  const app = $id('app');
+  if (!app) return;
+  if (isTvHost || isViewer || (document.body.classList.contains('viewer-mode') && vD)) { renderViewer(); return; }
+  switch (ui) {
+    case 'creating': case 'connecting': return setHTML(app, `<div class="wrap"><div class="wait"><h2 style="font-size:1.4rem">${ui === 'creating' ? 'Opening the room' : 'Walking in'}</h2><p class="dots"></p></div></div>`);
+    case 'lobby_g': return renderLobbyG();
+    case 'lobby_h': return renderLobbyH();
+    case 'write': return renderWrite();
+    case 'vote': return renderVote();
+    case 'pair_reveal': return renderPairReveal();
+    case 'lash_write': return renderLashWrite();
+    case 'lash_vote': return renderLashVote();
+    case 'lash_reveal': return renderLashReveal();
+    case 'podium': return renderPodium();
+    default: return renderHome();
+  }
+}
+
+function renderHome() {
+  const app = $id('app');
+  const av = avatarPickerHTML();
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('a shouting match')}
+    ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
+    <div class="card">
+      <label class="fld">Your name</label>
+      <input id="home-name" data-save-name maxlength="16" placeholder="Who's talking?" value="${esc(fName)}">
+      <div style="margin-top:12px"><label class="fld">Pick a face</label>${av}</div>
+      <button class="btn" style="margin-top:14px" onclick="hostGame($id('home-name').value)">Host on this phone</button>
+      <button class="btn ghost sm" style="margin-top:8px" onclick="hostOnTV()">Put the game on a TV</button>
+    </div>
+    <div class="card">
+      <label class="fld">Room code</label>
+      <input id="home-code" maxlength="4" placeholder="ABCD" style="text-transform:uppercase; letter-spacing:.3em; font-family:'JetBrains Mono',monospace" value="${esc(fCode)}">
+      <button class="btn" style="margin-top:12px" onclick="joinGame($id('home-code').value, $id('home-name').value)">Join the room</button>
+    </div>
+    <p class="tag" style="text-align:center; line-height:1.5">3–12 players. Everyone writes, the room decides,<br>somebody's ego takes the hit.</p>
+  </div>`);
+}
+function avatarPickerHTML() {
+  return `<div class="seg">${AVATARS.map(a =>
+    `<button class="${a === fAvatar ? 'on' : ''}" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
+}
+function pickAvatar(a) { fAvatar = a; localStorage.setItem('bm-avatar', a); render(); }
+
+function renderLobbyH() {
+  const app = $id('app');
+  const n = connectedPlayers().length;
+  const can = n >= MIN_PLAYERS;
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('hosting · code ' + roomCode)}
+    ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
+    <div class="card">
+      <div class="tag">Room code</div>
+      <div style="font-family:'Fraunces',serif; font-size:2.6rem; letter-spacing:.16em; color:var(--spot); text-align:center; margin:4px 0 10px">${esc(roomCode)}</div>
+      <div class="tag" style="text-align:center">Players ${n} / ${MAX_PLAYERS}</div>
+    </div>
+    <div class="card"><div class="tag" style="margin-bottom:6px">In the room</div>
+      ${H.players.map(p => `<div class="row"><span class="av">${esc(p.avatar)}</span><span class="nm">${esc(p.name)}</span></div>`).join('') || '<div class="wait">Nobody yet</div>'}
+    </div>
+    <div class="card"><label class="fld">Rounds before the Last Lash</label>
+      <div class="seg">${[1, 2, 3].map(r => `<button class="${H.settings.rounds === r ? 'on' : ''}" onclick="ctlSet({rounds:${r}})">${r}</button>`).join('')}</div>
+      <label class="fld" style="margin-top:12px">Deck</label>
+      <div class="seg">
+        <button class="${H.settings.deck === 'family' ? 'on' : ''}" onclick="ctlSet({deck:'family'})">Family</button>
+        <button class="${H.settings.deck === 'grown' ? 'on' : ''}" onclick="ctlSet({deck:'grown'})">Grown-ups</button>
+      </div>
+    </div>
+    <button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">${can ? 'Start the shouting' : 'Need ' + MIN_PLAYERS + ' players'}</button>
+  </div>`);
+}
+function ctlSet(patch) { hostSet(patch); }
+
+function renderLobbyG() {
+  const app = $id('app');
+  const can = D && D.canStart;
+  const cap = D && D.captain;
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('room ' + (D ? D.room : ''))}
+    ${uiErr ? `<div class="err">${esc(uiErr)}</div>` : ''}
+    <div class="card"><div class="tag">Players</div>
+      ${(D && D.players || []).map(p => `<div class="row"><span class="av">${esc(p.avatar)}</span><span class="nm">${esc(p.name)}</span>${p.name === cap ? '<span class="sc">👑</span>' : ''}</div>`).join('') || '<div class="wait">Waiting…</div>'}
+    </div>
+    <div class="card flat"><div class="tag">Rounds: ${D ? D.settings.rounds : 2} · Deck: ${D ? D.settings.deck : 'family'}</div></div>
+    ${cap === myName || (D && D.canStart && !cap)
+      ? `<button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">Start the shouting</button>`
+      : `<div class="wait">Waiting for ${esc(cap || 'the host')} to start<span class="dots"></span></div>`}
+  </div>`);
+}
+
+function renderWrite() {
+  const app = $id('app');
+  const d = D || { prompts: [], round: 1, rounds: 2, seconds: WRITE_SECS };
+  const lockedN = (d.prompts || []).filter(p => p.locked).length;
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('round ' + d.round + ' of ' + d.rounds)}
+    <div class="timer"><div class="tb"><i id="q-timebar" style="width:100%"></i></div><div class="tn" id="q-timenum">${d.seconds}</div></div>
+    <div class="tag" style="margin-bottom:10px">${lockedN} of ${(d.prompts || []).length} written</div>
+    ${(d.prompts || []).map(promptCardHTML).join('')}
+    <p class="tag" style="text-align:center; line-height:1.5">Two prompts, two rivals. Make them count —<br>if you both write the same, you both get nothing.</p>
+  </div>`);
+}
+
+function renderVote() {
+  const app = $id('app');
+  const d = D || { a: '…', b: '…', prompt: '…' };
+  const picked = d.myVote;
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('matchup ' + (d.index || 1) + '/' + (d.total || 1))}
+    <div class="timer"><div class="tb"><i id="q-timebar" style="width:100%"></i></div><div class="tn" id="q-timenum">${d.seconds || VOTE_SECS}</div></div>
+    <div class="prompt"><p>${esc(d.prompt)}</p></div>
+    ${d.isAuthor
+      ? `<div class="card"><div class="tag">You're in this one</div><p style="margin:6px 0 0">No vote for you. Sit there and sweat.</p></div>`
+      : `<button class="opt${picked === 'a' ? ' picked' : ''}" ${picked ? 'disabled' : ''} onclick="castVote('a')">${esc(d.a)}</button>
+         <button class="opt${picked === 'b' ? ' picked' : ''}" ${picked ? 'disabled' : ''} onclick="castVote('b')">${esc(d.b)}</button>`}
+    ${picked ? `<div class="wait">Vote locked<span class="dots"></span></div>` : ''}
+  </div>`);
+}
+
+function renderPairReveal() {
+  const app = $id('app');
+  const d = D || {};
+  const winner = d.dup ? null : (d.ptsA > d.ptsB ? 'a' : (d.ptsB > d.ptsA ? 'b' : null));
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('matchup ' + (d.index || 1) + '/' + (d.total || 1))}
+    <div class="prompt"><p>${esc(d.prompt || '')}</p></div>
+    ${d.dup ? `<div style="text-align:center; margin:8px 0 14px"><span class="stamp">Great minds — both score nothing</span></div>` : ''}
+    <div class="card${winner === 'a' ? '' : ' flat'}">
+      <p style="margin:0 0 8px; font-family:'Fraunces',serif; font-weight:900; font-size:1.1rem">“${esc(d.a)}”</p>
+      <div class="tag">${esc(d.avatarA)} ${esc(d.authorA)} · ${d.votesA} vote${d.votesA === 1 ? '' : 's'} · <span style="color:var(--spot)">+${d.ptsA}</span></div>
+    </div>
+    <div class="card${winner === 'b' ? '' : ' flat'}">
+      <p style="margin:0 0 8px; font-family:'Fraunces',serif; font-weight:900; font-size:1.1rem">“${esc(d.b)}”</p>
+      <div class="tag">${esc(d.avatarB)} ${esc(d.authorB)} · ${d.votesB} vote${d.votesB === 1 ? '' : 's'} · <span style="color:var(--spot)">+${d.ptsB}</span></div>
+    </div>
+    ${d.tie ? `<div style="text-align:center; margin-top:10px"><span class="stamp good">Dead heat — 500 each</span></div>` : ''}
+    ${d.sweep && d.bonus ? `<div style="text-align:center; margin-top:10px"><span class="stamp">Big mouth — unanimous +${d.bonus}</span></div>` : ''}
+    <div class="card" style="margin-top:14px"><div class="tag" style="margin-bottom:6px">Scores</div>${standingsHTML(d.standings || [], myName)}</div>
+  </div>`);
+}
+
+function renderLashWrite() {
+  const app = $id('app');
+  const d = D || {};
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('the last lash')}
+    <div class="timer"><div class="tb"><i id="q-timebar" style="width:100%"></i></div><div class="tn" id="q-timenum">${d.seconds || LASH_WRITE_SECS}</div></div>
+    <div class="prompt"><p>${esc(d.prompt || '')}</p></div>
+    ${d.locked
+      ? `<div class="card"><div class="tag">Locked in</div><p style="margin:6px 0 0">Now you wait, champ.</p></div>`
+      : `<div class="card"><textarea id="lash-in" maxlength="90" placeholder="Last one. Make it hurt." oninput="setDraft('lash-in', this.value)">${esc(drafts['lash-in'] || '')}</textarea>
+         <button class="btn sm" style="margin-top:8px" onclick="submitLash()">Lock it in</button></div>`}
+    <p class="tag" style="text-align:center">Everyone answers. Everyone gets ${LASH_VOTES} votes.</p>
+  </div>`);
+}
+
+function renderLashVote() {
+  const app = $id('app');
+  const d = D || { answers: [], votesLeft: LASH_VOTES };
+  const mine = d.myVotes || [];
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('spend your votes · ' + (d.votesLeft != null ? d.votesLeft : LASH_VOTES) + ' left')}
+    <div class="timer"><div class="tb"><i id="q-timebar" style="width:100%"></i></div><div class="tn" id="q-timenum">${d.seconds || LASH_VOTE_SECS}</div></div>
+    <div class="prompt"><p>${esc(d.prompt || '')}</p></div>
+    ${(d.answers || []).map(a => {
+      const isMine = a.id === d.myAnswerId;
+      const given = mine.filter(x => x === a.id).length;
+      return `<button class="opt${given ? ' picked' : ''}${isMine ? ' dead' : ''}"
+        ${isMine || d.votesLeft <= 0 ? 'disabled' : ''} onclick="castLashVote('${a.id}')">
+        ${esc(a.text)}${given ? `<span class="who">+${given} vote${given === 1 ? '' : 's'} from you</span>` : ''}</button>`;
+    }).join('')}
+    ${d.votesLeft <= 0 ? '<div class="wait">Votes spent<span class="dots"></span></div>' : ''}
+  </div>`);
+}
+
+function renderLashReveal() {
+  const app = $id('app');
+  const d = D || { answers: [], standings: [] };
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('the damage')}
+    <div class="prompt"><p>${esc(d.prompt || '')}</p></div>
+    ${(d.answers || []).map(a => `<div class="card flat">
+        <p style="margin:0 0 8px; font-family:'Fraunces',serif; font-weight:900; font-size:1.06rem">“${esc(a.text)}”</p>
+        <div class="tag">${esc(a.avatar)} ${esc(a.name)} · ${a.votes} vote${a.votes === 1 ? '' : 's'} · <span style="color:var(--spot)">+${a.pts}</span></div>
+      </div>`).join('')}
+    <div class="card" style="margin-top:8px"><div class="tag" style="margin-bottom:6px">Final standing</div>${standingsHTML(d.standings || [], myName)}</div>
+  </div>`);
+}
+
+function renderPodium() {
+  const app = $id('app');
+  const d = D || { standings: [], awards: [] };
+  const st = d.standings || [];
+  const ranks = medalsFor(st);
+  const medals = ['🥇', '🥈', '🥉'];
+  setHTML(app, `<div class="wrap">
+    ${hdrHTML('that\'s a wrap')}
+    <div class="card"><div class="tag" style="margin-bottom:6px">Final standing</div>
+      ${st.map((r, i) => `<div class="row${ranks[i] === 0 ? ' me' : ''}">
+        <span class="av">${medals[ranks[i]] || (ranks[i] + 1)}</span>
+        <span class="nm">${esc(r.name)}${r.name === myName ? ' (you)' : ''}</span><span class="sc">${r.score}</span></div>`).join('')}
+    </div>
+    ${(d.awards || []).map(a => `<div class="card flat"><div class="tag">${esc(a.emoji)} ${esc(a.title)}</div>
+      <p style="margin:4px 0 0">${esc(a.name)} — ${esc(a.detail)}</p></div>`).join('')}
+    ${canDrive() ? `<button class="btn" onclick="guestCtl('again')">Play again</button>` : '<div class="wait">Waiting for the host…</div>'}
+  </div>`);
+}
+
+// ── TV render ────────────────────────────────────────────
+function renderViewer() {
+  const app = $id('app');
+  const d = vD || {};
+  const t = (d.type || 'viewer_lobby');
+  let body = '';
+
+  if (t === 'viewer_lobby' || !t) {
+    body = tvLobby({
+      roomCode: d.room || roomCode, joinUrl: joinURL(),
+      players: d.players || [], isTvHost: isTvHost,
+      captainName: d.captain || null,
+      title: 'BIGMOUTH',
+      scanHint: 'Scan, write something funny, get judged',
+      settings: d.settings ? `Rounds: ${d.settings.rounds} · Deck: ${d.settings.deck}` : '',
+      accent: '#ffc531'
+    });
+  } else if (t === 'viewer_write') {
+    body = `<div class="tv-head"><div class="tv-title">Round ${d.round} of ${d.rounds}</div><div class="tv-sub">${d.written} / ${d.total} written</div></div>
+      <div class="tv-body">
+        <div class="tv-prompt">Everyone's writing. Nobody's laughing yet.</div>
+        <div class="tv-split"><div class="split"><div class="bar"><i class="l" style="width:${d.total ? (d.written / d.total * 100) : 0}%"></i></div></div></div>
+        <div class="tv-split timer"><div class="tb"><i id="tv-timebar" style="width:100%"></i></div><div class="tn" id="tv-timenum">${d.seconds}</div></div>
+      </div>`;
+  } else if (t === 'viewer_vote') {
+    const tot = (d.votesA || 0) + (d.votesB || 0);
+    const pctA = tot ? Math.round(d.votesA / tot * 100) : 50;
+    body = `<div class="tv-head"><div class="tv-title">${esc(d.prompt)}</div><div class="tv-sub">Matchup ${d.index} / ${d.total}</div></div>
+      <div class="tv-body">
+        <div class="tv-cards">
+          <div class="tv-card side-a"><div class="t">${esc(d.a)}</div><div class="w"></div><div class="pts">${d.votesA || 0}</div></div>
+          <div class="tv-card side-b"><div class="t">${esc(d.b)}</div><div class="w"></div><div class="pts">${d.votesB || 0}</div></div>
+        </div>
+        <div class="tv-split"><div class="split"><div class="bar">
+          <i class="l" style="width:${pctA}%"></i><i class="r" style="width:${100 - pctA}%"></i></div></div></div>
+        <div class="tv-split timer"><div class="tb"><i id="tv-timebar" style="width:100%"></i></div><div class="tn" id="tv-timenum">${d.seconds}</div></div>
+      </div>`;
+  } else if (t === 'viewer_pair_reveal') {
+    const winA = !d.dup && d.ptsA > d.ptsB, winB = !d.dup && d.ptsB > d.ptsA;
+    body = `<div class="tv-head"><div class="tv-title">${esc(d.prompt)}</div><div class="tv-sub">${d.dup ? 'great minds' : (d.sweep && d.bonus ? 'big mouth' : (d.tie ? 'dead heat' : 'result'))}</div></div>
+      <div class="tv-body">
+        <div class="tv-cards">
+          <div class="tv-card side-a"><div class="t">${esc(d.a)}</div>
+            <div class="w">${esc(d.avatarA)} ${esc(d.authorA)}</div>
+            <div class="pts">${d.votesA} vote${d.votesA === 1 ? '' : 's'} · +${d.ptsA}</div></div>
+          <div class="tv-card side-b"><div class="t">${esc(d.b)}</div>
+            <div class="w">${esc(d.avatarB)} ${esc(d.authorB)}</div>
+            <div class="pts">${d.votesB} vote${d.votesB === 1 ? '' : 's'} · +${d.ptsB}</div></div>
+        </div>
+        <div class="tv-note">${d.dup ? 'both wrote the same thing — both score nothing'
+          : d.tie ? 'exactly split — 500 each'
+          : (d.sweep && d.bonus) ? 'unanimous — plus a big mouth bonus'
+          : (winA ? esc(d.authorA) + ' takes it' : winB ? esc(d.authorB) + ' takes it' : 'no votes cast')}</div>
+      </div>`;
+  } else if (t === 'viewer_lash_write') {
+    body = `<div class="tv-head"><div class="tv-title">The Last Lash</div><div class="tv-sub">${d.written} / ${d.total}</div></div>
+      <div class="tv-body"><div class="tv-prompt">${esc(d.prompt)}</div>
+        <div class="tv-split timer"><div class="tb"><i id="tv-timebar" style="width:100%"></i></div><div class="tn" id="tv-timenum">${d.seconds}</div></div></div>`;
+  } else if (t === 'viewer_lash_vote') {
+    body = `<div class="tv-head"><div class="tv-title">${esc(d.prompt)}</div><div class="tv-sub">3 votes each · no voting for yourself</div></div>
+      <div class="tv-body"><div class="tv-list">
+        ${(d.answers || []).map(a => `<div class="li"><span>${esc(a.avatar)}</span><span class="tx">${esc(a.text)}</span></div>`).join('')}
+      </div>
+      <div class="tv-split timer"><div class="tb"><i id="tv-timebar" style="width:100%"></i></div><div class="tn" id="tv-timenum">${d.seconds}</div></div></div>`;
+  } else if (t === 'viewer_lash_reveal') {
+    body = `<div class="tv-head"><div class="tv-title">${esc(d.prompt)}</div><div class="tv-sub">the last lash</div></div>
+      <div class="tv-body"><div class="tv-list">
+        ${(d.answers || []).map(a => `<div class="li"><span>${esc(a.avatar)}</span><span class="tx">${esc(a.text)}</span>
+          <span class="vv">${a.votes}</span><span class="pp">+${a.pts}</span></div>`).join('')}
+      </div></div>`;
+  } else if (t === 'viewer_podium') {
+    const st = d.standings || [];
+    const ranks = medalsFor(st);
+    body = `<div class="tv-head"><div class="tv-title">Bigmouth</div><div class="tv-sub">final</div></div>
+      <div class="tv-body"><div class="podium-big">
+        ${st.map((r, i) => `<div class="p"><span class="rk">${ranks[i] + 1}</span>
+          <span style="font-size:2vw">${esc(r.avatar || '🙂')}</span>
+          <span class="nm">${esc(r.name)}</span><span class="sc">${r.score}</span></div>`).join('')}
+      </div>
+      <div class="awards">${(d.awards || []).map(a => `<div class="award"><div class="e">${esc(a.emoji)}</div>
+        <div class="tt">${esc(a.title)}</div><div class="nn">${esc(a.name)}</div>
+        <div class="dd">${esc(a.detail)}</div></div>`).join('')}</div></div>`;
+  } else {
+    body = `<div class="tv-body"><div class="tv-prompt">…</div></div>`;
+  }
+  setHTML(app, `<div class="tv">${body}</div>`);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SIMULATION — ?mode=tvsimulation / ?mode=playersimulation
+// ═══════════════════════════════════════════════════════════════
+function startSimulation(nPlayers, mode) {
+  simMode = mode === 'player' ? 'player' : 'tv';
+  roomCode = 'DEMO';
+  H.settings.rounds = 1;
+  H.players = []; guestConns = {}; viewerConns = {};
+  const n = Math.max(MIN_PLAYERS, Math.min(nPlayers || 5, MAX_PLAYERS));
+  if (simMode === 'tv') {
+    isHost = true; isTvHost = true; myId = '__sim_host__';
+    document.body.classList.add('viewer-mode');
+  } else {
+    isHost = true; isTvHost = false; myName = 'You'; myId = '__you__';
+    myAvatar = AVATARS[0];
+    hostAddPlayer(myId, myName, myAvatar);
+  }
+  for (let i = H.players.length; i < n; i++) {
+    const id = '__bot_' + i;
+    hostAddPlayer(id, SIM_NAMES[i % SIM_NAMES.length], AVATARS[(i + 1) % AVATARS.length]);
+    guestConns[id] = { peer: id, send() {} };   // stub so bots read as present
+  }
+  broadcastLobby();
+  render();
+  simTimer = setTimeout(() => { if (H.phase === 'lobby') { hostStartGame(); simDrive(); } }, 1800);
+}
+
+function simDrive() {
+  switch (H.phase) {
+    case 'write':
+      simWriteStep();
+      simTimer = setTimeout(simDrive, 450 + Math.random() * 250);
+      break;
+    case 'vote':
+      simVoteStep();
+      simTimer = setTimeout(simDrive, 500 + Math.random() * 300);
+      break;
+    case 'pair_reveal':
+      simTimer = setTimeout(() => { if (H.phase === 'pair_reveal') nextMatchup(); simDrive(); }, 1400);
+      break;
+    case 'lash_write':
+      simLashWriteStep();
+      simTimer = setTimeout(simDrive, 450);
+      break;
+    case 'lash_vote':
+      simLashVoteStep();
+      simTimer = setTimeout(simDrive, 450);
+      break;
+    case 'lash_reveal':
+      simTimer = setTimeout(() => { if (H.phase === 'lash_reveal') showPodium(); simDrive(); }, 2200);
+      break;
+    case 'podium':
+      simTimer = setTimeout(simRestart, 4200);
+      break;
+    default:
+      simTimer = setTimeout(simDrive, 700);
+  }
+}
+
+function simWriteStep() {
+  if (H.phase !== 'write') return;
+  const pending = [];
+  H.players.forEach(p => pairsFor(p.id).forEach(({ pair, slot }) => {
+    if (!H.quips[pair.pairId][slot]) pending.push({ p, pair, slot });
+  }));
+  if (!pending.length) return;
+  const { p, pair, slot } = pending[Math.floor(Math.random() * pending.length)];
+  const text = SIM_QUIPS[Math.floor(Math.random() * SIM_QUIPS.length)];
+  hostQuip(p, pair.pairId, text, null);
+}
+
+function simVoteStep() {
+  if (H.phase !== 'vote') return;
+  const pr = H.pairs.find(x => x.pairId === H.curPair);
+  if (!pr) return;
+  const v = H.votes[pr.pairId];
+  const pending = connectedPlayers().filter(p => p.id !== pr.a && p.id !== pr.b && !v.voters[p.id]);
+  if (!pending.length) return;
+  const p = pending[Math.floor(Math.random() * pending.length)];
+  hostVote(p, pr.pairId, Math.random() < 0.5 ? 'a' : 'b', null);
+}
+
+function simLashWriteStep() {
+  if (H.phase !== 'lash_write') return;
+  const pending = H.players.filter(p => !H.lash.answers[p.id]);
+  if (!pending.length) return;
+  const p = pending[Math.floor(Math.random() * pending.length)];
+  hostLashWrite(p, SIM_QUIPS[Math.floor(Math.random() * SIM_QUIPS.length)], null);
+}
+
+function simLashVoteStep() {
+  if (H.phase !== 'lash_vote') return;
+  const pending = connectedPlayers().filter(p => (H.lash.votes[p.id] || []).length < LASH_VOTES);
+  if (!pending.length) return;
+  const p = pending[Math.floor(Math.random() * pending.length)];
+  const targets = Object.keys(H.lash.answers).filter(id => id !== p.id);
+  if (!targets.length) return;
+  hostLashVote(p, targets[Math.floor(Math.random() * targets.length)], null);
+}
+
+function simRestart() {
+  hostNewGame();
+  simTimer = setTimeout(() => { if (H.phase === 'lobby') { hostStartGame(); simDrive(); } }, 1600);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════════
+(function boot() {
+  const params = new URLSearchParams(location.search);
+  const mode = (params.get('mode') || '').toLowerCase();
+  const simPlayers = parseInt(params.get('players'), 10) || 5;
+
+  if (mode === 'tvsimulation' || mode === 'simulation') { startSimulation(simPlayers, 'tv'); return; }
+  if (mode === 'playersimulation') { startSimulation(simPlayers, 'player'); return; }
+
+  if (!fAvatar) fAvatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (room) fCode = room;
+
+  // A refresh mid-game shouldn't cost you your seat.
+  const back = typeof savedRoom === 'function' ? savedRoom() : null;
+  if (back && (!room || room === back.code)) {
+    if (back.role === 'viewer') { joinAsViewer(back.code); return; }
+    joinGame(back.code, (typeof savedName === 'function' && savedName()) || 'Player');
+    return;
+  }
+  render();
+})();
+
+// first touch anywhere unlocks WebAudio (mobile autoplay rules)
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+</script>
+</body>
+</html>
