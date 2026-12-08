@@ -9,6 +9,7 @@
 // so tests can move time without touching globals (the pattern in common-prefs.test.js).
 const { test } = require('node:test');
 const assert = require('node:assert');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -418,4 +419,38 @@ test('the TURN credentials exist in exactly one file', () => {
         });
     assert.deepStrictEqual(raw, [],
         'these games call new Peer() without the shared ICE config — remote players would fail');
+});
+
+// ── the token must actually be CURRENT, not merely present ───────────────────
+// The test above proves a token exists and that the pages agree. Neither is enough: the real
+// failure was editing common.js repeatedly and never bumping, which every other test passed
+// while real browsers kept serving a copy without `roleSwitchHTML` — so the "This device:"
+// switch silently disappeared from all 27 games (the `typeof x === 'function'` guards make a
+// stale copy degrade quietly, by design). The recorded digest is what closes that hole.
+test('the shared scripts have not changed since the token was stamped', () => {
+    const root = path.join(__dirname, '..');
+    const recordPath = path.join(root, 'scripts', 'shared-token.json');
+    assert.ok(fs.existsSync(recordPath),
+        'scripts/shared-token.json is missing — run: node scripts/stamp-shared-token.js');
+    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+
+    const h = crypto.createHash('sha256');
+    record.files.forEach(f => {
+        const p = path.join(root, f);
+        h.update(f);
+        h.update(fs.existsSync(p) ? fs.readFileSync(p) : '');
+    });
+    const now = h.digest('hex').slice(0, 16);
+    assert.strictEqual(now, record.digest,
+        'a shared script changed since the token was stamped, so cached copies will be stale.\n' +
+        '  Fix: node scripts/stamp-shared-token.js   (then commit the pages + shared-token.json)');
+
+    // and every page is on the recorded token, not merely on some token
+    const wrong = [];
+    fs.readdirSync(root).filter(f => f.endsWith('.html')).forEach(file => {
+        const m = /src="common\.js\?v=([^"]+)"/.exec(fs.readFileSync(path.join(root, file), 'utf8'));
+        if (m && m[1] !== record.token) wrong.push(`${file}: ${m[1]}`);
+    });
+    assert.deepStrictEqual(wrong, [],
+        `pages on a stale token (recorded ${record.token}):\n  ` + wrong.join('\n  '));
 });

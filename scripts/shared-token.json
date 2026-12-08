@@ -1,0 +1,16 @@
+{
+  "token": "20261209-a530c4b",
+  "digest": "440193e6c87ac368",
+  "files": [
+    "common.js",
+    "p2p.js",
+    "fx.js",
+    "audio.js",
+    "ambient.js",
+    "dice.js",
+    "cards.js",
+    "character.js",
+    "bracket.js",
+    "buzzin-puzzles.js"
+  ]
+}

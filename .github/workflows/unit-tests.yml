@@ -1,0 +1,33 @@
+name: Unit tests
+
+# The unit suite is the only automated check that needs nothing but Node: no browser, no
+# PeerJS broker, no network. It covers the shared presence/seat rules, the scoring maths of
+# every game that has any, and — since the cache-busting guard was added — whether the
+# shared-script token is still CURRENT.
+#
+# That last one is why this workflow exists. The token guard can only fail if something runs
+# it: the failure it prevents is an edited common.js served to browsers under an unchanged
+# ?v= token, which silently drops newer helpers (the "This device:" switch vanished from 27
+# games that way, because every page guards those calls with `typeof x === 'function'` and a
+# stale copy therefore degrades quietly instead of breaking loudly).
+#
+# The end-to-end specs are deliberately NOT run here: they need the public PeerJS broker and
+# a static server, and they are slow and flaky in a shared CI runner. Run them locally with
+# `npm run test:e2e`.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # No `npm ci` — the unit suite imports only node: builtins, fs, path and crypto.
+      - name: Run unit tests
+        run: node --test unit/*.test.js
