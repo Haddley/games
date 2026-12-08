@@ -26,8 +26,12 @@ session doesn't have to re-research it. Each file is one topic.
 - [jackbox-mechanics.md](jackbox-mechanics.md) — **every Jackbox Games title** (67 playable: 12 Party
   Packs, the Naughty Pack, 4 standalones), broken down by player count, core loop and **scoring
   engine**; then the reusable response primitives (text / draw / scale-guess / sort / deduction) and
-  the three scoring engines that carry most of that catalogue. Start here when asking "has this
-  mechanic already been solved, and by which engine?"
+  the three scoring engines that carry most of that catalogue. Part 5 maps all 67 against the 25
+  games in this repo and names the **six archetypes still missing**; Part 6 sketches eight original
+  concepts that fill them (names, loops, effort, visual identity); Part 7 is the **house visual
+  language** — handcrafted vector, tactile surfaces, per-game colour identity, and the specific tells
+  that make a UI read as machine-made. Start here when asking "has this mechanic already been
+  solved, by which engine, and is it already in the repo?"
 
 ## How this connects to the code
 

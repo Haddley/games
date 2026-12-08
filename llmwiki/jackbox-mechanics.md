@@ -226,6 +226,164 @@ on content plus a phase graph.
   source. Those need the actual games or their in-game tutorials; treat any numbers here as
   approximate.
 
+## Part 5 — What this repo already covers
+
+Measured against the 25 games in the repo, not against ambition. "Adjacent" means the
+mechanic exists but the scoring engine or the joke is different — usually worth a separate
+game rather than an extension.
+
+| Archetype | Repo game | Verdict |
+|---|---|---|
+| Bluff trivia (Fibbage) | `fibbers` | **covered** |
+| Write-in comedy, head-to-head vote share (Quiplash) | `bigmouth` | **covered** (new) |
+| Judge-picks-funniest card play (CAH lineage) | `lastlaugh` | **covered** |
+| Draw-and-guess race (skribbl/Pictionary) | `doodleparty` | **covered** |
+| Drawing telephone (Telestrations) | `brokenpencil` | **covered** |
+| Story + multiple-choice trivia | `familytrivia` | **covered** |
+| Buzz-in trivia | `buzzin` | **covered** |
+| Estimate + bet (Wits & Wagers) | `bestguess`, `oddsheep` | **covered** |
+| Majority answer (Herd Mentality) | `herdmind` | **covered** |
+| Category race (Scattergories) | `categoryclash` | **covered** |
+| Word race (Boggle) | `letterstorm` | **covered** |
+| Secret roles, moderator on TV (Werewolf) | `moonlightvillage` | **covered** |
+| Auction / economy | `goinggone`, `cornerthemarket` | **covered** |
+| Shedding + trick + classic card games | `lastcard`, `kingscorner`, `gofish`, `idoubtit`, `blackjack`, `liarsdice` | **covered** |
+| **Draw + fake captions (truth + fooled, on art)** | — | **missing** |
+| **Survival trivia (wrong answer costs you)** | — | **missing** |
+| **Bracket of user-made artefacts** | — | **missing** (`bracket.js` exists, unused for this) |
+| **Ordering / sorting under time** | — | **missing** |
+| **Co-operative score vs a target** | — | **missing** |
+| **Inverted scoring (reward the even split)** | — | **missing** |
+| **Constrained writing (build a joke from supplied parts)** | — | **missing** |
+| Monologue / improv for an audience | — | missing (needs voice; high effort) |
+| Rhythm | — | missing (probably skip) |
+| Microphone audio | — | missing (expensive: needs moderation) |
+
+Six real gaps, all of them reachable with the primitives and engines documented in Part 3.
+
+---
+
+## Part 6 — Concepts that fill those gaps
+
+Names, looks and words are **ours**; only the mechanic lineage is shared, which is the rule
+this repo has followed throughout (`fibbers` ≠ Fibbage, `bigmouth` ≠ Quiplash, `doodleparty`
+≠ skribbl). Effort ratings are my judgement, not measurements.
+
+### 1. `fauxgallery` — draw it badly, title it beautifully
+*Lineage: the bluff-caption drawing game (Drawful family).* **3–8 players · Effort M**
+Everyone gets a nonsense prompt and draws it on their phone; the TV shows each drawing and
+everyone else types a **fake title**. Votes go to a title; you score for picking the real
+prompt **and** for every player your lie fooled. Reuses `truth + fooled` — the engine
+`fibbers` already has — but points it at art, which is the one thing the repo's drawing games
+don't do.
+*Look:* a dim gallery wall, each drawing hung in a cheap gilt frame; the real title revealed
+as a brass plaque sliding into place.
+
+### 2. `splitsville` — make the room disagree
+*Lineage: filled-in hypothetical with inverted scoring.* **3–8 · Effort S**
+Each player fills a missing half of a yes/no scenario, and the room votes yes or no. You want
+the vote to land **as close to 50/50 as possible** — a lopsided question earns almost nothing.
+The only engine in Part 3 the repo doesn't have, and it's the cheapest of the six because it
+uses the write-in and vote primitives already in `bigmouth`.
+*Look:* a hand-drawn seesaw that must balance; the needle slams to one side on a bad split.
+
+### 3. `lastrites` — the wrong answer is the entertainment
+*Lineage: survival trivia (Trivia Murder Party lineage).* **1–8 · Effort L**
+Trivia where a wrong answer drops you onto a minigame floor rather than merely costing points;
+miss twice and you're out, but you keep watching and your ghost can still affect the living.
+This is the biggest build here because **each minigame is its own little game** — start with
+two (a reflex tap and a one-word bluff) and add more over time.
+*Look:* a creaky Victorian boarding house; paper-cut silhouettes, gaslight yellow, a host
+who is visibly enjoying this too much.
+
+### 4. `threadbare` — design a terrible garment
+*Lineage: bracket of user-made artefacts (Tee K.O. lineage).* **3–8 · Effort M**
+Draw one image, write three slogans, then the game pairs random art with random slogans and
+you pick the combination; the results go through a **single-elimination bracket** on the TV.
+`bracket.js` already exists, byes and round names included, so the new work is the pairing UI
+and the reveal.
+*Look:* a launderette / market stall; screen-printed ink, pegboard, cardboard price tags.
+
+### 5. `sortshop` — put the world in order
+*Lineage: ordering under time pressure (Quixort lineage).* **1–10, teams · Effort M**
+Answers fall as blocks and each team drags them into the right order ("animals by leg count").
+Score by how close each block lands. Uses the `proximity` engine, which `oddsheep` and
+`bestguess` already prove out.
+*Look:* a warehouse conveyor; crate stencils, hazard stripes, a foreman's clipboard.
+
+### 6. `chorewars` — everyone loses together
+*Lineage: co-operative score against a target (Devils and the Details lineage).* **3–8 · Effort M**
+A family of incompetents must complete a list of mundane chores before the day ends; several
+chores need one player to *talk* another through a sequence, which is where the comedy is.
+One shared score against a target, so the room wins or loses together — the engine the repo
+has no version of, and a good change of pace from all the competition.
+*Look:* a cutaway doll's house; wonky wallpaper, sticky-tape fixes, a clock that only goes
+backwards.
+
+### 7. `glossary` — words that don't exist
+*Lineage: constrained writing (Dictionarium lineage).* **3–8 · Effort S**
+Three rounds on one invented word: write its **definition**, then a **synonym**, then a
+**sentence** using that synonym. Everyone votes each round; the joke compounds, and the final
+round is funniest because it inherits the invented vocabulary.
+*Look:* a leather-bound dictionary with the entries hand-corrected in biro; foxed paper,
+red ink, library-card stamps.
+
+### 8. `telltale` — one of you is not answering honestly
+*Lineage: asymmetric-information deduction (Fakin' It / Insider lineage).* **4–8 · Effort M**
+Everyone gets the same prompt except one player, who gets a subtly different one. Answers are
+revealed together; the room argues, then votes. The saboteur scores for surviving, the room
+scores for catching them.
+*Look:* a pub quiz gone wrong; beer mats, a wonky projector, chalkboard scores.
+
+**Suggested order:** `splitsville` and `glossary` (both small, both a new engine, both reuse
+`bigmouth`'s phase machine), then `fauxgallery` and `threadbare` (the two art games the repo is
+missing), then one of the medium builds, with `lastrites` last because each minigame is its own
+project.
+
+---
+
+## Part 7 — The house visual language
+
+The point of a style guide here is that it applies to games that have not been written yet, and
+that it stops a new game drifting into the look that reads as machine-made.
+
+**Do:**
+
+- **Bold flat vector with a thick ink outline.** Every shape gets a consistent outline weight;
+  the outline is what makes it read as drawn rather than rendered.
+- **Tactile surfaces.** Paper, card stock, chalkboard, newsprint, pegboard, fabric. Surfaces
+  want a texture (grain, foxing, halftone) and a slight rotation; nothing should sit perfectly
+  square except the thing you want the eye to land on.
+- **Deliberate imperfection.** Hand-set baselines, slightly rotated stickers, marker that
+  overshoots its line. One or two per screen, not all over it.
+- **One colour identity per game**, chosen before the layout: a dominant, one contrasting
+  accent, one "paper" neutral. `bigmouth` = aubergine room, hot spotlight yellow, dirty cream.
+- **Big type, high contrast.** TV text is read from a sofa: fat display headings, minimal body
+  copy, no text below roughly 1vw at 1080p.
+- **The reveal is the product.** Nearly every game in Part 1 lives or dies on the transition
+  where the answer appears. Spend the animation budget there, not on the input screen.
+- **Sound with edges.** Short, dry, percussive cues — clicks, stamps, gasps, a typewriter. Music
+  is a bed, and ducking it under a sting is most of the perceived polish.
+
+**Don't** (these are the tells that make a UI look generated):
+
+- Glossy gradients, glassmorphism, soft ambient drop-shadows on everything.
+- Smooth plastic 3D, bevels, and "premium" metallic renders.
+- Uniform rounded-corner cards for every element with even spacing and no hierarchy.
+- Emoji used as the primary illustration medium — fine as scene ambience (this repo does that
+  well), not as the art direction.
+- Centred everything, and stock-icon row footers.
+
+**How it's already encoded here:** `llmwiki/animation-conventions.md` for motion, the ambient
+`mountScene` figures for background life, `tvLobby` for the waiting screen, and the shared
+control strip for consistent chrome. A new game should look like it belongs to that family
+while owning its own palette.
+
+**One boundary worth stating plainly.** Game *mechanics* are fair to study and reuse — that is
+what Part 1 is for. Another studio's **mascots, host characters, logos and per-game show
+branding** are not: copying those is what turns "inspired by" into infringement. Everything in
+Part 6 is deliberately a mechanic with our own name, look and words.
+
 ## Sources
 
 - [The Jackbox Party Pack — Wikipedia](https://en.wikipedia.org/wiki/The_Jackbox_Party_Pack) (primary
