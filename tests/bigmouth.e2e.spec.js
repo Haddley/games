@@ -192,3 +192,68 @@ test('tvsimulation self-plays a whole game to the podium', async ({ page }) => {
 
     expect(errors, 'no console/page errors during a full simulated game').toEqual([]);
 });
+
+// The home screen is deliberately role-aware now (a remembered TV / phone-host /
+// player choice, plus a "Continue" shortcut). The shared specs find things on it in
+// two fragile ways, so both are pinned here:
+//   • tests/games.js joinByCode()      → input[placeholder="4-letter code"]).nth(1)
+//   • tests/games.js openRoom()        → /Host the party on this (screen|TV)|Host on this screen/i
+// A role-aware home screen must not move either goalpost: the standardised choices
+// stay present, stay in the same order, keep their wording, and the role UI stays
+// additive and identifiable. This fails loudly if that ever stops being true.
+test('home screen offers the same standardised choices whatever role it remembers', async ({ browser }) => {
+    const CASES = [
+        { role: null,     cont: null },
+        { role: 'tv',     cont: /Continue — the big screen/ },
+        { role: 'phone',  cont: /Continue — hosting on this phone/ },
+        { role: 'player', cont: /Continue — joining a room/ },
+    ];
+    let baselineOrder = null;
+
+    for (const c of CASES) {
+        const ctx = await browser.newContext({ viewport: PHONE });
+        // set before any page script runs, exactly as a returning device would have it
+        if (c.role) {
+            await ctx.addInitScript(r => { try { localStorage.setItem('games-role', r); } catch (e) {} }, c.role);
+        }
+        const p = await ctx.newPage();
+        await p.goto('/bigmouth.html', { waitUntil: 'domcontentloaded' });
+
+        // 1. all four standardised choices still exist, whatever the role
+        await expect(p.getByRole('button', { name: /Host the party on this TV/ }),
+            `role=${c.role}: the TV host button vanished`).toHaveCount(1);
+        await expect(p.getByRole('button', { name: /Open TV screen/ }),
+            `role=${c.role}: the viewer button vanished`).toHaveCount(1);
+        await expect(p.getByRole('button', { name: /Join with your phone/ }),
+            `role=${c.role}: the join button vanished`).toHaveCount(1);
+        await expect(p.getByRole('button', { name: /Host & play on this phone/ }),
+            `role=${c.role}: the phone-host button vanished`).toHaveCount(1);
+
+        // 2. exactly TWO code fields and nothing else — joinByCode() picks the second one
+        await expect(p.locator('input[placeholder="4-letter code"]'),
+            `role=${c.role}: the role UI added or removed a room-code field`).toHaveCount(2);
+
+        // 3. the Continue shortcut appears only when a role is remembered, and its label
+        //    must track the role — but it must NEVER match what openRoom() clicks
+        const cont = p.locator('button[onclick^="continueAs"]');
+        if (c.cont) {
+            await expect(cont, `role=${c.role}: no Continue shortcut`).toHaveCount(1);
+            await expect(cont, `role=${c.role}: Continue label did not track the role`).toHaveText(c.cont);
+            await expect(p.getByRole('button', { name: /Host the party on this (screen|TV)|Host on this screen/i }),
+                `role=${c.role}: more than one button matches openRoom()'s TV regex`).toHaveCount(1);
+        } else {
+            await expect(cont, 'a fresh device must not be offered a shortcut').toHaveCount(0);
+        }
+
+        // 4. the standardised cards keep their order — the role UI is additive, not a reorder
+        const order = await p.evaluate(() => [...document.querySelectorAll('button')]
+            .map(b => b.textContent.trim())
+            .filter(t => /Host the party|Open TV screen|Join with your phone|Host & play/.test(t))
+            .map(t => t.replace(/[^A-Za-z &]/g, '').replace(/\s+/g, ' ').trim()));
+        if (baselineOrder === null) baselineOrder = order;
+        else expect(order, `role=${c.role}: the home screen cards changed order`).toEqual(baselineOrder);
+        expect(order.length, 'the four standardised choices must all be present').toBe(4);
+
+        await ctx.close();
+    }
+});
