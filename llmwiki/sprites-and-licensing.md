@@ -45,7 +45,10 @@ someone later being unable to tell where a PNG came from. Everything needed sits
 sprites/
   LICENSE                      "this directory is CC0, not BSL" — so the folder is
                                self-describing if anyone copies it out on its own
-  trekkers.png                 the 30-piece cast sheet we ship
+  trekkers.png                 the 30-piece cast sheet we ship — **no longer used by the game**
+                               (plumptrek's pieces are shared-pool tokens now); kept as a
+                               credited asset rather than silently deleted, since CREDITS.md
+                               hashes it and the history is worth keeping
   emotes.png                   the 12 emote balloons we ship
   CREDITS.md                   provenance: pack, version, URL, date, SHA-256, what we changed
   build-sheets.py              rebuilds both sheets from the upstream zips

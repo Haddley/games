@@ -436,7 +436,7 @@ async function pileUp(tv, n, square = 5) {
         clearInterval(simTimer); clearTimeout(simTimer); clearHostTimers();
         H.players = [];
         for (let i = 0; i < count; i++) {
-            hostAddPlayer('t' + i, 'P' + (i + 1), i);      // seat i → a known piece and colour
+            hostAddPlayer('t' + i, 'P' + (i + 1), TREK_POOL[i]);   // token i → a known piece and colour
             guestConns['t' + i] = { peer: 't' + i, send() {} };
         }
         H.players.forEach(p => { p.pos = sq; });
@@ -461,26 +461,28 @@ const tokenGeo = tv => tv.evaluate(() => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// THE TREKKERS — sprite pieces
+// THE TREKKERS — shared tokens
 // ═══════════════════════════════════════════════════════════════════════════════
-// The pieces are windows onto one CC0 sprite sheet (see sprites/CREDITS.md) and every
-// animation is a fixed frame sequence, not a tween. That buys the tests something a drawn
-// token never gave them: a frame is a NUMBER, so "did it walk?" and "did it flinch?" are
-// things a browser can be asked, instead of eyeballed. These read `background-position`.
+// The pieces are AVATAR_POOL tokens now (the migration): one glyph, animated by BODY
+// LANGUAGE — the six idles, a trundle while travelling, a strain at a gate — instead of a
+// sprite sheet's frame flipbook. The tests below used to read `background-position` to
+// answer "did it walk?"; they now read the class the game applies and the animation that is
+// actually running, which is the same question asked of a glyph.
 //
-// Frame map: 0 idle · 1 walk_a · 2 walk_b · 3 jump · 4 hit · 5 duck · 6 front ·
-//            7 climb_a · 8 climb_b  — all nine the source pack ships.
-// One frame is 100%/8 of the sheet's travel, so frame f sits at f × 12.5%.
-const FRAME = f => +(f * 100 / 8).toFixed(2);
-// what frame is this sprite showing right now?
-const frameOf = bgx => Math.round(parseFloat(bgx) / (100 / 8));
+// Two facts still hold, and they are the ones worth testing: a token is a SEAT (no two
+// players hold one), and its colour belongs to the player, not to the animal.
 
-test('the sprite sheets load, at the size the CSS assumes', async ({ page }) => {
+test('the emote sheet loads, and the piece sheet is gone from the CSS', async ({ page }) => {
     await page.goto('/plumptrek.html');          // needs an origin to resolve /sprites/… from
-    // A 404 here would leave every piece an invisible empty box, and a mis-sized sheet
-    // would show two half-trekkers per token — neither throws a page error, so nothing
-    // else in the suite would notice.
-    for (const [file, w, h] of [['sprites/trekkers.png', 756, 510], ['sprites/emotes.png', 768, 76]]) {
+    // The balloons are still sprites (they are props, not players): a 404 would leave every
+    // reaction invisible and nothing else in the suite would notice. The TREKKERS sheet, by
+    // contrast, must no longer be referenced at all — that is the migration, and a leftover
+    // background-image would draw a sprite on top of a glyph.
+    const css = await page.evaluate(() =>
+        [...document.querySelectorAll('style')].map(s => s.textContent).join('\n'));
+    expect(css, 'the token is a glyph, not a sprite window').not.toContain('trekkers.png');
+    expect(css, 'the balloons are still sprites').toContain('emotes.png');
+    for (const [file, w, h] of [['sprites/emotes.png', 768, 76]]) {
         const res = await page.request.get('/' + file);
         expect(res.status(), `${file} is served`).toBe(200);
         const size = await page.evaluate(src => new Promise(done => {
@@ -585,14 +587,15 @@ test('a token walks from its old square to the new one, facing the way it goes',
         return {
             slide: tok.querySelector('.tk').getAnimations().length,
             walking: trk.classList.contains('walking'),
-            frame: getComputedStyle(trk).backgroundPositionX,
+            anim: getComputedStyle(trk).animationName,
             dir: tok.querySelector('.tb').style.getPropertyValue('--dir'),
             wentRight: to.left > from.left,
         };
     });
     expect(moved.slide, 'the move is animated, not a teleport').toBeGreaterThan(0);
-    expect(moved.walking, 'and the sprite is on its walk cycle while it travels').toBe(true);
-    expect([1, 2], 'showing a walk frame, not standing still').toContain(frameOf(moved.frame));
+    expect(moved.walking, 'and the token is trundling while it travels').toBe(true);
+    // it is running the walk animation, not merely carrying the class
+    expect(moved.anim, 'the trundle is actually running').toBe('spWalk');
     expect(moved.dir, `and facing the way it is going (${moved.wentRight ? 'right' : 'left'})`)
         .toBe(moved.wentRight ? '1' : '-1');
 
@@ -672,14 +675,23 @@ test('trekkers react to what the game does to them, on the board AND in the rail
         const poses = await tv.evaluate(id => [...document.querySelectorAll(`[data-p="${id}"]`)].map(el => {
             const t = el.querySelector('.trk');
             return { where: el.classList.contains('tok') ? 'board' : 'rail',
-                     rx: t.classList.contains('rx'), f: t.style.getPropertyValue('--f'),
+                     rx: t.classList.contains('rx'), cls: t.className,
                      walking: t.classList.contains('walking') };
         }), got.id);
-        const wantF = String(await tv.evaluate(k => POSE[k], wantPose));
+        // the pose is a CLASS now — a shared token state for a hit/shock/strain, a local
+        // motion for a hop/duck — so the assertion is that the class the map names is on
+        // the token, whichever of the two kinds it is
+        const wantCls = await tv.evaluate(k => POSE[k], wantPose);
         for (const r of poses) {
-            expect(r.walking, `${what}: the ${r.where} sprite has finished travelling`).toBe(false);
-            expect(r.rx, `${what}: the ${r.where} sprite holds a reaction pose`).toBe(true);
-            expect(r.f, `${what}: the ${r.where} sprite shows the ${wantPose} frame`).toBe(wantF);
+            expect(r.walking, `${what}: the ${r.where} token has finished travelling`).toBe(false);
+            expect(r.rx, `${what}: the ${r.where} token holds a reaction pose`).toBe(true);
+            const asState = /^(cross|shocked|strain)$/.test(wantCls);
+            if (asState) {
+                expect(r.cls, `${what}: the ${r.where} token wears tk-${wantCls}`).toContain('tk-' + wantCls);
+                expect(r.cls, `${what}: …and the base class that makes a state work`).toContain('tk-state');
+            } else {
+                expect(r.cls, `${what}: the ${r.where} token plays ${wantCls}`).toContain(wantCls);
+            }
         }
 
         // put them back for the next case
@@ -703,11 +715,12 @@ test('a reaction wears off and the trekker goes back to idling', async ({ browse
     await tv.waitForTimeout(700);
     const after = await tv.evaluate(() => {
         const t = document.querySelector('.tok[data-p="t0"] .trk');
-        return { rx: t.classList.contains('rx'), f: t.style.getPropertyValue('--f'),
-                 anims: t.getAnimations().length };
+        return { rx: t.classList.contains('rx'), cls: t.className,
+                 anims: t.getAnimations().length, anim: getComputedStyle(t).animationName };
     });
     expect(after.rx, 'the pose is released').toBe(false);
-    expect(after.f, 'and the inline frame is cleared, so the idle owns it again').toBe('');
+    expect(after.cls, 'and no pose class is left behind, so the idle owns it again').not.toMatch(/tk-|rx-hop|rx-duck/);
+    expect(after.anim, 'and an idle is running').toMatch(/^i[A-Z]/);
     expect(after.anims, 'and the idle is running again').toBeGreaterThan(0);
     await tv.close();
 });
@@ -730,69 +743,59 @@ test('tokens stop moving under prefers-reduced-motion', async ({ browser }) => {
     await tv.close();
 });
 
-// Emoji can't act — 🐰 is one fixed glyph — so the pieces are sprites, and each player is
-// dealt a character, a colour, an idle and an emote from their name and seat.
-test('every trekker is a real window onto the sheet, and no two behave the same', async ({ browser }) => {
+// The migration's headline test: twelve players on one square, twelve DIFFERENT tokens from
+// the shared pool, the same glyph on the board and in the rail, and twelve colours — because
+// the colour is the player's, not the animal's.
+test('every token comes from the shared pool, all different, and board matches rail', async ({ browser }) => {
     const tv = await browser.newPage({ viewport: TV });
     await tv.goto('/plumptrek.html?mode=tvsimulation&players=3');
     await expect(tv.locator('.sq').first()).toBeVisible({ timeout: 15_000 });
     await pileUp(tv, 12);
     await tv.waitForTimeout(300);
 
-    const cast = await tv.evaluate(() => [...document.querySelectorAll('#sq-5 .tok')].map(t => {
-        const trk = t.querySelector('.trk'), emo = t.querySelector('.emo');
-        const cs = getComputedStyle(trk);
-        return {
-            idle: (trk.className.match(/i-[a-z]+/) || [])[0],
-            row: trk.style.getPropertyValue('--row'),
-            hue: trk.style.getPropertyValue('--hue'),
-            frame: cs.backgroundPositionX,
-            sheet: cs.backgroundImage,
-            size: cs.backgroundSize,
-            colour: getComputedStyle(t).getPropertyValue('--pc').trim(),
-            beat: trk.style.getPropertyValue('--dl'),
-            emote: emo ? emo.style.getPropertyValue('--e') : null,
-            emoteEvery: emo ? emo.style.getPropertyValue('--eDur') : null,
-            anims: trk.getAnimations().length,
-        };
-    }));
+    const cast = await tv.evaluate(() => {
+        const pool = TREK_POOL;
+        return [...document.querySelectorAll('#sq-5 .tok')].map(t => {
+            const trk = t.querySelector('.trk'), emo = t.querySelector('.emo');
+            return {
+                glyph: trk.textContent.trim(),
+                inPool: pool.indexOf(trk.textContent.trim()) >= 0,
+                idle: (trk.className.match(/i-[a-z]+/) || [])[0],
+                colour: getComputedStyle(t).getPropertyValue('--pc').trim(),
+                beat: trk.style.getPropertyValue('--dl'),
+                emote: emo ? emo.style.getPropertyValue('--e') : null,
+                emoteEvery: emo ? emo.style.getPropertyValue('--eDur') : null,
+                anims: trk.getAnimations().length,
+            };
+        });
+    });
 
     expect(cast.length).toBe(12);
     cast.forEach((c, i) => {
-        expect(c.sheet, `#${i} is drawn from the sheet`).toContain('trekkers.png');
-        expect(c.size, `#${i} windows onto 9 poses × 5 characters`).toBe('900% 500%');
-        expect(+c.row, `#${i} sits on a real sheet row`).toBeGreaterThanOrEqual(0);
-        expect(+c.row, `#${i} sits on a real sheet row`).toBeLessThanOrEqual(4);
+        expect(c.inPool, `#${i} ("${c.glyph}") is a shared-pool token`).toBe(true);
         expect(c.idle, `#${i} has an idle`).toBeTruthy();
         expect(c.anims, `#${i} is actually animating`).toBeGreaterThan(0);
         expect(c.emote, `#${i} has an emote to pull out`).toBeTruthy();
-        // whatever frame it happens to be on, it must be a WHOLE frame — never a slice of
-        // two, which is what a tweened background-position would give you
-        const f = parseFloat(c.frame) / (100 / 8);
-        expect(Math.abs(f - Math.round(f)), `#${i} is showing half of two frames (${c.frame})`)
-            .toBeLessThan(0.02);
-        expect(Math.round(f), `#${i} is on a frame that exists`).toBeLessThanOrEqual(8);
     });
+    // the point of a seat: twelve players, twelve different animals
+    expect(new Set(cast.map(c => c.glyph)).size, 'twelve distinct tokens').toBe(12);
+    // the point of a colour: it identifies the PLAYER, and no two players share one
+    expect(new Set(cast.map(c => c.colour)).size, 'twelve distinct colours').toBe(12);
     // the repertoire is actually used, not one animation for everybody
     expect(new Set(cast.map(c => c.idle)).size, 'several different idles').toBeGreaterThan(2);
     expect(new Set(cast.map(c => c.beat)).size, 'and nobody moves in time with anybody else').toBeGreaterThan(4);
     expect(new Set(cast.map(c => c.emote)).size, 'and they do not all pull the same face').toBeGreaterThan(2);
-    // all five characters get used, so a full table isn't twelve of the same creature
-    expect(new Set(cast.map(c => c.row)).size, 'the whole cast shows up').toBeGreaterThanOrEqual(4);
-    // twelve players, twelve colours — this used to key off name LENGTH, so Mum/Dad/Ben
-    // all came out identical
-    expect(new Set(cast.map(c => c.colour)).size, 'twelve distinct colours').toBe(12);
-    // …and the colour on the disc is the colour the sprite has been rotated to
-    const mismatch = await tv.evaluate(() => {
-        const bad = [];
-        [...document.querySelectorAll('#sq-5 .tok')].forEach(t => {
-            const want = PAWN_COLS.indexOf(getComputedStyle(t).getPropertyValue('--pc').trim());
-            const hue = t.querySelector('.trk').style.getPropertyValue('--hue');
-            if (want < 0 || hue !== TREK_CAST[want][1] + 'deg') bad.push([want, hue]);
-        });
-        return bad;
-    });
-    expect(mismatch, 'the piece and its colour must come from the same seat').toEqual([]);
+
+    // …and the token in the rail is the same animal as the piece on the board
+    const mismatch = await tv.evaluate(() => [...document.querySelectorAll('#sq-5 .tok')].filter(t => {
+        const id = t.dataset.p;
+        const rail = document.querySelector(`.rail-row [data-p="${id}"]`);
+        if (!rail) return false;
+        const a = t.querySelector('.trk').textContent.trim();
+        const b = rail.querySelector('.trk, .minitrk').textContent.trim();
+        return a !== b;
+    }).map(t => t.dataset.p));
+    expect(mismatch, 'the piece and the rail chip must be the same animal').toEqual([]);
     await tv.close();
 });
 
@@ -807,7 +810,7 @@ test('a player keeps the same character, colour and idle wherever they are', asy
         const t = document.querySelector(s);
         const trk = t.querySelector('.trk');
         return { c: getComputedStyle(t).getPropertyValue('--pc').trim(),
-                 row: trk.style.getPropertyValue('--row'), hue: trk.style.getPropertyValue('--hue'),
+                 glyph: trk.textContent.trim(),
                  idle: (trk.className.match(/i-[a-z]+/) || [])[0],
                  beat: trk.style.getPropertyValue('--dl') };
     }, sel);
@@ -815,7 +818,7 @@ test('a player keeps the same character, colour and idle wherever they are', asy
     const board = await read('.tok[data-p="t1"]');
     // the same person in the rail is doing the same thing at the same moment
     const rail = await read('.rail-row [data-p="t1"]');
-    expect(rail, 'the rail shows the same trekker as the board').toEqual(board);
+    expect(rail, 'the rail shows the same token as the board').toEqual(board);
 
     // move them, and shuffle who is mid-turn, so their slot in the pile changes
     await tv.evaluate(() => { H.players[1].pos = 14; H.turn = H.players[1].id; applyViewerMsg(viewerStateMsg()); });
@@ -830,84 +833,91 @@ test('a player keeps the same character, colour and idle wherever they are', asy
 // You tap a trekker before you join, but you can't know from outside the room which ones
 // are already taken — so the pick is a request and the host is the one who grants it.
 // Two people tapping the gold duck at the same moment is the ordinary case.
-test('the picker offers all thirty pieces and remembers the one you tapped', async ({ page }) => {
+test('the picker offers the shared pool and remembers the one you tapped', async ({ page }) => {
     await page.goto('/plumptrek.html', { waitUntil: 'load' });
     const cells = page.locator('.trekpick');
-    const total = await page.evaluate(() => TREK_CAST.length);
-    expect(total, 'thirty on offer makes a collision unlikely').toBe(30);
-    await expect(cells).toHaveCount(total);
-    // one is already chosen for you, at random, so you can just play
+    // the shared picker shows a SAMPLE of the pool (twelve, two rows of six), which is the
+    // same distribution as picking from all of it — see common.js's avatarPicker
+    const pool = await page.evaluate(() => TREK_POOL.length);
+    expect(pool, 'the pool is bigger than a full table').toBeGreaterThanOrEqual(24);
+    const shown = await cells.count();
+    expect(shown, 'two rows of six').toBe(12);
+    expect(shown, 'never more cells than the pool has').toBeLessThanOrEqual(pool);
+
+    // one is already chosen for you, so you can just play
     await expect(page.locator('.trekpick.sel')).toHaveCount(1);
-    const first = await page.evaluate(() => fSeat);
-    expect(first, 'a piece is picked for you').toBeGreaterThanOrEqual(0);
-    // …and it's from the well-spread pool, so a room that never opens the picker looks right
-    expect(first, 'the pre-pick comes from the auto-assigned twelve')
-        .toBeLessThan(await page.evaluate(() => AUTO_SEATS));
+    const first = await page.evaluate(() => fTok);
+    expect(await page.evaluate(t => TREK_POOL.indexOf(t) >= 0, first), 'a real token is picked for you').toBe(true);
     // out here we can't know what anyone else has, and the picker says so rather than lying
     await expect(page.locator('.pickhint')).toContainText('already have your pick');
     await expect(page.locator('.trekpick.gone')).toHaveCount(0);
 
-    // every cell is a different piece off the sheet
-    const looks = await cells.evaluateAll(els => els.map(e => {
-        const t = e.querySelector('.trk');
-        return t.style.getPropertyValue('--row') + '|' + t.style.getPropertyValue('--hue');
-    }));
-    expect(new Set(looks).size, 'thirty visibly different pieces').toBe(total);
+    // every cell is a different animal
+    const looks = await cells.evaluateAll(els => els.map(e => e.textContent.trim()));
+    expect(new Set(looks).size, 'twelve visibly different tokens').toBe(shown);
 
     // tap a different one and it sticks, across a reload
-    const other = (first + 17) % total;
-    await cells.nth(other).click();
-    await expect(cells.nth(other)).toHaveClass(/sel/);
-    expect(await page.evaluate(() => localStorage.getItem('trek-seat'))).toBe(String(other));
+    const target = looks.find(t => t !== first);
+    await cells.nth(looks.indexOf(target)).click();
+    await expect(cells.nth(looks.indexOf(target))).toHaveClass(/sel/);
+    // the pick is written to the SHARED key, so it follows you into every other game
+    expect(await page.evaluate(() => localStorage.getItem('games-avatar'))).toBe(target);
     await page.reload({ waitUntil: 'load' });
-    expect(await page.evaluate(() => fSeat), 'your piece is remembered').toBe(other);
-    await expect(page.locator('.trekpick').nth(other)).toHaveClass(/sel/);
+    expect(await page.evaluate(() => fTok), 'your token is remembered').toBe(target);
+    await expect(page.locator('.trekpick.sel')).toHaveText(target);
 });
 
-test('in the lobby the taken pieces are crossed out and cannot be tapped', async ({ browser }) => {
-    // The honest bit: outside a room we can't know what's taken, so nothing is disabled. In
-    // the lobby the host tells us, so we show it.
+test('in the lobby the picker never offers a token somebody else holds', async ({ browser }) => {
+    // The honest bit: outside a room we can't know what's taken, so nothing is withheld. In
+    // the lobby the host tells us — and common.js's picker SWAPS a taken token out for a free
+    // one rather than showing a dead tile, so what is asserted here is the offer itself:
+    // twelve live faces, none of them already somebody's. (The old version of this test
+    // counted crossed-out cells, which was the earlier design.)
     const neil = await browser.newPage({ viewport: PHONE });
     await neil.goto('/plumptrek.html');
     await neil.locator('input[data-save-name]').first().fill('Neil');
     await neil.getByRole('button', { name: /Host & play on this phone/ }).click();
     await expect(neil.locator('.room-code')).toBeVisible({ timeout: 30_000 });
 
-    // three more players turn up, all wanting the piece Neil already has
-    const mine = await neil.evaluate(() => H.players[0].seat);
+    // three more players turn up, all wanting the token Neil already has
+    const mine = await neil.evaluate(() => H.players[0].tok);
     await neil.evaluate(m => {
         ['Jess', 'Ollie', 'Bea'].forEach((n, i) => hostAddPlayer('x' + i, n, m));
         render();
     }, mine);
 
     const state = await neil.evaluate(() => ({
-        seats: H.players.map(p => p.seat),
+        toks: H.players.map(p => p.tok),
+        cols: H.players.map(p => p.col),
         cells: [...document.querySelectorAll('.trekpick')].map(e => ({
-            gone: e.classList.contains('gone'), sel: e.classList.contains('sel'),
+            tok: e.textContent.trim(),
+            sel: e.classList.contains('sel'),
             tappable: !!e.getAttribute('onclick'),
         })),
     }));
-    expect(new Set(state.seats).size, 'four players, four different pieces').toBe(4);
-    expect(state.cells.length).toBe(30);
-    const gone = state.cells.filter(c => c.gone);
-    expect(gone.length, 'the other three players\' pieces are crossed out').toBe(3);
-    gone.forEach(c => expect(c.tappable, 'and a taken piece is not tappable').toBe(false));
-    // your own piece is selected, not crossed out — you can always keep what you have
-    const sel = state.cells.filter(c => c.sel);
-    expect(sel.length).toBe(1);
-    expect(sel[0].gone, 'your own piece is never shown as taken').toBe(false);
-    expect(state.cells.filter(c => c.tappable).length, 'the other 27 are still open').toBe(27);
+    expect(new Set(state.toks).size, 'four players, four different pieces').toBe(4);
+    expect(new Set(state.cols).size, 'and four different colours').toBe(4);
+    expect(state.cells.length, 'twelve live faces on offer').toBe(12);
+    // nobody's token is on offer except your own
+    const others = state.toks.filter(t => t !== mine);
+    const offered = state.cells.map(c => c.tok);
+    others.forEach(t => expect(offered, `"${t}" belongs to somebody else`).not.toContain(t));
+    // your own is selected, and everything offered is tappable — no dead tiles
+    expect(state.cells.filter(c => c.sel).length).toBe(1);
+    expect(state.cells.find(c => c.sel).tok).toBe(mine);
+    expect(state.cells.filter(c => c.tappable).length, 'every cell is a real choice').toBe(12);
 
-    // swapping to a free piece works and changes your colour on the board
-    const free = state.cells.findIndex((c, i) => !c.gone && !c.sel);
+    // swapping to a free token works, and does NOT change your colour — the piece is who you
+    // are, the colour is where to find you on the board, and one must not move the other
+    const free = state.cells.find(c => c.tok !== mine && c.tappable).tok;
     const before = await neil.evaluate(() => H.players[0].col);
-    await neil.locator('.trekpick').nth(free).click();
-    await expect.poll(() => neil.evaluate(() => H.players[0].seat), { timeout: 5000 }).toBe(free);
-    expect(await neil.evaluate(() => H.players[0].col)).not.toBe(before);
+    await neil.locator('.trekpick', { hasText: free }).first().click();
+    await expect.poll(() => neil.evaluate(() => H.players[0].tok), { timeout: 5000 }).toBe(free);
+    expect(await neil.evaluate(() => H.players[0].col), 'your colour is still yours').toBe(before);
     // …and swapping onto a taken one is refused by the host even if the tap gets through
-    const takenSeat = await neil.evaluate(() => H.players[1].seat);
-    await neil.evaluate(t => hostSetSeat(H.players[0].id, t), takenSeat);
-    expect(await neil.evaluate(() => H.players[0].seat), 'the host refuses a taken piece').toBe(free);
+    const takenTok = await neil.evaluate(() => H.players[1].tok);
+    await neil.evaluate(t => hostSetToken(H.players[0].id, t), takenTok);
+    expect(await neil.evaluate(() => H.players[0].tok), 'the host refuses a taken piece').toBe(free);
     await neil.close();
 });
 
@@ -926,27 +936,30 @@ test('a trekker held up at a gate strains to climb rather than freezing', async 
         await new Promise(r => setTimeout(r, 120));
         const t = document.querySelector('.tok[data-p="t0"] .trk');
         const cs = getComputedStyle(t);
-        return { strain: t.classList.contains('strain'), rx: t.classList.contains('rx'),
-                 name: cs.animationName, bgx: cs.backgroundPositionX, held: t.style.getPropertyValue('--f') };
+        return { strain: t.classList.contains('strain') || /tk-strain/.test(t.className),
+                 state: /tk-strain/.test(t.className), rx: t.classList.contains('rx'),
+                 name: cs.animationName };
     });
-    expect(climbing.strain, 'the climb is a looping class, not a held frame').toBe(true);
-    expect(climbing.rx, 'and not the held-frame mechanism').toBe(false);
-    expect(climbing.held, 'so no inline frame is set').toBe('');
-    expect(climbing.name, 'the climb loop is running').toBe('spClimb');
-    expect([7, 8], 'showing one of the two climb frames').toContain(frameOf(climbing.bgx));
+    // A strain is a LOOP, not a held pose: held up at a gate you are still trying. It is the
+    // shared token state now (tk-strain, the same preset any game can use), which brings its
+    // own keyframes — so what matters is that a loop is running and it is a strain.
+    expect(climbing.strain, 'the strain is a looping class, not a held pose').toBe(true);
+    expect(climbing.state, 'and it is the shared token state').toBe(true);
+    expect(/^(spStrain|tk-strain)$/.test(climbing.name), `the strain loop is running (${climbing.name})`).toBe(true);
 
     // and it lets go afterwards, back to the idle
     await tv.waitForTimeout(1000);
     const after = await tv.evaluate(() => {
         const t = document.querySelector('.tok[data-p="t0"] .trk');
-        return { strain: t.classList.contains('strain'), anims: t.getAnimations().length };
+        return { strain: t.classList.contains('strain') || /tk-strain/.test(t.className),
+                 anims: t.getAnimations().length };
     });
     expect(after.strain).toBe(false);
     expect(after.anims, 'back to idling').toBeGreaterThan(0);
     await tv.close();
 });
 
-test('two players who want the same piece do not get it — the second is moved, at random', async ({ browser }) => {
+test('two players who want the same token do not get it — the second is moved, at random', async ({ browser }) => {
     const tv = await browser.newPage({ viewport: TV });
     await tv.goto('/plumptrek.html?mode=tvsimulation&players=3');
     await expect(tv.locator('.sq').first()).toBeVisible({ timeout: 15_000 });
@@ -954,34 +967,37 @@ test('two players who want the same piece do not get it — the second is moved,
     const res = await tv.evaluate(() => {
         clearInterval(simTimer); clearTimeout(simTimer); clearHostTimers();
         H.players = [];
-        // everybody wants seat 3
-        for (let i = 0; i < 5; i++) hostAddPlayer('g' + i, 'P' + i, 3);
-        return H.players.map(p => ({ name: p.name, seat: p.seat, col: p.col }));
+        // everybody wants the fox
+        for (let i = 0; i < 5; i++) hostAddPlayer('g' + i, 'P' + i, TREK_POOL[0]);
+        return H.players.map(p => ({ name: p.name, tok: p.tok, col: p.col }));
     });
     expect(res.length).toBe(5);
-    expect(res[0].seat, 'first in gets what they asked for').toBe(3);
-    expect(new Set(res.map(p => p.seat)).size, 'and nobody shares a piece').toBe(5);
+    expect(res[0].tok, 'first in gets what they asked for').toBe(await tv.evaluate(() => TREK_POOL[0]));
+    expect(new Set(res.map(p => p.tok)).size, 'and nobody shares a piece').toBe(5);
     expect(new Set(res.map(p => p.col)).size, 'so nobody shares a colour either').toBe(5);
-    res.slice(1).forEach(p => expect(p.seat, `${p.name} was moved off the taken piece`).not.toBe(3));
+    res.slice(1).forEach(p => expect(p.tok, `${p.name} was moved off the taken piece`)
+        .not.toBe(res[0].tok));
 
-    // a full room, then one more: the twelfth gets the last piece, the thirteenth is turned away
+    // a full room, then more: the twelfth gets a piece, the thirteenth is turned away
     const full = await tv.evaluate(() => {
         H.players = [];
-        for (let i = 0; i < 14; i++) hostAddPlayer('f' + i, 'Q' + i, 0);   // all want seat 0
-        return { n: H.players.length, seats: H.players.map(p => p.seat).sort((a, b) => a - b) };
+        for (let i = 0; i < 14; i++) hostAddPlayer('f' + i, 'Q' + i, TREK_POOL[0]);   // all want the same
+        return { n: H.players.length, toks: H.players.map(p => p.tok), cols: H.players.map(p => p.col) };
     });
     expect(full.n, 'the room caps at twelve').toBe(12);
-    expect(full.seats, 'and every piece is used exactly once').toEqual([0,1,2,3,4,5,6,7,8,9,10,11]);
+    expect(new Set(full.toks).size, 'and every player holds a different animal').toBe(12);
+    expect(new Set(full.cols).size, 'and a different colour').toBe(12);
 
     // a nonsense request still gets a real piece rather than breaking the board
     const junk = await tv.evaluate(() => {
         H.players = [];
+        // not a token at all: a number, null, a word that isn't in the pool, a float
         [undefined, null, -1, 99, 'duck', 2.5].forEach((bad, i) => hostAddPlayer('b' + i, 'B' + i, bad));
-        return H.players.map(p => p.seat);
+        return { toks: H.players.map(p => p.tok), pool: TREK_POOL };
     });
-    expect(junk.length).toBe(6);
-    junk.forEach(sk => expect(Number.isInteger(sk) && sk >= 0 && sk < 12, `seat ${sk} is real`).toBe(true));
-    expect(new Set(junk).size, 'and they are all different').toBe(6);
+    expect(junk.toks.length).toBe(6);
+    junk.toks.forEach(t => expect(junk.pool, `"${t}" is a real token`).toContain(t));
+    expect(new Set(junk.toks).size, 'and they are all different').toBe(6);
     await tv.close();
 });
 
@@ -1517,7 +1533,7 @@ test('back to the lobby reopens the room — for the people who left AND for new
     await expect.poll(() => tv.evaluate(() => H.players.map(p => p.name).sort()), { timeout: 30_000 })
         .toEqual(['Ava', 'Ben', 'Cal', 'Dee']);
     // everyone has a different piece, including the two who just arrived
-    expect(await tv.evaluate(() => new Set(H.players.map(p => p.seat)).size)).toBe(4);
+    expect(await tv.evaluate(() => new Set(H.players.map(p => p.tok)).size)).toBe(4);
 
     // and the next trek runs with all four
     await pages.Ava.getByRole('button', { name: /Start the trek/ }).click();

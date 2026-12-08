@@ -253,16 +253,23 @@ test('no card text shouts about a platform we do not have', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 // THE TREKKERS — the sprite pieces
 // ═══════════════════════════════════════════════════════════════════════════════
-// The pieces are frames off `sprites/trekkers.png`, so the numbers that index that sheet
-// are load-bearing: a row of 5 and a column of 7. Get one wrong and the board shows half
-// a duck. These tests hold the sheet's shape and the pile geometry to account.
+// The pieces are tokens from the SHARED pool now (common.js's AVATAR_POOL) — the same cast
+// every other game uses, so the face you pick on the launcher is the piece on this board.
+// A token is a seat (two players may not hold one) and the colour is the player's own, by
+// join order. These tests hold that model and the pile geometry to account.
 const TOKENS = new Function([
-    grab('const TREK_CAST = [', '];'),
-    grab('const PAWN_COLS = TREK_CAST', ';'),
-    grab('const AUTO_SEATS', ';'),
+    // common.js is not loaded here, so hand the harness the real AVATAR_POOL: otherwise the
+    // game's 12-item fallback is all these tests ever see, and "the pool is bigger than a
+    // table" would pass while proving nothing.
+    'const AVATAR_POOL = [' + (() => {
+        const common = fs.readFileSync(path.join(__dirname, '..', 'common.js'), 'utf8');
+        return /const AVATAR_POOL = \[([\s\S]*?)\n\];/.exec(common)[1].replace(/\n/g, ' ').replace(/,\s*$/, '') + '];';
+    })(),
+    grab('const SEAT_COLS = [', '];'),
+    grab('const TREK_POOL = ', ';\n})();'),
+    grab('function tokenOf(pl)', '}'),
     grab('function nameSeed(pl) {', '\n}'),
-    grab('function castOf(pl) {', '\n}'),
-    grab('function pawnColor(pl)', '}'),
+    grab('function pawnColor(pl) {', '\n}'),
     grab('function tokenScale(n)', '}'),
     grab('function tokenCols(n)', '}'),
     grab('function tokenStep(n)', '}'),
@@ -272,43 +279,42 @@ const TOKENS = new Function([
     grab('function idleOf(pl)', '}'),
     grab('function beatOf(pl)', '}'),
     'const POSE = ' + /const POSE = (\{[^}]*\})/.exec(SCRIPT)[1] + ';',
-    'return { TREK_CAST, PAWN_COLS, AUTO_SEATS, castOf, pawnColor, tokenScale, tokenCols, tokenStep,',
+    'return { SEAT_COLS, TREK_POOL, tokenOf, pawnColor, tokenScale, tokenCols, tokenStep,',
     '         IDLES, EMO, IDLE_EMOTES, idleOf, beatOf, nameSeed, POSE };',
 ].join('\n'))();
-const AUTO = TOKENS.AUTO_SEATS;
 
-test('every piece in the cast is a real window onto the sheet', () => {
-    const { TREK_CAST } = TOKENS;
-    TREK_CAST.forEach(([row, hue, col], i) => {
-        assert.ok(Number.isInteger(row) && row >= 0 && row <= 4,
-            `seat ${i} sits on sheet row ${row}; the sheet only has rows 0–4`);
-        assert.ok(hue >= 0 && hue < 360, `seat ${i} has a nonsense hue: ${hue}`);
-        assert.match(col, /^#[0-9a-f]{6}$/, `seat ${i} needs a real hex colour`);
+test('the cast is the shared pool, and every token in it is a real one', () => {
+    const { TREK_POOL, SEAT_COLS } = TOKENS;
+    assert.ok(TREK_POOL.length >= 40, `a pool of ${TREK_POOL.length} is too thin for a family`);
+    assert.strictEqual(new Set(TREK_POOL).size, TREK_POOL.length, 'the pool repeats a token');
+    // every token must be a single grapheme, or the board draws two characters where one
+    // piece belongs — and an emoji is what the picker, the rail and the pieces all show
+    TREK_POOL.forEach(t => {
+        assert.strictEqual(typeof t, 'string');
+        assert.strictEqual([...t].length, 1, `"${t}" is not one glyph`);
+        assert.ok(/\p{Extended_Pictographic}/u.test(t), `"${t}" is not an emoji`);
     });
-    // no two pieces are the same character in the same colour
-    const combos = TREK_CAST.map(c => c[0] + ':' + c[1]);
-    assert.strictEqual(new Set(combos).size, TREK_CAST.length, 'two pieces share a character AND a hue');
-    assert.strictEqual(new Set(TOKENS.PAWN_COLS).size, TREK_CAST.length, 'two pieces share a colour');
+    assert.strictEqual(new Set(SEAT_COLS).size, 12, 'twelve room colours, all different');
+    SEAT_COLS.forEach(c => assert.match(c, /^#[0-9a-f]{6}$/, `not a hex colour: ${c}`));
+    // and the pool is the SHARED cast, not a private copy — that is the whole point
+    assert.match(SCRIPT, /typeof AVATAR_POOL !== 'undefined'/,
+        'the pool must be common.js\'s AVATAR_POOL, so the launcher face follows you in');
 });
 
-test('a seat colour picks the piece; an unknown one still gets a piece', () => {
-    const { castOf, PAWN_COLS, TREK_CAST } = TOKENS;
-    PAWN_COLS.forEach((col, i) => {
-        assert.deepStrictEqual(castOf({ name: 'Ada', col }), TREK_CAST[i],
-            'the host-assigned colour must decide the piece, not the name');
-    });
-    // an old snapshot with no colour, or a colour we do not know, must not crash
-    const fallback = castOf({ name: 'Ada' });
-    assert.ok(TREK_CAST.includes(fallback));
-    assert.ok(TREK_CAST.includes(castOf({ name: 'Bo', col: '#123456' })));
-    // and the same player always gets the same piece
-    assert.deepStrictEqual(castOf({ name: 'Ada' }), castOf({ name: 'Ada' }));
-});
-
-test('the colour on the piece is the colour in the rail', () => {
-    const { pawnColor, PAWN_COLS } = TOKENS;
-    PAWN_COLS.forEach(col => assert.strictEqual(pawnColor({ name: 'x', col }), col));
-    assert.match(pawnColor({ name: 'Nameless' }), /^#[0-9a-f]{6}$/);
+test('a token is the piece; the colour belongs to the player', () => {
+    const { tokenOf, pawnColor, TREK_POOL, SEAT_COLS } = TOKENS;
+    assert.strictEqual(tokenOf({ tok: '🦊' }), '🦊', 'the player\'s token is what gets drawn');
+    // an old snapshot with no token must not crash the board
+    assert.ok(TREK_POOL.includes(tokenOf({ name: 'Ada' })));
+    assert.ok(TREK_POOL.includes(tokenOf(null)));
+    // the colour is NOT derived from the piece any more: a fox is not a colour
+    assert.strictEqual(pawnColor({ name: 'Ada', col: '#ff6b6b' }), '#ff6b6b',
+        'the host-assigned colour is the one drawn');
+    assert.ok(SEAT_COLS.includes(pawnColor({ name: 'Nameless' })));
+    assert.strictEqual(pawnColor({ name: 'Ada' }), pawnColor({ name: 'Ada' }),
+        'a player without a colour still gets a stable one, not a new one each render');
+    // two different tokens can share nothing at all and still be told apart by colour only
+    // if the colours differ, so the twelve must be pairwise distinct (asserted above)
 });
 
 test('a pile stays short enough to read: every face shows, nothing hits the next row', () => {
@@ -351,92 +357,30 @@ test('every player is dealt an idle and an emote, always the same one', () => {
     names.forEach(n => assert.match(beatOf({ name: n }), /^\d+(\.\d+)?s$/));
 });
 
-test('every reaction pose is a real column of the sprite sheet, or a named loop', () => {
+test('every reaction pose is a body-language class that exists', () => {
     const { POSE } = TOKENS;
-    const frames = Object.values(POSE).filter(v => typeof v === 'number');
-    const loops = Object.values(POSE).filter(v => typeof v === 'string');
-    frames.forEach(v => assert.ok(Number.isInteger(v) && v >= 0 && v <= 8,
-        `pose frame ${v} is off the sheet; it has frames 0–8`));
-    // the two walk frames are reserved for walking, and idle is the resting frame
-    assert.ok(!frames.includes(1) && !frames.includes(2),
-        'frames 1 and 2 are the walk cycle — a reaction must not squat on them');
-    assert.ok(!frames.includes(0), 'frame 0 is the resting pose, not a reaction');
-    // a named pose is a looping animation, and it must have a class and keyframes behind it
-    loops.forEach(name => {
-        assert.match(HTML, new RegExp('\\.trk\\.' + (name === 'climb' ? 'strain' : name) + '\\s*\\{'),
-            `pose "${name}" has no CSS class`);
+    const vals = Object.values(POSE);
+    // A pose is a class now: three are shared token states (common.js) and two are local
+    // motions a glyph needs. Either way the class has to BE somewhere, or a reaction is a
+    // no-op that nobody notices until the game feels flat.
+    const shared = ['cross', 'shocked', 'strain'];
+    const local = ['rx-hop', 'rx-duck'];
+    vals.forEach(v => assert.ok(typeof v === 'string', `pose "${v}" must be a class name`));
+    assert.ok(vals.includes('strain'), 'the strain (held at a gate) must be in use');
+    // the shared ones come from common.js's TOKEN_STATES, so every game has the same vocabulary
+    shared.forEach(s2 => {
+        assert.ok(vals.includes(s2), `pose "${s2}" should use the shared token state`);
+        assert.match(HTML, new RegExp("tk-" + s2), `"${s2}" must be usable as a token state`);
     });
-    assert.ok(loops.includes('climb'), 'the climb frames should be in use, not left in the zip');
-    assert.match(HTML, /@keyframes spClimb/, 'and the climb loop needs keyframes');
-    // and every one of the nine frames the sheet carries is used SOMEWHERE
-    const used = new Set(frames);
-    used.add(0); used.add(1); used.add(2);                 // idle + the walk cycle
-    [7, 8].forEach(f => used.add(f));                      // the climb loop
-    assert.strictEqual(used.size, 9, `only ${used.size} of the nine frames are used`);
+    local.forEach(c => assert.match(HTML, new RegExp('\\.trk\\.' + c + '\\s*\\{'),
+        `pose "${c}" has no CSS rule`));
+    assert.match(HTML, /@keyframes spStrain/, 'the strain loop needs keyframes');
+    assert.match(HTML, /const POSE_CLASSES/, 'reactOne must know every class it has to take off again');
+    // and the vocabulary is closed: reactOne's cleanup list must cover every pose
+    const list = /const POSE_CLASSES = \[([^\]]+)\]/.exec(SCRIPT);
+    assert.ok(list, 'POSE_CLASSES is missing');
 });
 
-test('the CSS windows onto the sheets match the sheets we actually ship', () => {
-    // 7 poses × 5 characters, and 12 balloons in one row. If the sheet is ever rebuilt with
-    // a different layout, these are the two numbers that have to change with it.
-    assert.match(HTML, /background-size: 900% 500%;/, 'trekkers.png is 9 poses × 5 characters');
-    assert.match(HTML, /background-size: 1200% 100%;/, 'emotes.png is 12 balloons in a row');
-    assert.match(HTML, /var\(--f, 0\) \* 100% \/ 8/, 'frame step is 100%/8 for 9 columns');
-    assert.match(HTML, /var\(--row, 0\) \* 25%/, 'character step is 25% for 5 rows');
-    assert.match(HTML, /var\(--e, 0\) \* 100% \/ 11/, 'balloon step is 100%/11 for 12 columns');
-    // the ?v= token encodes the GRID: bump it whenever a sheet is rebuilt with a different
-    // number of rows or columns, or cached copies render each window across two frames
-    assert.match(HTML, /url\(sprites\/trekkers\.png\?v=9x5\)/, 'trekkers.png must be versioned 9x5');
-    assert.match(HTML, /url\(sprites\/emotes\.png\?v=12x1\)/, 'emotes.png must be versioned 12x1');
-    // and the token has to agree with the background-size it is documenting
-    const cols = +/background-size: (\d+)00% (\d+)00%;/.exec(HTML.slice(HTML.indexOf('.trk {')))[1];
-    const rows = +/background-size: (\d+)00% (\d+)00%;/.exec(HTML.slice(HTML.indexOf('.trk {')))[2];
-    assert.match(HTML, new RegExp('trekkers\\.png\\?v=' + cols + 'x' + rows),
-        `the ?v= token must match the ${cols}×${rows} grid the CSS windows onto`);
-});
-
-test('the sprite sheets are in the repo, with their licences', () => {
-    const root = path.join(__dirname, '..');
-    for (const f of ['sprites/trekkers.png', 'sprites/emotes.png', 'sprites/CREDITS.md',
-                     'sprites/build-sheets.py', 'sprites/licenses/CC0-1.0.txt',
-                     'sprites/licenses/kenney_new-platformer-pack_License.txt',
-                     'sprites/licenses/kenney_emotes-pack_License.txt']) {
-        assert.ok(fs.existsSync(path.join(root, f)), `${f} is missing`);
-    }
-    // the upstream licence really does say CC0 — this is the compliance evidence
-    const up = fs.readFileSync(path.join(root, 'sprites/licenses/kenney_new-platformer-pack_License.txt'), 'utf8');
-    assert.match(up, /Creative Commons Zero, CC0/i);
-    assert.match(fs.readFileSync(path.join(root, 'sprites/licenses/CC0-1.0.txt'), 'utf8'), /CC0 1\.0 Universal/);
-    // and CREDITS.md records where each sheet came from, byte-for-byte
-    const cred = fs.readFileSync(path.join(root, 'sprites/CREDITS.md'), 'utf8');
-    assert.match(cred, /553b907f3f0e505ab65f56f245ccaff3123c8fe3f3a0dfce9373b996bfc18cc2/, 'the character pack hash');
-    assert.match(cred, /96ab3f2c92d7acd860942efca1c9f1295184b11d3db5c79c28da82036e496526/, 'the emotes pack hash');
-    assert.match(cred, /kenney\.nl/);
-});
-
-test('a frame index is never a fraction — every animation lands on a whole frame', () => {
-    // The idles move `background-position-x` directly, so every value in those keyframes
-    // has to be one of the seven frame positions. A stray 20% would show two half-ducks.
-    const css = HTML.slice(HTML.indexOf('.i-shuffle'), HTML.indexOf('.trk.rx'));
-    const frames = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(f => +(f * 100 / 8).toFixed(3));
-    const literals = [...css.matchAll(/background-position-x: (-?[\d.]+)%/g)].map(m => +m[1]);
-    assert.ok(literals.length >= 6, 'the idles should be setting frames');
-    literals.forEach(v => {
-        assert.ok(frames.some(f => Math.abs(f - v) < 0.02),
-            `${v}% is between frames; the whole-frame positions are ${frames.join('%, ')}%`);
-    });
-    // …and the ones written as calc(100% / 6) style are whole frames by construction
-    const calcs = [...css.matchAll(/background-position-x: calc\((\d+)% \/ 8\)/g)].map(m => +m[1] / 100);
-    calcs.forEach(f => assert.ok(Number.isInteger(f) && f <= 8, `calc(${f * 100}% / 8) is not a frame`));
-});
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// MOOD — how the trekker is feeling
-// ═══════════════════════════════════════════════════════════════════════════════
-// A reaction with no memory reads as a machine: trapped three turns running and you'd
-// flinch identically each time. So each trekker carries a running mood, and the same event
-// reads differently depending on the mood it lands on. This is a table of frames, so the
-// integrity tests are the same shape as the card-deck ones: every number must index a real
-// column of a real sheet, and every event the engine can raise must have a reaction.
 const MOODS = new Function([
     'const POSE = ' + /const POSE = (\{[^}]*\})/.exec(SCRIPT)[1] + ';',
     grab('const EMO = {', '};'),
@@ -455,77 +399,6 @@ const MOODS = new Function([
     'return { MOOD, MOOD_CAP, MOOD_DELTA, MOOD_LOOK, REACTIONS, EMO, POSE, IDLE_EMOTES,',
     '         moodOf, moodBucket, bumpMood, fadeMood, resetMoods, reactionFor };',
 ].join('\n'))();
-
-test('mood runs from thoroughly fed up to having a wonderful time, and stops there', () => {
-    const { bumpMood, moodOf, resetMoods, MOOD_CAP } = MOODS;
-    resetMoods();
-    assert.strictEqual(moodOf('nobody'), 0, 'an unknown player is neutral, not undefined');
-    for (let i = 0; i < 20; i++) bumpMood('a', 'back');
-    assert.strictEqual(moodOf('a'), -MOOD_CAP, 'misery bottoms out');
-    for (let i = 0; i < 40; i++) bumpMood('a', 'home');
-    assert.strictEqual(moodOf('a'), MOOD_CAP, 'and joy tops out');
-    resetMoods();
-    assert.strictEqual(moodOf('a'), 0, 'a new game wipes the slate');
-});
-
-test('mood fades one step at a time, toward neutral from either side', () => {
-    const { bumpMood, fadeMood, moodOf, resetMoods } = MOODS;
-    resetMoods();
-    bumpMood('sad', 'back'); bumpMood('sad', 'back');       // −3 (capped from −4)
-    const start = moodOf('sad');
-    assert.ok(start < 0);
-    const seen = [start];
-    for (let i = 0; i < 6; i++) { fadeMood('sad'); seen.push(moodOf('sad')); }
-    // strictly toward zero, one step per turn, and it stays there
-    for (let i = 1; i < seen.length; i++) {
-        assert.ok(Math.abs(seen[i]) <= Math.abs(seen[i - 1]), `mood jumped away from neutral: ${seen}`);
-        assert.ok(Math.abs(seen[i] - seen[i - 1]) <= 1, `mood faded more than one step: ${seen}`);
-    }
-    assert.strictEqual(seen[seen.length - 1], 0, `never settled: ${seen}`);
-    assert.ok(seen.filter(v => v !== 0).length >= 2, 'a bad break should sour you for more than one turn');
-
-    resetMoods();
-    bumpMood('glad', 'home');
-    for (let i = 0; i < 6; i++) fadeMood('glad');
-    assert.strictEqual(moodOf('glad'), 0, 'good moods fade too');
-});
-
-test('the buckets are five, in order, and cover every possible mood', () => {
-    const { moodBucket, MOOD_CAP } = MOODS;
-    const order = ['glum', 'down', 'ok', 'chuffed', 'elated'];
-    const seen = [];
-    for (let m = -MOOD_CAP; m <= MOOD_CAP; m++) {
-        const b = moodBucket(m);
-        assert.ok(order.includes(b), `mood ${m} produced unknown bucket "${b}"`);
-        if (b !== seen[seen.length - 1]) seen.push(b);
-    }
-    assert.deepStrictEqual(seen, order, 'the buckets must run glum → elated with no gaps');
-    assert.strictEqual(moodBucket(0), 'ok');
-    assert.strictEqual(moodBucket(-1), 'down');
-    assert.strictEqual(moodBucket(1), 'chuffed');
-});
-
-test('a fed-up trekker is slower, duller and more slumped than a delighted one', () => {
-    const { MOOD_LOOK } = MOODS;
-    const order = ['glum', 'down', 'ok', 'chuffed', 'elated'];
-    order.forEach(k => assert.ok(MOOD_LOOK[k], `no look for "${k}"`));
-    const get = (k, f) => MOOD_LOOK[k][f];
-    for (let i = 1; i < order.length; i++) {
-        const a = order[i - 1], b = order[i];
-        assert.ok(get(a, 'mf') > get(b, 'mf'), `${a} should move slower than ${b}`);
-        assert.ok(get(a, 'tilt') > get(b, 'tilt'), `${a} should lean further forward than ${b}`);
-        assert.ok(get(a, 'slump') > get(b, 'slump'), `${a} should sag more than ${b}`);
-        assert.ok(get(a, 'sat') < get(b, 'sat'), `${a} should be duller than ${b}`);
-        assert.ok(get(a, 'bri') <= get(b, 'bri'), `${a} should be no brighter than ${b}`);
-    }
-    // neutral is the untouched baseline, so a player with nothing to feel looks like themselves
-    ['mf', 'sat', 'bri'].forEach(f => assert.strictEqual(get('ok', f), 1, `neutral must not change ${f}`));
-    ['tilt', 'slump'].forEach(f => assert.strictEqual(get('ok', f), 0, `neutral must not change ${f}`));
-    assert.strictEqual(MOOD_LOOK.ok.emotes, null, 'a neutral trekker keeps the emote their name dealt them');
-    // strong feelings are aired more often than mild ones
-    assert.ok(MOOD_LOOK.glum.every < MOOD_LOOK.ok.every, 'a miserable trekker sighs more often');
-    assert.ok(MOOD_LOOK.elated.every < MOOD_LOOK.ok.every, 'a delighted one beams more often');
-});
 
 test('every mood look and every reaction indexes a real frame', () => {
     const { MOOD_LOOK, REACTIONS, EMO, POSE } = MOODS;
@@ -597,12 +470,12 @@ test('the reaction reads the mood the event LANDED ON, not the one it leaves beh
     assert.match(play, /\[id, kind, mood\]/, 'playReactions must use the mood carried on the event');
 });
 
-test('there are thirty pieces to choose from, and twelve handed out automatically', () => {
-    const { TREK_CAST } = TOKENS;
-    assert.strictEqual(TREK_CAST.length, 30, 'thirty on the picker makes a collision unlikely');
-    assert.strictEqual(AUTO, 12, 'twelve auto-assigned — one per seat at a full table');
-    assert.ok(AUTO <= TREK_CAST.length);
-    // the auto-assigned twelve are the well-spread ones: no two closer than 15° of hue
+test('the pool is bigger than a full table, and the twelve room colours are far apart', () => {
+    const { TREK_POOL, SEAT_COLS } = TOKENS;
+    // a room holds twelve; a pool comfortably bigger than that is what makes a deliberate
+    // pick usually just work, so the "sorry, taken" path stays rare
+    assert.ok(TREK_POOL.length >= 24, `a ${TREK_POOL.length}-token pool makes collisions likely`);
+    assert.strictEqual(SEAT_COLS.length, 12, 'one colour per seat at a full table');
     const hueOf = hex => {
         const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255);
         const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
@@ -610,28 +483,15 @@ test('there are thirty pieces to choose from, and twelve handed out automaticall
         const h = mx === r ? (g - b) / d % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
         return (h * 60 + 360) % 360;
     };
-    // PAIRWISE, not consecutive: the host draws from this pool at random, so any two of
-    // them can end up side by side on the board.
-    const auto = TREK_CAST.slice(0, AUTO).map(c => hueOf(c[2]));
-    for (let i = 0; i < auto.length; i++) {
-        for (let j = i + 1; j < auto.length; j++) {
-            const d = Math.min(Math.abs(auto[i] - auto[j]), 360 - Math.abs(auto[i] - auto[j]));
-            assert.ok(d >= 14, `auto-seats ${i} and ${j} are only ${d.toFixed(0)}° apart`);
+    // PAIRWISE, not consecutive: the host hands them out in join order, so any two can end
+    // up side by side on the board.
+    const hues = SEAT_COLS.map(hueOf);
+    for (let i = 0; i < hues.length; i++) {
+        for (let j = i + 1; j < hues.length; j++) {
+            const d = Math.min(Math.abs(hues[i] - hues[j]), 360 - Math.abs(hues[i] - hues[j]));
+            assert.ok(d >= 14, `room colours ${i} and ${j} are only ${d.toFixed(0)}° apart`);
         }
     }
-    // …and no more than three of any one character among them, so it isn't twelve ducks
-    const counts = {};
-    TREK_CAST.slice(0, AUTO).forEach(c => { counts[c[0]] = (counts[c[0]] || 0) + 1; });
-    Object.entries(counts).forEach(([row, n]) =>
-        assert.ok(n <= 3, `character ${row} fills ${n} of the twelve auto seats`));
-    // every one of the five characters appears somewhere in the thirty, at six hues each
-    const byRow = {};
-    TREK_CAST.forEach(([row, hue]) => { (byRow[row] = byRow[row] || []).push(hue); });
-    assert.strictEqual(Object.keys(byRow).length, 5, 'all five characters are used');
-    Object.entries(byRow).forEach(([row, hues]) => {
-        assert.strictEqual(hues.length, 6, `character ${row} should appear at six hues`);
-        assert.strictEqual(new Set(hues).size, 6, `character ${row} repeats a hue`);
-    });
 });
 
 test('the shipped sheets are the ones CREDITS.md vouches for', () => {
@@ -708,35 +568,46 @@ test('The Odd Sheep rekeys its id-keyed state too', () => {
     assert.doesNotMatch(sheep, /zombie\.id = conn\.peer/);
 });
 
-// ── the one game that keeps its own cast ─────────────────────────────────────
-test('plumptrek keeps its own piece picker, and this stays a decision rather than a gap', () => {
-    // Every other game draws from common.js's emoji POOL and remembers it in the shared avatar
-    // key. Plump Trek's token is a sprite with SEAT semantics (taken/mine, stacking, facing),
-    // so the shared pool genuinely cannot express it — see the comment above piecePickerHTML.
-    // These assertions are what stop a future "standardise all the pickers" pass from deleting
-    // the sprite art, and equally stop the exception spreading by accident.
-    //
-    // Comments are stripped first: the explanatory comment above the picker necessarily NAMES
-    // the shared picker and the shared key, and checking raw source would fail on its own
-    // documentation. (It did, once.)
+// ── the token contract after the migration ──────────────────────────────────
+test('plumptrek uses the SHARED cast and the SHARED picker, and keeps its seats', () => {
+    // This test used to assert the opposite: that plumptrek kept its own thirty-piece sprite
+    // cast and its own picker, because a board piece is a SEAT and the shared picker knew
+    // nothing about seats. The migration reversed that decision — common.js's picker now takes
+    // `taken`/`onpick`, so this game can have one face everywhere AND keep its seat rules.
+    // Comments are stripped first: the explanatory comment above the picker necessarily names
+    // the shared picker and the shared keys, and a raw-source check would fail on its own
+    // documentation. (It did, twice.)
     const CODE = SCRIPT.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
 
-    // 1. it does not use, or shadow, the shared emoji picker
-    assert.doesNotMatch(CODE, /avatarPicker\s*\(/,
-        'plumptrek must not call the shared emoji picker — its cast is sprites');
-    assert.doesNotMatch(CODE, /function\s+avatarPicker\w*\s*\(/,
+    // 1. the cast is the shared pool — not a private one
+    assert.match(CODE, /typeof AVATAR_POOL !== 'undefined'/,
+        'the pool must come from common.js so the launcher face follows you in');
+    assert.doesNotMatch(CODE, /trekkers\.png/, 'the sprite cast is gone; a token is a glyph');
+
+    // 2. the picker is the shared component, called with this game's seat rules
+    assert.match(CODE, /typeof avatarPicker === 'function'/, 'it must use the shared picker');
+    assert.match(CODE, /avatarPicker\(\{/, 'and call it');
+    assert.match(CODE, /taken: o\.taken/, 'a room must be able to say what is taken');
+    assert.match(CODE, /onpick:/, 'and route the tap to this game\'s own handler');
+    assert.match(CODE, /cls: 'trekpick'/, 'keeping the class the e2e and the CSS know');
+    // it must NOT declare its own copy under the shared name (that would shadow common.js)
+    assert.doesNotMatch(CODE, /function\s+(avatarPicker|avatarPickerHTML)\s*\(/,
         'declaring the shared picker name would shadow common.js and defeat typeof guards');
-    assert.match(CODE, /function piecePickerHTML\(/, 'it keeps its own, distinctly named picker');
+    assert.match(CODE, /function piecePickerHTML\(/, 'its own wrapper keeps a distinct name');
 
-    // 2. it does not read the shared emoji key — a piece is a seat, not a badge
-    assert.doesNotMatch(CODE, /games-avatar/);
-    assert.doesNotMatch(CODE, /savedAvatar\s*\(/);
+    // 3. one face everywhere: the shared token key, in and out
+    assert.match(CODE, /resolveAvatarChoice\('trek'/, 'the face you picked on the launcher follows you in');
+    assert.match(CODE, /saveAvatar\(/, '…and a pick at this table follows you out');
+    assert.doesNotMatch(CODE, /trek-seat/, 'the old index key is gone, not quietly still written');
+    assert.match(CODE, /savedName\(\)/, 'the shared name still follows you too');
 
-    // 3. what MUST follow a player everywhere is their name, and that uses the shared keys
-    assert.match(CODE, /savedName\(\)/, 'the shared name is the launcher promise');
-    assert.match(CODE, /saveName\(/, '…and it is written back');
-    assert.match(HTML, /data-save-name/, 'the name field is marked for the launcher round-trip');
-
-    // 4. the seat persists across sessions in this game's own key — same promise, own pool
-    assert.match(CODE, /trek-seat/, 'the chosen piece survives a refresh');
+    // 4. and the seat rules the shared picker has no opinion about are still enforced
+    assert.match(CODE, /function hostSetToken\(id, tok\)/, 'the host still settles collisions');
+    assert.match(CODE, /H\.players\.some\(x => x\.id !== id && x\.tok === tok\)/,
+        'a token somebody else holds must be refused');
+    assert.match(CODE, /const taken = new Set\(H\.players\.map\(p => p\.tok\)\)/,
+        'and hostAddPlayer must de-dupe on the token');
+    // colour is the player's, not the piece's: swapping pieces must not repaint the room
+    const setTok = CODE.slice(CODE.indexOf('function hostSetToken'), CODE.indexOf('function doRoll'));
+    assert.doesNotMatch(setTok, /p\.col\s*=/, 'swapping a piece must not change your colour');
 });

@@ -178,6 +178,110 @@ There is no emoji avatar any more; the sprite is the piece. Full reference:
 
 ---
 
+## MIGRATION — the pieces become the shared tokens (DONE)
+
+The decision above ("this game keeps its own cast") is **being reversed**, deliberately: a
+player should be one face across all twenty-eight games, and a launcher that asks for your
+face once should not be silently ignored by one of them.
+
+What makes the reversal affordable is a fact that was not obvious until it was measured: **the
+mood system is almost entirely CSS, not sprite art.** `MOOD_LOOK` already expresses feeling as
+tempo (`mf`), tilt, slump, saturation and brightness — all applied to the token element, none
+of it depending on which frame the sheet is showing. Only two things are genuinely sprite-bound:
+
+| Sprite-bound | Replaced by |
+|---|---|
+| 9 pose columns (idle / walk_a / walk_b / jump / hit / duck / front / climb_a / climb_b) | shared **token states** (posture presets, `common.js`) + a transform-based travel |
+| 5 characters × 6 hue rotations = the 30-piece cast | the shared **`AVATAR_POOL`** (54 tokens), sampled 12 at a time |
+
+Everything else survives untouched, and that is most of what the game is:
+
+- the **mood gradient** (`glum → down → ok → chuffed → elated`) with its tempo/tilt/slump/filter;
+- **stacking** in a pile (`tokenScale` / `tokenCols` / `tokenStep` are token-agnostic layout maths);
+- **facing** (a mirror, not a frame);
+- **reactions** — the `sprites/emotes.png` balloons are sibling elements and stay;
+- the seat rules: **taken/mine**, the host settling collisions, `AUTO_SEATS`.
+
+### What changes
+
+1. **Cast**: `TREK_CAST` (30 `[row, hue, colour]`) → `AVATAR_POOL`. `taken` becomes a *set of
+   tokens* rather than a set of indices. The lobby picker becomes `common.js`'s `avatarPicker`
+   with the new `taken` / `onpick` options, so the crossed-out-a-taken-piece behaviour is kept
+   and everyone else inherits it for free.
+2. **Storage**: `trek-seat` (an index) → the shared `games-avatar`. An old `trek-seat` is
+   ignored rather than remapped — indices meant nothing once the cast changes.
+3. **Colour**: a piece no longer carries its own hue (a fox is not a colour). A player gets a
+   colour from the room, the way every other game does it, and it stays on the rail chip and
+   the disc/pawn base — so "your colour" is still consistent within a game.
+4. **Travel**: the walk cycle (two frames stepped with `step-end`) → a trundle: a stride tilt
+   plus a two-beat bob over exactly the travel duration, mirrored by facing. This is the one
+   real aesthetic loss and it should be argued about with a screenshot, not in the abstract.
+5. **Poses → states**: `POSE.jump/hit/duck/front/climb` become `tk-shocked` / `tk-cross` /
+   `tk-gutted` / `calm` (scale up) / `tk-strain`, which is precisely what the shared state list
+   was designed for.
+6. **`trekkerHTML`** becomes a token + state; **`miniTrekHTML`** stops wrapping a sprite (it
+   already wears the shared state as of this commit).
+
+### Acceptance checks, in order
+
+1. `unit/plumptrek.test.js` — the cast tests (30 unique pieces, hues spread, `AUTO_SEATS`
+   spaced) are replaced by: every seat is a member of `AVATAR_POOL`; a taken token is never
+   offered twice; `castOf` is gone and nothing reads `--row`/`--hue` any more.
+2. `tests/plumptrek.e2e.spec.js` (34 cases) must stay green **without weakening any of them** —
+   the seat-picker, refresh, and rejoin cases are the ones that matter.
+3. Layout measured at 1280×720 and 1920×1080: a 12-high pile must not overflow its square, and
+   a lone token must stay readable at sofa distance (the whole point of the sprite was that it
+   read from six feet away — that has to be re-measured, not assumed).
+4. Playtest: a full simulated game to the podium, watching the rail across all five moods.
+
+### What actually happened
+
+All six steps landed. Four things differed from this spec once the code was in front of me:
+
+1. **`AUTO_SEATS` was deleted rather than ported.** It existed so the host could deal from a
+   well-spread twelve when thirty pieces were only five characters × six hues, where three
+   near-identical monsters was a real risk. Fifty-odd *different* animals need no such
+   curation: any free token is already distinct. The unit test that measured hue spread now
+   measures the twelve **room colours**, which is where the spread still matters.
+2. **Colour moved from the piece to the player.** The old model gave a seat a colour, so
+   swapping pieces repainted you — which was the point when hue WAS the identity. With animals
+   it is not, so a colour is assigned by join order, first-unused, and swapping a piece leaves
+   it alone. The e2e that asserted "swapping changes your colour" now asserts the stronger,
+   truthful thing: swapping changes the piece and your colour is still yours.
+3. **The picker swaps taken tokens out instead of crossing them out.** A lobby showing twelve
+   live faces beats one showing forty-two with six dead. The e2e now asserts the offer (no cell
+   is somebody else's token) rather than the decoration.
+4. **`.rx` had to learn to let a posed state move.** `.trk.rx { animation: none }` silences the
+   idle so a held pose is not fought by it — which also silenced the shared `tk-strain` loop.
+   Three `!important` re-assertions put the pose's own motion back on top.
+
+Verified: unit 332/332 (the cast tests rewritten for the token model; the harness now loads the
+real `AVATAR_POOL` from common.js, because in Node the game's twelve-item fallback would have
+quietly satisfied "the pool is bigger than a table"), plumptrek e2e 34/34, contrast 1/1, smoke,
+home-screen contract, lobby-rejoin 2/2, phone-host-room 2/2, connection battery 2/2.
+Board geometry measured at 1920×1080: a twelve-token tower is **112px in a 91px square with
+zero side spill — byte-identical to the sprite version**, which is the check that matters,
+because the pile maths is the part that could not be re-derived by eye.
+
+---
+
+**~~So this is the one game that does NOT use common.js's shared emoji pool.~~ SUPERSEDED** —
+the migration below reversed it, and the section is kept only so the reasoning is on the record.
+It argued that a piece is a sprite with seat semantics, so a 54-emoji pool could not express it.
+Three of those claims turned out to be wrong or affordable:
+
+- the mood system, which was the load-bearing part, is **CSS, not sprite art** (tempo, tilt,
+  slump, saturation) and never cared which frame was showing;
+- "a piece is a seat" was true, but the *picker* is what needed to know it — common.js's now
+  takes `taken`/`onpick`, so the shared component can serve a board game after all;
+- the sprite's replacement cost is a walk cycle (now a trundle) and nine pose frames (now the
+  shared token states plus two local motions).
+
+What survived the reversal, unchanged: the seat rules, the five-bucket mood gradient, the pile
+maths, the emote balloons, and the name following you between games.
+
+---
+
 ## MIGRATION — the pieces become the shared tokens (agreed, next)
 
 The decision above ("this game keeps its own cast") is **being reversed**, deliberately: a
