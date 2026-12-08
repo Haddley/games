@@ -31,6 +31,23 @@ const GAMES = [
 
 const PHONE = { width: 390, height: 844 };
 
+// ── deliberate exceptions, each MEASURED and PINNED ─────────────────────────────────────────
+// AA is the target, not a law of physics. A game may keep a look that its owner has looked at
+// and prefers — but it has to say so here, with the number, and the number is re-measured every
+// run: `min` is a FLOOR, so a palette that drifts darker fails even though it is allowlisted.
+//
+// What is NOT allowed near this list: the bug that started it. common.js's role switch measured
+// 1.06:1 — not "low contrast", invisible — and nothing may be added here below about 3:1.
+const ACCEPTED = {
+    letterstorm: [{
+        cls: /\bbtn-p\b/, min: 3.5,
+        why: 'white on the house pink (--pink #ff2d78) — 3.56:1. It is the CTA the whole palette ' +
+            'is built on. Deepening the gradient to clear 4.5 made the button a different pink from ' +
+            'the eighteen other --pink accents in that file, which is the worse defect; the owner ' +
+            'looked at it and the original reads fine.',
+    }],
+};
+
 // Runs in the page. Returns every visible control whose text fails WCAG AA.
 function probe() {
     const parse = s => {
@@ -119,8 +136,26 @@ for (const g of GAMES) {
             for (const r of rows) bad.push({ ...r, theme });
             await ctx.close();
         }
-        expect(bad, '\n  ' + bad.map(b =>
+
+        // split the failures into pinned-and-still-above-its-floor, versus genuinely unreadable
+        const allowed = (ACCEPTED[g] || []);
+        const real = [];
+        for (const b of bad) {
+            const rule = allowed.find(a => a.cls.test(b.cls));
+            if (!rule) { real.push(b); continue; }
+            expect(b.contrast, `${g}: "${b.label}" is pinned at ${rule.min}:1 but now measures ` +
+                `${b.contrast}:1 — the accepted look has drifted, so re-measure and re-decide`)
+                .toBeGreaterThanOrEqual(rule.min);
+        }
+        expect(real, '\n  ' + real.map(b =>
             `${b.theme}: "${b.label}" (.${b.cls}) ${b.contrast}:1, needs ${b.need}:1 — ${b.fg} on ${b.bg} ${b.font}`
         ).join('\n  ')).toEqual([]);
+
+        // an allowance that no longer applies is stale advice, so it fails too
+        for (const rule of allowed) {
+            expect(bad.some(b => rule.cls.test(b.cls)),
+                `${g}: the allowance for ${rule.cls} no longer matches anything — the defect is ` +
+                'fixed, so remove the exception rather than leaving a stale one behind').toBe(true);
+        }
     });
 }

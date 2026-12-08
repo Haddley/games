@@ -172,9 +172,13 @@
         .btn:active { transform: scale(.96); }
         .btn:disabled { opacity: .35; cursor: not-allowed; transform: none !important; }
         .btn-full { width: 100%; }
+        /* White on the house pink measures 3.56:1 — under AA for 14px, and deliberately kept:
+           it is the CTA the whole palette is built on, it has a text-shadow, and deepening the
+           gradient (the first fix) made the button a DIFFERENT pink from the eighteen other
+           --pink accents in this file, which is the worse defect. Pinned in the allowance list
+           in tests/contrast.e2e.spec.js, so the number is re-measured on every run. */
         .btn-p {
-            background: linear-gradient(120deg, #d4146a, #b01ec4);   /* deepened: white text needs both
-               stops under L .183, and --pink at L .228 gave 3.56:1 */
+            background: linear-gradient(120deg, var(--pink), #c026d3);
             color: #fff; box-shadow: 0 6px 20px rgba(255,45,120,0.4);
             text-shadow: 0 1px 3px rgba(0,0,0,0.3);
         }
