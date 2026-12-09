@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo mode — every game, playing itself</title>
+<style>
+  body { margin:0; background:#0d0a12; color:#f4eede; font:15px/1.6 'Nunito', system-ui, sans-serif; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 26px 20px 70px; }
+  h1 { font-size: 1.05rem; letter-spacing:.16em; text-transform:uppercase; margin:0 0 6px; }
+  h2 { font-size:.78rem; letter-spacing:.14em; text-transform:uppercase; color:#c9a227;
+        margin: 26px 0 10px; border-bottom:1px solid rgba(201,162,39,.25); padding-bottom:6px; }
+  p.sub { color:#8f8676; font-size:.85rem; margin:0 0 18px; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { display:flex; align-items:baseline; gap:10px; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.05); flex-wrap:wrap; }
+  li b { min-width: 190px; font-size:.92rem; letter-spacing:.04em; }
+  li .n { color:#8f8676; font-size:.8rem; flex:1; }
+  li .lk { margin-left:auto; display:flex; gap:8px; }
+  a { color:#c9a227; text-decoration:none; font-size:.82rem; border:1px solid rgba(201,162,39,.35);
+       padding:4px 10px; border-radius:8px; white-space:nowrap; }
+  a:hover { background:rgba(201,162,39,.12); }
+  code { font-family:'JetBrains Mono',monospace; font-size:.8em; color:#c9a227; }
+  .box { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);
+          border-radius:12px; padding:14px 16px; margin:14px 0 22px; }
+  .box p { margin:6px 0; font-size:.85rem; color:#cfc6b6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Demo mode — every game, playing itself</h1>
+  <p class="sub">Append <code>?mode=tvsimulation</code> (big screen) or
+  <code>?mode=playersimulation</code> (a phone) to any game and it plays itself with bots.
+  No phones, no room code, no second device. <code>?mode=simulation</code> is an alias for the TV
+  view, and <code>&amp;players=N</code> sets the size of the fake room (each game clamps it to its
+  own limits).</p>
+
+  <div class="box">
+    <p><b>The static server</b> must be running from the repo root, because the games load
+    <code>common.js</code>, <code>p2p.js</code> and their fonts as real files:</p>
+    <p><code>python3 -m http.server 8231 --bind 127.0.0.1</code></p>
+    <p>then open <code>http://127.0.0.1:8231/demo.html</code> — this page.</p>
+  </div>
+
+  <h2>Built this stretch</h2>
+  <ul>
+      <li><b>BIGMOUTH</b> <span class="n">two people, one prompt</span><span class="lk"><a href="bigmouth.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="bigmouth.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>SPLITSVILLE</b> <span class="n">make the room disagree</span><span class="lk"><a href="splitsville.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="splitsville.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>GLOSSARY</b> <span class="n">one invented word, three rounds</span><span class="lk"><a href="glossary.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="glossary.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>FAUXGALLERY</b> <span class="n">draw it badly, title it beautifully</span><span class="lk"><a href="fauxgallery.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="fauxgallery.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>CHOREWARS</b> <span class="n">co-op: one shared clock</span><span class="lk"><a href="chorewars.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="chorewars.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+  </ul>
+
+  <h2>The rest of the shelf</h2>
+  <ul>
+      <li><b>BEST GUESS</b><span class="lk"><a href="bestguess.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="bestguess.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>FULL HOUSE BINGO</b><span class="lk"><a href="bingo.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="bingo.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>BLACKJACK</b><span class="lk"><a href="blackjack.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="blackjack.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>BROKEN PENCIL</b><span class="lk"><a href="brokenpencil.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="brokenpencil.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>BUZZIN'</b><span class="lk"><a href="buzzin.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="buzzin.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>CATEGORY CLASH</b><span class="lk"><a href="categoryclash.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="categoryclash.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>CORNER THE MARKET</b><span class="lk"><a href="cornerthemarket.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="cornerthemarket.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>DOODLE PARTY</b><span class="lk"><a href="doodleparty.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="doodleparty.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>FAMILY TRIVIA</b><span class="lk"><a href="familytrivia.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="familytrivia.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>FIBBERS!</b><span class="lk"><a href="fibbers.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="fibbers.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>GO FISH</b><span class="lk"><a href="gofish.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="gofish.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>GOING, GOING, GONE!</b><span class="lk"><a href="goinggone.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="goinggone.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>HERD MIND</b><span class="lk"><a href="herdmind.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="herdmind.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>I DOUBT IT</b><span class="lk"><a href="idoubtit.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="idoubtit.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>KINGS CORNER</b><span class="lk"><a href="kingscorner.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="kingscorner.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>LAST CARD</b><span class="lk"><a href="lastcard.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="lastcard.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>THE LAST LAUGH</b><span class="lk"><a href="lastlaugh.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="lastlaugh.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>LETTER STORM</b><span class="lk"><a href="letterstorm.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="letterstorm.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>LIAR'S DICE</b><span class="lk"><a href="liarsdice.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="liarsdice.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>MOONLIGHT VILLAGE</b><span class="lk"><a href="moonlightvillage.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="moonlightvillage.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>THE ODD SHEEP</b><span class="lk"><a href="oddsheep.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="oddsheep.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>PLUMP TREK</b><span class="lk"><a href="plumptrek.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="plumptrek.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>ROCK PAPER SCISSORS SHOWDOWN</b><span class="lk"><a href="rockpaperscissors.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="rockpaperscissors.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+      <li><b>TIC TAC TOE - MULTIPLAYER</b><span class="lk"><a href="ticktacktoe.html?mode=tvsimulation&players=5" target="_blank">📺 TV view</a> <a href="ticktacktoe.html?mode=playersimulation&players=4" target="_blank">📱 phone view</a></span></li>
+  </ul>
+
+  <p class="sub" style="margin-top:26px">Notes: most games loop (they restart after the final
+  screen), so you can leave one running as a screensaver. <code>goinggone</code> also takes
+  <code>&amp;lots=</code> and <code>&amp;rounds=</code>; <code>oddsheep</code> accepts
+  <code>playersimulation</code> only. Press any key or tap to unlock audio — browsers block sound
+  until the page is touched.</p>
+</div>
+</body>
+</html>
