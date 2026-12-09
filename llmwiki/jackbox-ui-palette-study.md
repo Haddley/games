@@ -85,3 +85,43 @@ colours from accent hexes can still choose a bad one.
 
 `refs/jackbox/manifest.tsv` records, for every file: appid, title, filename and the Steam URL it
 came from — so the next session can open them by name instead of by number.
+
+---
+
+## Applied (what the numbers produced)
+
+`scripts/vibrancy.js` now generates, for each game, a **luminance-targeted** field in that game's
+own hue (solved by binary search — HSL lightness is *not* luminance: 46% is a dark crimson for red
+and a bright olive for yellow, which is exactly the bug the first pass shipped), a wider acid
+accent, and chunky hard-shadow controls.
+
+Measured before → after, same method, TV home screen at 1280×720:
+
+| | before | after | reference set |
+|---|---|---|---|
+| mean luminance | 17–38 | **74–83** | 111 average (dim titles 43–58) |
+| dominant colour's share | 40–63% of a near-black | **21–42% of a saturated colour** | 21.7% |
+| dominant colour's saturation | 0.26–0.80 | **0.70–0.80** | 0.50 |
+
+So the *shape* of the reference recipe is now present — one saturated colour owning a third of the
+frame — while sitting at the bottom of its luminance band on purpose, because white labels must
+still clear AA on it. Two games are untouched by design: `chorewars` (222, paper) and
+`fauxgallery` (108, gallery wall) were already inside the reference range, and `oddsheep` declares
+no accent hue to build a field from.
+
+### Two mistakes worth remembering
+
+1. **A blanket "ghost buttons need a dark patch" rule was added and reverted within one audit.** It
+   fixed the light-label case the contrast test caught and broke the games whose ghost text is
+   *dark* — 7 failures replaced 1. Ghost fills vary too much per game to override from outside.
+2. **The real fix was calibration plus one game's own CSS.** The failing button in `familytrivia`
+   sat on a *translucent card*, so brightening the page raised the card under a light label
+   (4.3:1). Calibrating the field to luminance 88 and giving that game's `.btn-g` a fill solid
+   enough to own its own contrast cleared it. The audit then passed 30/30 in both palettes.
+
+### What is still unjudged
+
+Whether it *looks* right. The measurements say "saturated field at a third of frame, 2.5–4×
+brighter than before, text still legally readable". They do not say whether a crimson field suits
+`bigmouth` or whether the acid accent is too strong on `letterstorm`. That is the first job for a
+session that can see, and `refs/jackbox/` is already populated for the comparison.
