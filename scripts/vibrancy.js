@@ -118,7 +118,7 @@ function block(accents) {
 /* Measured from the reference party-game UIs: a saturated field covering 15–25% of frame at
    lightness ~36%, one acid accent around 5%, and a dark ink for outlines. Hues are this game's
    own accents, so it keeps its identity. */
-body {
+body:not(.day) {
     background:
         radial-gradient(52% 42% at 12% 0%, ${acid}${ACID_A}, transparent 60%),
         radial-gradient(42% 38% at 96% 100%, ${acid2}6b, transparent 62%),
@@ -150,12 +150,35 @@ body {
     box-shadow: 0 8px 0 ${ink}59, 0 18px 40px rgba(0,0,0,.42) !important;
 }
 h1, h2, .slbl, .tag, .stage-name { letter-spacing: .06em !important; }
+/* small print, on its own scrim: the footer falls in the bright corner of the field, where a
+   bright link and a soft accent collide */
+body:not(.day) .foot, body:not(.day) .legend {
+    background: rgba(10,7,16,.84) !important; border-radius: 16px !important;
+    padding: 14px 16px !important;
+}
+/* the launcher's surfaces (no-ops inside a game: those classes do not exist there) */
+.stage { background: linear-gradient(155deg, ${top}cc, ${field2}ee) !important;
+    border-width: 3px !important; border-color: ${ink}66 !important;
+    box-shadow: 0 10px 0 ${ink}59, 0 26px 60px rgba(0,0,0,.45) !important; }
+a.play { border: 3px solid ${ink} !important; box-shadow: 0 7px 0 ${ink} !important; }
+.rail a.game, .profile, .rolewrap .role-card, #face-panel, .searchrow input, .mutebtn {
+    border-width: 3px !important; border-color: ${ink}40 !important;
+    box-shadow: 0 5px 0 ${ink}33 !important;
+}
+.rail a.game[aria-current="true"] { border-color: var(--gold) !important;
+    box-shadow: 0 7px 0 ${ink}, 0 0 34px rgba(255,201,60,.35) !important; }
 ${MARK_END}`;
 }
 
 const dry = process.argv.includes('--dry');
-const files = fs.readdirSync(ROOT).filter(f => f.endsWith('.html') &&
-    !['index.html', 'moodgrid.html', 'trailer.html', 'demo.html', 'bmc.html'].includes(f));
+// Explicit filenames bypass the game sweep's exclusions and the light-game gate: the launcher and
+// the reference pages are not games and are not measured by the same sweep, but they are the first
+// thing anyone sees, so they get the same field.
+const explicit = process.argv.slice(2).filter(a => !a.startsWith('--'));
+const files = explicit.length
+    ? explicit.map(f => f.endsWith('.html') ? f : f + '.html')
+    : fs.readdirSync(ROOT).filter(f => f.endsWith('.html') &&
+        !['index.html', 'moodgrid.html', 'trailer.html', 'demo.html', 'bmc.html'].includes(f));
 
 const touched = [], skipped = [];
 for (const f of files) {
@@ -166,9 +189,17 @@ for (const f of files) {
         s = s.slice(0, s.indexOf(MARK_START)) + s.slice(s.indexOf(MARK_END) + MARK_END.length);
     }
     const lumi = MEASURED[f.replace('.html', '')];
-    if (lumi !== undefined && lumi >= BRIGHT_ENOUGH) { skipped.push(f + ` (light: ${lumi}/255, left alone)`); continue; }
+    if (!explicit.length && lumi !== undefined && lumi >= BRIGHT_ENOUGH) {
+        skipped.push(f + ` (light: ${lumi}/255, left alone)`); continue;
+    }
     const css = (s.match(/<style>[\s\S]*?<\/style>/) || [''])[0];
-    const accents = accentsOf(css);
+    let accents = accentsOf(css);
+    if (accents.length < 1 && explicit.length) {
+        // a page that declares no named accents (the dev/reference pages use bare hexes) can still
+        // be given a field by name, so it is not a special case inside this script
+        const h = Number(process.env.VIBE_HUE);
+        if (Number.isFinite(h)) accents = [{ hex: hsl(h, 70, 55), h, s: 70, l: 55 }];
+    }
     if (accents.length < 1) { skipped.push(f + ' (no accent colour to build from)'); continue; }
     if (!css) { skipped.push(f + ' (no style block)'); continue; }
     const out = s.replace('</style>', block(accents) + '\n    </style>');
