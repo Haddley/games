@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five new games — trailer</title>
+<style>
+  body { margin: 0; background: #0d0a12; color: #f4eede; font: 15px/1.6 'Nunito', system-ui, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 26px 20px 60px; }
+  h1 { font-size: 1.05rem; letter-spacing: .16em; text-transform: uppercase; margin: 0 0 4px; }
+  p.sub { color: #8f8676; font-size: .85rem; margin: 0 0 20px; }
+  video { width: 100%; border-radius: 12px; background: #000; box-shadow: 0 18px 48px rgba(0,0,0,.6); }
+  ol { padding-left: 20px; }
+  li { margin: 10px 0; color: #cfc6b6; }
+  li b { color: #f4eede; }
+  li span { color: #8f8676; }
+  code { font-family: 'JetBrains Mono', monospace; font-size: .82em; color: #c9a227; }
+  a { color: #c9a227; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Five new games — trailer</h1>
+  <p class="sub">63 seconds. Recorded from the games themselves running in a browser (their own
+  simulations, not mock-ups), cut by <code>scripts/record-trailer.js</code>. No audio: the
+  games are silent in a headless capture.</p>
+
+  <video src="trailers/new-games-trailer.mp4" controls autoplay loop playsinline></video>
+
+  <ol>
+    <li><b>BIGMOUTH</b> <span>— two people, one prompt, and the room votes without knowing who
+        wrote what. The clip is the head-to-head reveal.</span></li>
+    <li><b>SPLITSVILLE</b> <span>— fill the blank, then make the room disagree: you score for
+        landing as close to a 50/50 split as possible.</span></li>
+    <li><b>GLOSSARY</b> <span>— invented words, three linked rounds: definition, then synonym,
+        then a sentence, each built on the last winner.</span></li>
+    <li><b>FAUXGALLERY</b> <span>— draw it badly, title it beautifully. The reveal is the real
+        catalogue title hiding among the room's lies.</span></li>
+    <li><b>CHOREWARS</b> <span>— co-operative: one shared clock, three chores at once, nobody
+        wins. The relay can only be done by talking.</span></li>
+  </ol>
+
+  <p class="sub">Also shipped this stretch: <code>moodgrid.html</code> (a reference sheet for the
+  shared token states) and Plumptrek's pieces, which are now the same tokens as every other game.</p>
+  <p class="sub">Re-record it: <code>node scripts/record-trailer.js</code> (add
+  <code>TRAILER_REUSE=1</code> to reuse existing clips). Needs the static server on :8231 and
+  <code>ffmpeg</code> on the PATH.</p>
+</div>
+</body>
+</html>
