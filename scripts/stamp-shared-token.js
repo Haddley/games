@@ -40,11 +40,6 @@ function digest() {
     return h.digest('hex').slice(0, 16);
 }
 
-function shortHash() {
-    try { return execSync('git rev-parse --short HEAD', { cwd: ROOT }).toString().trim(); }
-    catch (_) { return 'dev'; }                       // no git: still produce a usable token
-}
-
 function today() {
     const d = new Date();
     return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -60,8 +55,13 @@ const digestNow = digest();
 let prevRecord = null;
 try { prevRecord = JSON.parse(fs.readFileSync(RECORD, 'utf8')); } catch (_) {}
 const unchanged = !!(prevRecord && prevRecord.token && prevRecord.digest === digestNow);
+// THE TOKEN COMES FROM THE CONTENT, NOT FROM git. It used to be date + short-sha, which has a
+// silent hole: edit a shared script and stamp it twice before committing, and the sha has not
+// moved, so the token does not change — every browser keeps the old copy while the digest guard
+// (which compares the record to the files) stays green. Deriving it from the digest instead means
+// any byte of change produces a new token, whatever git thinks.
 const nextToken = process.argv[2]
-    || (unchanged ? prevRecord.token : `${today()}-${shortHash()}`);
+    || (unchanged ? prevRecord.token : `${today()}-${digestNow.slice(0, 7)}`);
 const record = { token: nextToken, digest: digestNow, files: SHARED };
 
 // rewrite every page that loads a shared script

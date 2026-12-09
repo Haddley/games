@@ -569,6 +569,65 @@ function toggleTheme() {
     saveTheme(day ? 'day' : 'dark');
 }
 
+// ─── Reading + comfort preferences (shared, like the name and the face) ────────
+// LARGE TEXT: scales rem-based type by ~18%. Honest limitation, deliberately written down:
+// the big-screen layouts size their type in `vmin` so it scales with the television instead of
+// the browser, and those do not move. This helps on a phone, which is where the words are
+// small. It is one root class, so any game can opt a specific rule out with `html.text-lg`.
+// CALM: kills animation, transitions and flashing. Not the same as prefers-reduced-motion
+// (which is the OS telling us); this is a person choosing a calmer game, and it also flips the
+// game code's own motion checks by making `redactedMotion()` true.
+function savedTextSize() { try { return localStorage.getItem('games-textsize') === 'lg' ? 'lg' : 'md'; } catch (_) { return 'md'; } }
+function saveTextSize(v) { try { localStorage.setItem('games-textsize', v === 'lg' ? 'lg' : 'md'); } catch (_) {} }
+function savedCalm() { try { return localStorage.getItem('games-calm') === '1'; } catch (_) { return false; } }
+function saveCalm(on) { try { localStorage.setItem('games-calm', on ? '1' : '0'); } catch (_) {} }
+
+function _ensureComfortStyle() {
+    if (typeof document === 'undefined' || document.getElementById('comfort-style')) return;
+    const st = document.createElement('style');
+    st.id = 'comfort-style';
+    st.textContent = `
+html.text-lg { font-size: 118%; }
+/* CALM: no movement, no flashing. Iteration-count 1 rather than 0 so an element that animates
+   itself INTO view still arrives (it just arrives instantly) instead of being left invisible. */
+html.calm *, html.calm *::before, html.calm *::after {
+    animation-duration: .001s !important; animation-iteration-count: 1 !important;
+    transition-duration: .001s !important; transition-delay: 0s !important;
+}
+html.calm { scroll-behavior: auto !important; }`;
+    document.head.appendChild(st);
+}
+function applyTextSize() {
+    if (typeof document === 'undefined') return;
+    _ensureComfortStyle();
+    const lg = savedTextSize() === 'lg';
+    document.documentElement.classList.toggle('text-lg', lg);
+    const b = document.getElementById('textsize-btn');
+    if (b) { b.textContent = lg ? 'A⁺' : 'Aa'; b.setAttribute('aria-pressed', lg ? 'true' : 'false'); }
+}
+function toggleTextSize() {
+    saveTextSize(savedTextSize() === 'lg' ? 'md' : 'lg');
+    applyTextSize();
+    // a couple of games cache rendered HTML; a render() where one exists keeps them truthful
+    if (typeof render === 'function') { try { render(); } catch (_) {} }
+}
+function applyCalm() {
+    if (typeof document === 'undefined') return;
+    _ensureComfortStyle();
+    const on = savedCalm();
+    // live, so a mid-session toggle reaches the code paths that guard on REDUCED (particles,
+    // confetti, flourishes) instead of only the CSS ones
+    REDUCED = _osReducedMotion() || on;
+    document.documentElement.classList.toggle('calm', on);
+    const b = document.getElementById('calm-btn');
+    if (b) { b.textContent = on ? '😌' : '🧘'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+}
+function toggleCalm() {
+    saveCalm(!savedCalm());
+    applyCalm();
+    if (typeof render === 'function') { try { render(); } catch (_) {} }
+}
+
 // ─── Unified control strip (mounts itself on every page) ───────────────────────
 // One fixed top-right vertical strip — ⛶ fullscreen, 🌙 day/night, 🎵 music, 🔊 sound
 // — so every game AND index.html carry the same controls in the same place (the
@@ -634,8 +693,12 @@ function mountControls() {
     host.id = 'game-controls'; host.classList.remove('audio-togs');
     // prepend in reverse so the final order is: fullscreen, day/night, [music, sound]
     host.insertBefore(_mkCtrlBtn('theme-btn', 'Toggle day/night mode', savedTheme() === 'day' ? '🌙' : '☀️', toggleTheme), host.firstChild);
+    host.insertBefore(_mkCtrlBtn('calm-btn', 'Calm mode — no animation or flashing', savedCalm() ? '😌' : '🧘', toggleCalm), host.firstChild);
+    host.insertBefore(_mkCtrlBtn('textsize-btn', 'Larger text', savedTextSize() === 'lg' ? 'A⁺' : 'Aa', toggleTextSize), host.firstChild);
     host.insertBefore(_mkCtrlBtn('btn-fullscreen', 'Fullscreen', '⛶', toggleFullscreen), host.firstChild);
     applySavedTheme();
+    applyTextSize();
+    applyCalm();
     _syncFsBtn();
     if (_netKnown) setNetState(_netState);      // path was already known before the strip existed
     document.addEventListener('fullscreenchange', _syncFsBtn);
@@ -1509,9 +1572,17 @@ function shuffle(a) {
 }
 // `prefers-reduced-motion` — every decorative JS effect and the stylesheet's own
 // animations gate on this.
-const REDUCED = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+// REduced-DUCED motion: the OS says so, OR a person picked calm mode. Games already guard
+// their particles and flourishes on REDUCED, so calm mode reaches them without a single edit.
+let REDUCED = typeof window !== 'undefined' && _osReducedMotion();
+function _osReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch (_) { return false; }
+}
 if (typeof document !== 'undefined') {
     _wireNameSave();
+    applyTextSize();          // early: it changes layout, so it must not wait for the control strip
+    applyCalm();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountControls);
     else mountControls();
 }
