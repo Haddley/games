@@ -133,6 +133,60 @@ test('every launcher card points at a game that exists and loads', async ({ page
     }
 });
 
+test('the launcher opens as a Big screen: no name asked for, and nothing stored', async ({ browser }) => {
+    // A first visit is a television. It is the safest default (nothing is assumed about you),
+    // it is the order every game's home screen already uses, and it is the one role that needs
+    // nothing typed. The "You" strip is hidden for it — a big screen has no name and no face —
+    // and the default is a STARTING POINT, not a choice: writing it to storage would silently
+    // re-arrange the home screen of every game for a device that has said nothing yet.
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto('/index.html', { waitUntil: 'load' });
+    await page.waitForTimeout(400);
+
+    const first = await page.evaluate(() => ({
+        role: window.effectiveRole(),
+        stored: localStorage.getItem('games-role'),
+        hidden: document.getElementById('profile-strip').hidden,
+        visible: !!document.getElementById('profile-strip').offsetParent,
+        on: [...document.querySelectorAll('.role-seg button.on')].map(b => b.textContent.trim()),
+        // the profile strip must sit BELOW the device switch, not above it
+        order: [...document.querySelectorAll('body > *')].map(e => e.id || e.className).filter(Boolean),
+    }));
+    expect(first.role, 'a first visit is a big screen').toBe('tv');
+    expect(first.stored, 'and that is not written down as a choice').toBeNull();
+    expect(first.hidden, 'the You strip starts hidden').toBe(true);
+    expect(first.visible, 'and is really not on screen').toBe(false);
+    expect(first.on, 'the switch shows Big screen as the current device').toEqual(['📺 Big screen']);
+    expect(first.order.indexOf('role-slot'), 'the device switch comes first')
+        .toBeLessThan(first.order.indexOf('profile-strip'));
+
+    // choosing a phone role reveals "You" and commits the choice
+    await page.getByRole('button', { name: /Join games/ }).click();
+    await page.waitForTimeout(250);
+    const joined = await page.evaluate(() => ({
+        stored: localStorage.getItem('games-role'),
+        visible: !!document.getElementById('profile-strip').offsetParent,
+        hasName: !!document.getElementById('launcher-name'),
+        hasFace: !!document.getElementById('face-btn'),
+    }));
+    expect(joined.stored, 'a tap is what commits a role').toBe('player');
+    expect(joined.visible, 'and the You strip appears for a phone').toBe(true);
+    expect(joined.hasName && joined.hasFace, 'with the name and the face on it').toBe(true);
+    await ctx.close();
+
+    // and a stored role still wins over the default
+    const ctx2 = await browser.newContext({ viewport: { width: 900, height: 900 } });
+    await ctx2.addInitScript(() => { try { localStorage.setItem('games-role', 'phone'); } catch (e) {} });
+    const page2 = await ctx2.newPage();
+    await page2.goto('/index.html', { waitUntil: 'load' });
+    await page2.waitForTimeout(400);
+    expect(await page2.evaluate(() => window.effectiveRole()), 'a remembered role beats the default').toBe('phone');
+    expect(await page2.evaluate(() => !!document.getElementById('profile-strip').offsetParent),
+        'and a host-here device still gets its name and face').toBe(true);
+    await ctx2.close();
+});
+
 test('the launcher credits its inspirations and carries the disclaimer', async ({ page }) => {
     await page.goto('/index.html', { waitUntil: 'load' });
     const inspo = await page.locator('.inspo').count();

@@ -105,6 +105,7 @@
         .facebtn { font-size: 1.35rem; line-height: 1; background: var(--s2); color: var(--text);
             border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; cursor: pointer; }
         .facebtn[aria-expanded="true"] { border-color: var(--gold); }
+        .profile[hidden] { display: none; }
         #face-panel { max-width: 760px; margin: 0 auto 14px; padding: 10px 12px; background: var(--surface);
             border: 1px solid var(--border); border-radius: 14px; }
         #face-panel .avtok { width: 100%; max-width: 44px; aspect-ratio: 1; display: flex; align-items: center;
@@ -133,13 +134,17 @@
 <body>
     <h1>GAME NIGHT</h1>
     <p class="sub">multiplayer browser games — no installs, phones as controllers</p>
-    <div class="profile">
+    <div class="rolewrap" id="role-slot"></div>
+    <!-- "You" comes after the device switch, and is HIDDEN while this device is a Big screen:
+         a television has no name and no face, and asking it for both before it knows what it is
+         was the wrong way round. (It starts hidden so a first visit — which defaults to Big
+         screen — never flashes the strip before render() decides.) -->
+    <div class="profile" id="profile-strip" hidden>
         <label class="plabel" for="launcher-name">You</label>
         <input id="launcher-name" data-save-name maxlength="16" placeholder="Your name — type it once, it follows you into every game">
         <button id="face-btn" type="button" class="facebtn" aria-expanded="false" aria-label="Choose your face" onclick="toggleFace()">🦊</button>
     </div>
     <div id="face-panel" hidden></div>
-    <div class="rolewrap" id="role-slot"></div>
     <div class="grid">
         <a class="game featured" style="--i:0" href="letterstorm.html">
             <div class="emoji">🎉</div>
@@ -323,7 +328,7 @@
         <span class="art">© 2026 Neil Haddley · licensed under the
         <a href="LICENSE">Business Source License 1.1</a> — free for personal and
         educational use; converts to Apache 2.0 on 2030-12-09.</span></p>
-    <script src="common.js?v=20261209-ac33e54"></script>
+    <script src="common.js?v=20261209-1427091"></script>
     <script>
     // The launcher's own name + face. Both are the SAME shared keys every game already reads
     // (games-name via data-save-name, games-avatar via savedAvatar/saveAvatar), so nothing is
@@ -338,20 +343,41 @@
         // is that hook. It rebuilds the role switch too: on a game page render() redraws the whole
         // home screen, which is what makes the switch show its own selection — the launcher has no
         // such redraw, so without this the switch would look inert when tapped.
+        // What this device IS, for the launcher's own purposes. A first visit is a BIG SCREEN:
+        // it is the safest default (nothing is assumed about you), it matches the order every
+        // game's home screen already uses, and it is the one role that needs nothing typed.
+        // Deliberately NOT written to storage — a default is a starting point, not a choice,
+        // and writing it would silently re-arrange the home screen of all 29 games for a
+        // device that has not said anything yet. Only a tap on the switch commits a role.
+        window.effectiveRole = function () {
+            var saved = (typeof currentRole === 'function') ? currentRole() : '';
+            return saved || 'tv';
+        };
         window.render = function () {
+            var role = window.effectiveRole();
             var btn = document.getElementById('face-btn');
             if (btn) btn.textContent = fAvatar;
+
+            // "You" is a phone idea: a big screen has no name and no face.
+            var strip = document.getElementById('profile-strip');
+            if (strip) strip.hidden = (role === 'tv');
             var panel = document.getElementById('face-panel');
+            if (role === 'tv' && panel && !panel.hidden) {
+                panel.hidden = true;
+                if (btn) btn.setAttribute('aria-expanded', 'false');
+            }
             if (panel && !panel.hidden) {
                 panel.innerHTML = (typeof avatarPicker === 'function')
                     ? avatarPicker({ store: 'games', current: fAvatar, pool: pool(), cls: 'avtok', label: '', btnCls: 'pbtn' })
                     : '';
             }
+
             var slot = document.getElementById('role-slot');
             if (slot && typeof roleSwitchHTML === 'function') {
-                slot.innerHTML = roleSwitchHTML({}) +
+                slot.innerHTML = roleSwitchHTML({ current: role }) +
                     '<div class="role-hint" style="font-size:.72rem;margin-top:8px;line-height:1.5">' +
                     'Arranges the next game you open — a TV leads with the big screen, a phone leads with hosting. ' +
+                    'A big screen needs no name or face; pick a phone role to set yours. ' +
                     'You can also change it inside any game.</div>';
             }
         };

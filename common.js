@@ -776,7 +776,11 @@ function roleSwitchHTML(opts) {
     const o = opts || {};
     if (o.hidden || typeof savedRole !== 'function') return '';
     _ensureRoleStyle();
-    const cur = currentRole();
+    // opts.current lets a page show a DEFAULT the device has not chosen yet. The launcher opens
+    // as a big screen, but that is a starting point rather than a stored choice, so it passes
+    // 'tv' here instead of writing to storage (which would re-arrange the home screen of every
+    // game for a device that has said nothing yet). Tapping a button still commits normally.
+    const cur = (o.current !== undefined) ? o.current : currentRole();
     // opts.labels lets a game keep its own vocabulary — the four card games say "table"
     // everywhere ("Join a Table", "Host a Table", "Open Table"), so a switch reading "Join
     // games" hovering over them looks like two different products. Overriding only the words
