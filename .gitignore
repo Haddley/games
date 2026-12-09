@@ -11,3 +11,7 @@ Chungus_Odyssey_2_LLM_Rebuild_Pack/
 trailers/raw/
 trailers/seg/
 trailers/*.mp4
+
+# Reference images kept locally for style comparison (never committed: they are other people's
+# art, and they are only ever MEASURED — palette/luminance numbers — never copied).
+refs/
