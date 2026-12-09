@@ -137,8 +137,9 @@
     <div class="rolewrap" id="role-slot"></div>
     <!-- "You" comes after the device switch, and is HIDDEN while this device is a Big screen:
          a television has no name and no face, and asking it for both before it knows what it is
-         was the wrong way round. (It starts hidden so a first visit — which defaults to Big
-         screen — never flashes the strip before render() decides.) -->
+         was the wrong way round. A first visit now defaults to Join games, so the strip is
+         normally up straight away; it starts hidden only to avoid a flash for the TV case,
+         which render() settles a frame later. -->
     <div class="profile" id="profile-strip" hidden>
         <label class="plabel" for="launcher-name">You</label>
         <input id="launcher-name" data-save-name maxlength="16" placeholder="Your name — type it once, it follows you into every game">
@@ -328,7 +329,7 @@
         <span class="art">© 2026 Neil Haddley · licensed under the
         <a href="LICENSE">Business Source License 1.1</a> — free for personal and
         educational use; converts to Apache 2.0 on 2030-12-09.</span></p>
-    <script src="common.js?v=20261209-1427091"></script>
+    <script src="common.js?v=20261210-8a7e55e"></script>
     <script>
     // The launcher's own name + face. Both are the SAME shared keys every game already reads
     // (games-name via data-save-name, games-avatar via savedAvatar/saveAvatar), so nothing is
@@ -343,15 +344,19 @@
         // is that hook. It rebuilds the role switch too: on a game page render() redraws the whole
         // home screen, which is what makes the switch show its own selection — the launcher has no
         // such redraw, so without this the switch would look inert when tapped.
-        // What this device IS, for the launcher's own purposes. A first visit is a BIG SCREEN:
-        // it is the safest default (nothing is assumed about you), it matches the order every
-        // game's home screen already uses, and it is the one role that needs nothing typed.
+        // What this device IS, for the launcher's own purposes. A first visit is a JOIN GAMES
+        // device: most first visits are somebody's phone, and a phone is here to play. (It was
+        // "Big screen" for a while, on the theory that it assumed least about you — but the
+        // guess was wrong about the hardware, so it asked a phone for its name before it had
+        // any use for it.)
+        //
         // Deliberately NOT written to storage — a default is a starting point, not a choice,
-        // and writing it would silently re-arrange the home screen of all 29 games for a
-        // device that has not said anything yet. Only a tap on the switch commits a role.
+        // and writing it would re-arrange the home screen of all 29 games for a device that has
+        // not said anything yet. Two things DO write it: a tap on the switch, and a ?room= link
+        // (common.js reads that as a join intent and sets 'player' before the page boots).
         window.effectiveRole = function () {
             var saved = (typeof currentRole === 'function') ? currentRole() : '';
-            return saved || 'tv';
+            return saved || 'player';
         };
         window.render = function () {
             var role = window.effectiveRole();

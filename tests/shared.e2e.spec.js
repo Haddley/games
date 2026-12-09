@@ -133,12 +133,16 @@ test('every launcher card points at a game that exists and loads', async ({ page
     }
 });
 
-test('the launcher opens as a Big screen: no name asked for, and nothing stored', async ({ browser }) => {
-    // A first visit is a television. It is the safest default (nothing is assumed about you),
-    // it is the order every game's home screen already uses, and it is the one role that needs
-    // nothing typed. The "You" strip is hidden for it — a big screen has no name and no face —
-    // and the default is a STARTING POINT, not a choice: writing it to storage would silently
-    // re-arrange the home screen of every game for a device that has said nothing yet.
+test('a new device is a phone: the launcher opens on Join games', async ({ browser }) => {
+    // Most first visits are somebody's phone, and a phone is here to play. (It defaulted to
+    // "Big screen" for a while on the theory that it assumed least about you — the guess was
+    // about the hardware, and it was wrong: it asked a phone for a name and a face before it
+    // had any use for them.)
+    //
+    // The default is still a STARTING POINT, not a choice: shown on the switch, not written to
+    // storage. Writing it would re-arrange the home screen of all 29 games for a device that has
+    // said nothing yet. Two things DO write it — a tap on the switch, and a ?room= link, which
+    // is the next test.
     const ctx = await browser.newContext({ viewport: { width: 900, height: 900 } });
     const page = await ctx.newPage();
     await page.goto('/index.html', { waitUntil: 'load' });
@@ -147,44 +151,64 @@ test('the launcher opens as a Big screen: no name asked for, and nothing stored'
     const first = await page.evaluate(() => ({
         role: window.effectiveRole(),
         stored: localStorage.getItem('games-role'),
-        hidden: document.getElementById('profile-strip').hidden,
         visible: !!document.getElementById('profile-strip').offsetParent,
         on: [...document.querySelectorAll('.role-seg button.on')].map(b => b.textContent.trim()),
         // the profile strip must sit BELOW the device switch, not above it
         order: [...document.querySelectorAll('body > *')].map(e => e.id || e.className).filter(Boolean),
     }));
-    expect(first.role, 'a first visit is a big screen').toBe('tv');
+    expect(first.role, 'a first visit is a joining device').toBe('player');
     expect(first.stored, 'and that is not written down as a choice').toBeNull();
-    expect(first.hidden, 'the You strip starts hidden').toBe(true);
-    expect(first.visible, 'and is really not on screen').toBe(false);
-    expect(first.on, 'the switch shows Big screen as the current device').toEqual(['📺 Big screen']);
-    expect(first.order.indexOf('role-slot'), 'the device switch comes first')
+    expect(first.visible, 'so the You strip is offered straight away').toBe(true);
+    expect(first.on, 'the switch shows Join games as the current device').toEqual(['📱 Join games']);
+    expect(first.order.indexOf('role-slot'), 'the device switch still comes first')
         .toBeLessThan(first.order.indexOf('profile-strip'));
 
-    // choosing a phone role reveals "You" and commits the choice
-    await page.getByRole('button', { name: /Join games/ }).click();
+    // choosing the TV role hides "You" again and commits the choice
+    await page.getByRole('button', { name: /Big screen/ }).click();
     await page.waitForTimeout(250);
-    const joined = await page.evaluate(() => ({
+    const tv = await page.evaluate(() => ({
         stored: localStorage.getItem('games-role'),
         visible: !!document.getElementById('profile-strip').offsetParent,
-        hasName: !!document.getElementById('launcher-name'),
-        hasFace: !!document.getElementById('face-btn'),
     }));
-    expect(joined.stored, 'a tap is what commits a role').toBe('player');
-    expect(joined.visible, 'and the You strip appears for a phone').toBe(true);
-    expect(joined.hasName && joined.hasFace, 'with the name and the face on it').toBe(true);
+    expect(tv.stored, 'a tap is what commits a role').toBe('tv');
+    expect(tv.visible, 'a television is not asked for a name or a face').toBe(false);
+    await ctx.close();
+});
+
+test('a ?room= link is a join intent, and it overrules a remembered role', async ({ browser }) => {
+    // Somebody handed you a code and told you to get in. There is nothing ambiguous about that,
+    // so the role is SET to player — not merely displayed. This is the one signal strong enough
+    // to overrule a device that had declared itself a TV, and it covers liarsdice's ?join= too.
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 900 } });
+    await ctx.addInitScript(() => { try { localStorage.setItem('games-role', 'tv'); } catch (e) {} });
+    const page = await ctx.newPage();
+    await page.goto('/index.html?room=ABCD', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => localStorage.getItem('games-role')),
+        'the room link rewrote the remembered role').toBe('player');
+    expect(await page.evaluate(() => window.effectiveRole())).toBe('player');
+    expect(await page.evaluate(() => !!document.getElementById('profile-strip').offsetParent),
+        'and the name and face are offered, because you are about to join').toBe(true);
     await ctx.close();
 
-    // and a stored role still wins over the default
-    const ctx2 = await browser.newContext({ viewport: { width: 900, height: 900 } });
-    await ctx2.addInitScript(() => { try { localStorage.setItem('games-role', 'phone'); } catch (e) {} });
+    // …and it does the same inside a game, before the game reads the role
+    const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx2.addInitScript(() => { try { localStorage.setItem('games-role', 'tv'); } catch (e) {} });
     const page2 = await ctx2.newPage();
-    await page2.goto('/index.html', { waitUntil: 'load' });
-    await page2.waitForTimeout(400);
-    expect(await page2.evaluate(() => window.effectiveRole()), 'a remembered role beats the default').toBe('phone');
-    expect(await page2.evaluate(() => !!document.getElementById('profile-strip').offsetParent),
-        'and a host-here device still gets its name and face').toBe(true);
+    await page2.goto('/fibbers.html?room=QWER', { waitUntil: 'domcontentloaded' });
+    await page2.waitForTimeout(600);
+    expect(await page2.evaluate(() => localStorage.getItem('games-role')),
+        'a game opened from a room link is a joining device').toBe('player');
     await ctx2.close();
+
+    // a device that simply prefers being a TV keeps that preference when no link is involved
+    const ctx3 = await browser.newContext({ viewport: { width: 900, height: 900 } });
+    await ctx3.addInitScript(() => { try { localStorage.setItem('games-role', 'tv'); } catch (e) {} });
+    const page3 = await ctx3.newPage();
+    await page3.goto('/index.html', { waitUntil: 'load' });
+    await page3.waitForTimeout(400);
+    expect(await page3.evaluate(() => window.effectiveRole()), 'no link, no reset').toBe('tv');
+    await ctx3.close();
 });
 
 test('the launcher credits its inspirations and carries the disclaimer', async ({ page }) => {

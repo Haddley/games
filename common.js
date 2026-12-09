@@ -507,6 +507,24 @@ function saveName(n) { try { localStorage.setItem('games-name', n); } catch (_) 
 // Same-origin, so the living-room laptop stays 'tv' and the pocket phone stays
 // 'player'. A hint, never a lock: never hide or disable an option on the strength of it.
 function savedRole() { try { return localStorage.getItem('games-role') || ''; } catch (_) { return ''; } }
+// A ?room= LINK IS A JOIN INTENT. Somebody handed you a code and told you to get in, so the
+// declared role is SET to 'player' — not merely displayed. Without this, a device that once
+// declared itself a TV greets a room link with a big screen it does not need, and a brand-new
+// device carries no role at all into a game it was explicitly invited to.
+//
+// Deliberately a WRITE, unlike the launcher's default (which only shows a starting point):
+// there is nothing ambiguous about being handed a room code, so this is the one signal strong
+// enough to overrule a remembered role. liarsdice spells the same param ?join=, so both count.
+(function claimJoinIntentRole() {
+    try {
+        if (typeof location === 'undefined' || typeof URLSearchParams === 'undefined') return;
+        var q = new URLSearchParams(location.search);
+        var room = (q.get('room') || q.get('join') || '').trim();
+        if (!room) return;
+        saveRole('player');
+    } catch (_) {}
+})();
+
 function saveRole(r) { try { localStorage.setItem('games-role', r); } catch (_) {} }
 
 // The player's chosen token, shared for the same reason the name is: pick a face once and
