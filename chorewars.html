@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Chorewars — one family, one day, one house that is winning</title>
+<meta name="description" content="A co-operative party game: everyone shares one clock, three hours of chores, and no chance at all. Talk your partner through the machine before six o'clock.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%23f3e6cf' width='100' height='100' rx='20'/><text x='50' y='70' font-size='50' text-anchor='middle'>🧽</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="common.js?v=20261209-ac33e54"></script><script src="fx.js?v=20261209-ac33e54"></script><script src="ambient.js?v=20261209-ac33e54"></script>
+<script src="p2p.js?v=20261209-ac33e54"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Nunito:wght@600;800;900&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+/* ═══════════ A CUTAWAY DOLL'S HOUSE, MID-COLLAPSE ═══════════
+   Wonky wallpaper, sticky-taped furniture, a hall clock with bent hands, and a to-do list in
+   biro. The clock is on screen the whole time, because in this game the clock IS the score. */
+:root{
+    --wall: #f3e6cf; --wall2: #e8d6b6; --ink: #2b2118; --ink-soft: #6f5f4b;
+    --paper: #fffdf4; --paper2: #f7efdd;
+    --red: #b3352c; --green: #2f7d4f; --gold: #c98a12; --tape: #e8d98a;
+    --line: rgba(43,33,24,.22); --sky: #4a6b7c;
+}
+body.night{
+    --wall: #2a3244; --wall2: #222a39; --ink: #f2e9d8; --ink-soft: #a9a08c;
+    --paper: #2f374a; --paper2: #38415a; --line: rgba(242,233,216,.18);
+}
+*{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body{ margin: 0; padding: 0; min-height: 100%; }
+body{
+    font-family: 'Nunito', system-ui, -apple-system, sans-serif; color: var(--ink);
+    background:
+        repeating-linear-gradient(90deg, rgba(0,0,0,.035) 0 2px, transparent 2px 22px),
+        repeating-linear-gradient(0deg, rgba(0,0,0,.02) 0 2px, transparent 2px 22px),
+        linear-gradient(175deg, var(--wall), var(--wall2));
+    background-attachment: fixed; min-height: 100vh; overflow-x: hidden;
+}
+/* a strip of wallpaper peeling in the top corner, because this house is like that */
+body::before{
+    content: ''; position: fixed; top: 0; right: 0; width: 34vw; height: 12vh; z-index: -1;
+    background: linear-gradient(200deg, var(--paper2), transparent 70%);
+    clip-path: polygon(100% 0, 100% 100%, 40% 0); opacity: .55; pointer-events: none;
+}
+.wrap{ max-width: 540px; margin: 0 auto; padding: 14px 14px 34px; }
+.top{ display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 2px 0 12px; }
+.brand{ font-family: 'Caveat', cursive; font-weight: 700; font-size: 1.9rem; letter-spacing: -.01em; }
+.brand em{ font-style: normal; color: var(--red); }
+.tag{ font-family: 'Special Elite', monospace; font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-soft); line-height: 1.45; }
+.err{ background: rgba(179,53,44,.12); border: 2px solid var(--red); color: #8d2018; border-radius: 10px; padding: 10px 12px; font-size: .88rem; font-weight: 800; margin-bottom: 10px; }
+
+/* paper cards taped to the wall */
+.card{ position: relative; background: var(--paper); border-radius: 6px; padding: 13px 14px; margin-bottom: 12px;
+    box-shadow: 0 7px 18px rgba(0,0,0,.16), inset 0 0 0 1px var(--line); transform: rotate(-.35deg); }
+.card:nth-child(even){ transform: rotate(.3deg); }
+.card::before{ content: ''; position: absolute; top: -7px; left: 50%; transform: translateX(-50%) rotate(-2deg);
+    width: 46px; height: 14px; background: var(--tape); opacity: .8; border-radius: 2px; }
+.card .tag{ color: var(--ink-soft); }
+h1,h2,h3{ font-family: 'Caveat', cursive; margin: 0; font-weight: 700; line-height: 1.05; }
+input[type=text]{ width: 100%; font-family: 'Nunito', sans-serif; font-size: 1rem; font-weight: 700;
+    padding: 12px 13px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: #2b2118; outline: none; }
+input[type=text]:focus{ border-color: var(--red); }
+.fld{ display: block; font-family: 'Special Elite', monospace; font-size: .7rem; letter-spacing: .07em;
+    text-transform: uppercase; color: var(--ink-soft); margin: 10px 0 5px; }
+
+.btn{ display: block; width: 100%; font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 1rem;
+    padding: 14px 16px; border: 2px solid var(--ink); border-radius: 11px; cursor: pointer;
+    background: var(--gold); color: #2b1a00; box-shadow: 0 4px 0 rgba(43,33,24,.45);
+    transition: transform .06s, box-shadow .06s; }
+.btn:active{ transform: translateY(3px); box-shadow: 0 1px 0 rgba(43,33,24,.45); }
+.btn:disabled{ opacity: .45; cursor: not-allowed; }
+.btn.ghost{ background: transparent; color: var(--ink); border-color: var(--line); box-shadow: none; font-weight: 800; }
+.btn.sm{ font-size: .9rem; padding: 11px 13px; }
+.btn.big{ font-size: 1.25rem; padding: 20px; }
+
+.row{ display: flex; align-items: center; gap: 9px; padding: 5px 0; }
+.row .av{ width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;
+    background: rgba(43,33,24,.08); border-radius: 8px; flex-shrink: 0; }
+.row .nm{ flex: 1; font-weight: 800; font-size: .95rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sc{ font-family: 'Special Elite', monospace; font-size: .84rem; color: var(--ink-soft); }
+.wait{ text-align: center; color: var(--ink-soft); font-weight: 800; font-size: .9rem; padding: 10px 0; }
+.dots::after{ content: ''; animation: dots 1.2s steps(4, end) infinite; }
+@keyframes dots{ 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
+
+/* ── the clock: the score, the pressure, and the whole point ── */
+.clock{ display: flex; align-items: center; gap: 10px; justify-content: center;
+    font-family: 'Special Elite', monospace; }
+.clock .face{ font-size: 1.9rem; letter-spacing: .06em; color: var(--ink);
+    background: var(--paper2); border: 3px solid var(--ink); border-radius: 12px; padding: 4px 14px;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.4), 0 4px 0 rgba(43,33,24,.25); }
+.clock .lbl{ font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
+.clock.flash .face{ animation: clockFlash .5s ease-out; }
+@keyframes clockFlash{ 0%{ transform: scale(1.14); } 100%{ transform: scale(1); } }
+
+.timer{ display: flex; align-items: center; gap: 10px; margin: 0 0 11px; }
+.timer .tb{ flex: 1; height: 9px; border-radius: 6px; background: rgba(43,33,24,.16); overflow: hidden; }
+.timer .tb i{ display: block; height: 100%; background: linear-gradient(90deg, var(--green), var(--gold));
+    transition: width .2s linear; }
+.timer.low .tb i{ background: linear-gradient(90deg, var(--gold), var(--red)); }
+.timer .tn{ font-family: 'Special Elite', monospace; font-size: .95rem; min-width: 2.4em; text-align: right; }
+
+/* ── chores on the phone ── */
+.toolrow{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.tool{ font-size: 2.2rem; padding: 18px 8px; border-radius: 14px; border: 3px solid var(--line);
+    background: var(--paper2); color: var(--ink); cursor: pointer; font-family: inherit; }
+.tool b{ display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; margin-top: 4px; color: var(--ink-soft); }
+.tool:active{ transform: scale(.97); }
+.tool.right{ border-color: var(--green); background: #e7f6ec; }
+.tool.wrong{ border-color: var(--red); background: #fdecea; animation: shake .3s; }
+@keyframes shake{ 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+.manual{ font-family: 'Caveat', cursive; font-size: 1.35rem; line-height: 1.45; }
+.manual li{ margin-bottom: 7px; }
+.manual li.done{ text-decoration: line-through; color: var(--ink-soft); }
+.manual li.now{ font-weight: 700; color: var(--red); }
+.bins{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.bin{ padding: 14px 6px; border-radius: 12px; border: 3px solid var(--line); background: var(--paper2);
+    font-family: inherit; font-weight: 900; font-size: .78rem; color: var(--ink); cursor: pointer; }
+.bin:active{ transform: scale(.97); }
+.item{ font-family: 'Caveat', cursive; font-size: 1.7rem; text-align: center; padding: 16px 8px;
+    background: var(--paper2); border: 2px dashed var(--line); border-radius: 12px; min-height: 84px;
+    display: flex; align-items: center; justify-content: center; }
+.holdbar{ height: 34px; border-radius: 10px; background: rgba(43,33,24,.16); overflow: hidden;
+    border: 3px solid var(--line); margin: 12px 0; }
+.holdbar i{ display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--green), var(--gold)); transition: width .1s linear; }
+.cheer{ font-size: 1.6rem; padding: 18px; }
+.spark{ text-align: center; font-size: 2.4rem; }
+
+/* ── the TV ── */
+.tv{ position: fixed; inset: 0; display: flex; flex-direction: column; padding: 2.2vmin 2.6vmin; gap: 1.2vmin; }
+.tv-head{ display: flex; align-items: baseline; justify-content: space-between; gap: 2vmin; }
+.tv-title{ font-family: 'Caveat', cursive; font-size: 3.4vmin; color: var(--ink); }
+.tv-sub{ font-family: 'Special Elite', monospace; font-size: 1.6vmin; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.tv-body{ flex: 1; display: flex; gap: 2.4vmin; min-height: 0; }
+.tv-clock{ flex: 0 0 26%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vmin; }
+.tv-clock .face{ font-family: 'Special Elite', monospace; font-size: 6.4vmin; letter-spacing: .05em; color: var(--ink);
+    background: var(--paper2); border: .5vmin solid var(--ink); border-radius: 2vmin; padding: 1.4vmin 2.6vmin;
+    box-shadow: inset 0 0 0 .35vmin rgba(255,255,255,.45), 0 1vmin 0 rgba(43,33,24,.2); }
+.tv-clock .target{ font-size: 1.7vmin; color: var(--ink-soft); letter-spacing: .1em; text-transform: uppercase; }
+.tv-clock .barwrap{ width: 100%; height: 1.2vmin; background: rgba(43,33,24,.16); border-radius: 1vmin; overflow: hidden; }
+.tv-clock .barwrap i{ display: block; height: 100%; background: linear-gradient(90deg, var(--green), var(--gold)); }
+.tv-chores{ flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(24vmin, 1fr)); gap: 1.6vmin; align-content: start; min-width: 0; }
+.tv-chore{ background: var(--paper); border-radius: 1.2vmin; padding: 1.6vmin 1.8vmin; box-shadow: 0 1vmin 2.4vmin rgba(0,0,0,.14), inset 0 0 0 1px var(--line); }
+.tv-chore.done{ outline: .4vmin solid var(--green); }
+.tv-chore .ci{ font-size: 3.2vmin; }
+.tv-chore .cn{ font-family: 'Caveat', cursive; font-size: 2.6vmin; line-height: 1.1; margin: .4vmin 0 .8vmin; }
+.tv-chore .cwho{ font-size: 1.6vmin; color: var(--ink-soft); }
+.tv-chore .cprog{ margin-top: 1vmin; height: 1vmin; background: rgba(43,33,24,.14); border-radius: 1vmin; overflow: hidden; }
+.tv-chore .cprog i{ display: block; height: 100%; background: var(--green); transition: width .2s; }
+.tv-chore .cdelta{ font-family: 'Special Elite', monospace; font-size: 1.6vmin; margin-top: .8vmin; }
+.tv-note{ font-family: 'Special Elite', monospace; font-size: 1.8vmin; color: var(--ink-soft); text-align: center; }
+.tv-verdict{ flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; }
+.tv-verdict .vrank{ font-family: 'Caveat', cursive; font-size: 8vmin; color: var(--red); text-align: center; line-height: 1; }
+.tv-verdict .vline{ font-family: 'Special Elite', monospace; font-size: 2.4vmin; color: var(--ink); }
+.tv-awards{ display: flex; gap: 1.6vmin; flex-wrap: wrap; justify-content: center; }
+.award{ background: var(--paper); border-radius: 1vmin; padding: 1.2vmin 1.8vmin; text-align: center;
+    box-shadow: 0 1vmin 2vmin rgba(0,0,0,.12), inset 0 0 0 1px var(--line); min-width: 20vmin; }
+.award .ae{ font-size: 3vmin; } .award .at{ font-family: 'Special Elite', monospace; font-size: 1.4vmin; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-soft); }
+.award .an{ font-weight: 900; font-size: 2vmin; }
+
+#confetti-cv{ position: fixed; inset: 0; pointer-events: none; z-index: 60; display: none; }
+#sound-togs{ position: fixed; top: 10px; right: 10px; z-index: 70; display: flex; gap: 6px; }
+#sound-togs button{ width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line);
+    background: rgba(255,255,255,.55); color: var(--ink); font-size: 1rem; cursor: pointer; }
+#sound-togs button.off{ opacity: .35; filter: grayscale(1); }
+@media (max-width: 760px){ .tv{ position: static; padding: 10px; } .tv-body{ flex-direction: column; } .tv-clock{ flex: none; } }
+@media (prefers-reduced-motion: reduce){ .card, .dots::after, .tool.wrong{ transform: none; animation: none; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<canvas id="confetti-cv"></canvas>
+<div id="sound-togs">
+    <button id="tog-music" title="Music on/off" onclick="toggleMusic()">🎵</button>
+    <button id="tog-sfx" title="Sound effects on/off" onclick="toggleSfx()">🔊</button>
+</div>
+<script>typeof mountScene === 'function' && mountScene('art');</script>
+<script>
+'use strict';
+
+const CONFETTI_COLS = ['#c98a12', '#2f7d4f', '#b3352c', '#f3e6cf'];
+
+// ═══════════════════════════════════════════════════════════════
+// THE CLOCK — start, target, and every number that moves it.
+// One shared score is the whole engine of this game, so the arithmetic lives in
+// pure functions that can be tested without a browser.
+// ═══════════════════════════════════════════════════════════════
+const CLOCK_START = 8 * 60;        // 08:00
+const CLOCK_TARGET = 18 * 60;      // 18:00 — six o'clock, when the day ends wherever it is
+const HOURS = [
+    { name: 'Morning', chores: 'the easy ones' },
+    { name: 'The Long Afternoon', chores: 'the ones nobody wants' },
+    { name: 'Evening, Somehow', chores: 'the last of it' }
+];
+const CHORE_SECS = 75, PLAN_SECS = 25, HOURLY_MS = 9000, REVEAL_MS = 7000;
+const RELAY_DONE = 120, RELAY_MISS = -15, RELAY_MISS_CAP = -90;
+const BIN_RIGHT = 15, BIN_WRONG = -20, BIN_WRONG_CAP = -80;
+const HOLD_DONE = 80, HOLD_RESET = -25, HOLD_RESET_CAP = -60, HOLD_NEED = 100;
+// PENALTIES ARE CAPPED PER CHORE. Uncapped, one chore could eat the whole day: a hold that
+// keeps slipping cost -25 a slip, and a room full of people letting go drained eight hours in
+// one hour. A capped penalty still stings, and the hour's damage stays bounded, which is what
+// keeps the day recoverable — a co-op game that cannot be recovered from in hour one is not a
+// game, it is a punishment.
+const CHEER_EACH = 6, CHEER_CAP = 30, CHEER_COOLDOWN = 1800;
+
+function fmtClock(mins) {
+    const m = Math.max(0, Math.round(mins));
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+// how full the day is, 0…1 (used for the bar under the clock)
+function dayFrac(mins) { return Math.max(0, Math.min(1, (mins - CLOCK_START) / (CLOCK_TARGET - CLOCK_START))); }
+// Finishing the manual is what pays; every fumble along the way costs. A half-read manual is
+// worth nothing but its mistakes, which is the whole co-op lesson.
+function relayPoints(correctSteps, wrongPresses, totalSteps) {
+    const complete = correctSteps >= totalSteps;
+    const cost = Math.max(RELAY_MISS_CAP, (wrongPresses || 0) * RELAY_MISS);
+    return (complete ? RELAY_DONE : 0) + cost;
+}
+function binsPoints(right, wrong) {
+    const cost = Math.max(BIN_WRONG_CAP, (wrong || 0) * BIN_WRONG);
+    return (right || 0) * BIN_RIGHT + cost;
+}
+function holdPoints(done, resets) {
+    const cost = Math.max(HOLD_RESET_CAP, (resets || 0) * HOLD_RESET);
+    return (done ? HOLD_DONE : 0) + cost;
+}
+function cheerPoints(n) { return Math.min(CHEER_CAP, n * CHEER_EACH); }
+function verdictFor(mins) {
+    if (mins >= CLOCK_TARGET) return { rank: 'Suspiciously Functional', line: 'The house is clean and everyone is frightened.' };
+    if (mins >= 16 * 60) return { rank: 'Family of the Year', line: 'A nearly normal household. Somebody will ruin it tomorrow.' };
+    if (mins >= 13 * 60) return { rank: 'Survived the Day', line: 'The bins went out. The rest is between you and God.' };
+    if (mins > CLOCK_START) return { rank: 'A House, Barely', line: 'It is still standing. Nobody agrees it is clean.' };
+    return { rank: 'Evicted', line: 'The house won. It was never a fair fight.' };
+}
+
+// ── the seating plan: who does what, as a pure function ──
+// Chores need one or two people. Greedily fill with the two-person chores (they are the fun
+// ones) and top up with the solo one, so every roster size has something for everybody; anyone
+// left over becomes a Backup, which is a real job (cheering) rather than a bench.
+function seatPlan(n) {
+    const plan = [];
+    let left = Math.max(0, Math.min(n, 8));
+    while (left >= 2) { plan.push('relay'); left -= 2; if (left >= 2) { plan.push('hold'); left -= 2; } }
+    if (left >= 1) plan.push('bins');
+    if (plan.length === 0) plan.push('bins');
+    const seats = plan.reduce((s, k) => s + (k === 'bins' ? 1 : 2), 0);
+    return { plan, seats, backups: Math.max(0, n - seats) };
+}
+
+const CHORE_META = {
+    relay: { icon: '📖', name: 'The Relay', need: 2, blurb: 'one reads, one presses' },
+    bins:  { icon: '🗑️', name: 'The Drawer of Shame', need: 1, blurb: 'sort it, quickly' },
+    hold:  { icon: '🤝', name: 'The Standoff', need: 2, blurb: 'hold on together' }
+};
+
+// ═══════════════════════════════════════════════════════════════
+// CONTENT — tools for the manual, items for the bins
+// ═══════════════════════════════════════════════════════════════
+// Four tools, always the same four, each with a face the operator can see and a NAME only the
+// manual-holder gets. The gap between them is the game: the description is the only bridge.
+const TOOLS = [
+    { icon: '🧽', held: 'the soft one',      manual: 'the soapy one that goes soft when you squeeze it' },
+    { icon: '🧴', held: 'the squirter',      manual: 'the one that squirts and then you regret the floor' },
+    { icon: '🧹', held: 'the tall one',      manual: 'the tall bristly one you have to lean' },
+    { icon: '🧺', held: 'the basket',        manual: 'the one you fill and then abandon on the stairs' }
+];
+const CHORES = {
+    relay: [
+        'Cleaning the window in the hall',
+        'Getting the thing off the ceiling',
+        'The under-sink incident',
+        'Wiping the thing that beeps'
+    ],
+    bins: ['Sorting the Drawer of Shame', 'The bin bag audit', 'Clearing the shelf of cables'],
+    hold: ['Holding the shelf up', 'Keeping the door shut', 'The towel rail standoff']
+};
+// Items and the bin they belong in: 0, 1 or 2. Some are a joke you have to know the family for;
+// every item has exactly one intended answer, and the last two of a hand are always the silly
+// ones, because that is where the comedy lands.
+const BIN_SETS = [
+    { cats: ['Recycling', 'Sins', 'Dad’s Drawer'], items: [
+        { t: 'a cereal box, flattened', bin: 0 }, { t: 'a phone bill from 2011', bin: 2 },
+        { t: 'the truth about the hamster', bin: 1 }, { t: 'a jar with one olive left', bin: 0 },
+        { t: 'a charger for nothing', bin: 2 }, { t: 'a promise you made in 2019', bin: 1 },
+        { t: 'three batteries, one good', bin: 2 }, { t: 'a card from someone called Bev', bin: 1 } ] },
+    { cats: ['Washing', 'Filing', 'The Tip'], items: [
+        { t: 'a sock with no partner', bin: 0 }, { t: 'a warranty for a kettle', bin: 1 },
+        { t: 'a broken hoverboard', bin: 2 }, { t: 'a school jumper, tiny', bin: 0 },
+        { t: 'the receipt for the receipt', bin: 1 }, { t: 'a chair missing a leg', bin: 2 },
+        { t: 'something damp', bin: 0 }, { t: 'a form asking for a form', bin: 1 } ] },
+    { cats: ['Keep', 'Bin', 'Ask Mum'], items: [
+        { t: 'a rock from a good day', bin: 0 }, { t: 'a dried-out pen', bin: 1 },
+        { t: 'the spare key to a house you sold', bin: 2 }, { t: 'a photo of nobody', bin: 0 },
+        { t: 'a plastic bag of plastic bags', bin: 2 }, { t: 'a lid with no pot', bin: 1 },
+        { t: 'a birthday card, unsigned', bin: 2 }, { t: 'a spoon from a hotel', bin: 0 } ] }
+];
+
+// ── audio (ambient.js profile) ──
+const AMBIENT_CHORDS = [[146.83, 196.00, 246.94], [130.81, 174.61, 220.00], [110.00, 164.81, 220.00], [123.47, 185.00, 246.94]];
+let musicOn = localStorage.getItem('cw-music') !== '0';
+let sfxOn = localStorage.getItem('cw-sfx') !== '0';
+function playTone(f, d, type, vol) { if (!sfxOn) return; try { tone(f, d, type || 'sine', 0, vol == null ? 0.2 : vol); } catch (e) {} }
+function sJoin() { playTone(523, .09, 'triangle', .18); setTimeout(() => playTone(784, .12, 'triangle', .16), 70); }
+function sTick() { playTone(1244, .04, 'square', .07); }
+function sGood() { playTone(659, .09, 'triangle', .18); setTimeout(() => playTone(988, .12, 'triangle', .16), 60); }
+function sBad() { playTone(196, .16, 'square', .16); setTimeout(() => playTone(147, .2, 'square', .14), 90); }
+function sChore() { [523, 659, 784].forEach((f, i) => setTimeout(() => playTone(f, .14, 'triangle', .16), i * 80)); }
+function sWin() { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, .2, 'sine', .18), i * 95)); }
+function sLose() { [392, 330, 262, 196].forEach((f, i) => setTimeout(() => playTone(f, .26, 'triangle', .17), i * 150)); }
+function toggleMusic() { musicOn = !musicOn; localStorage.setItem('cw-music', musicOn ? '1' : '0');
+    const b = $id('tog-music'); if (b) b.classList.toggle('off', !musicOn); if (musicOn) startPad(); else stopPad(); }
+function toggleSfx() { sfxOn = !sfxOn; localStorage.setItem('cw-sfx', sfxOn ? '1' : '0');
+    const b = $id('tog-sfx'); if (b) b.classList.toggle('off', !sfxOn); }
+function unlockAudio() { try { ac(); if (musicOn) startPad(); } catch (e) {} }
+
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+const PFX = 'CHORE-';
+const MAX_PLAYERS = 8, MIN_PLAYERS = 3;
+const AVATARS = (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : ['🦊','🐼','🦁','🐸','🐙','🦄'];
+
+let peer = null, myId = '', myName = '', myAvatar = '', isHost = false, isTvHost = false, isViewer = false, roomCode = '';
+let hostConn = null, guestConns = {}, viewerConns = {};
+let ui = 'home', uiErr = '';
+let fName = (typeof savedName === 'function' ? savedName() : '');
+let fAvatar = (typeof resolveAvatarChoice === 'function') ? resolveAvatarChoice('cw', AVATARS) : (localStorage.getItem('cw-avatar') || AVATARS[0]);
+let fCode = '', fVCode = '';
+let D = null, vD = null;
+let drafts = {};
+function setDraft(k, v) { drafts[k] = v; }
+let _phaseTimeout = null, _clientTick = null, _vTick = null, _lastTickSec = -1, _hostTick = null;
+let simTimer = null, simMode = '';
+
+let H = {
+    phase: 'lobby',        // lobby|planner|chore|hourly|verdict
+    hour: 0,
+    clock: CLOCK_START,
+    players: [],           // {id,name,avatar,col,claimed,status}
+    slots: [],             // [{id, kind, chore, who:[ids], state}]
+    cheers: 0,
+    lastHourly: null,
+    lastVerdict: null
+};
+
+function $id(id) { return document.getElementById(id); }
+function playerBy(id) { return H.players.find(p => p.id === id); }
+function esc2(s) { return typeof esc === 'function' ? esc(s) : String(s == null ? '' : s); }
+function connectedPlayers() {
+    return typeof presentPlayers === 'function'
+        ? presentPlayers(H.players, guestConns, myId, isHost && !isTvHost)
+        : H.players.filter(p => p.id === myId || guestConns[p.id]);
+}
+function capName() { return isTvHost ? (capPlayer()?.name || null) : null; }
+function capSync(prevId) { if (!isTvHost) return; const nowCap = capPlayer()?.id || null; if (nowCap !== prevId) { broadcastLobby(); tvHostSync(); } }
+function capt() { return { tvHost: isTvHost, captain: capName() }; }
+function isCaptain() { return !!(vD && vD.tvHost && vD.captain && vD.captain === myName); }
+function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
+// A PHONE drives if it is hosting-and-playing, or if it is the captain named in its own
+// snapshot. (`canDrive` above asks the viewer's state, which a phone never has.)
+function canDriveHere() { return (isHost && !isTvHost) || !!(D && D.captain && D.captain === myName); }
+function joinURL() { return location.origin + location.pathname + '?room=' + roomCode; }
+
+function hostAddPlayer(id, name, avatar) {
+    if (H.players.find(p => p.id === id) || H.players.length >= MAX_PLAYERS) return;
+    const taken = new Set(H.players.map(p => p.avatar));
+    const av = (avatar && !taken.has(avatar)) ? avatar : (AVATARS.find(a => !taken.has(a)) || '🙂');
+    H.players.push({ id, name: String(name).slice(0, 16), avatar: av, claimed: null });
+}
+function railPlayers() { return H.players.map(p => ({ name: p.name, avatar: p.avatar, id: p.id })); }
+function lobbyMsg() {
+    return { type: 'lobby', room: roomCode, players: railPlayers(),
+        canStart: connectedPlayers().length >= MIN_PLAYERS, min: MIN_PLAYERS, max: MAX_PLAYERS, ...capt() };
+}
+function broadcastLobby() {
+    const msg = lobbyMsg();
+    broadcastPlayers(() => msg);
+    broadcastViewers({ ...msg, type: 'viewer_lobby' });
+    if (isTvHost) tvHostSync();
+}
+
+function send(conn, msg) { try { conn.send(msg); } catch (e) { console.warn('send err', e); } }
+function broadcastViewers(msg) { Object.values(viewerConns).forEach(c => send(c, msg)); }
+function broadcastPlayers(fn) {
+    H.players.forEach(p => {
+        if (p.id === myId) { if (isHost && !isTvHost) applyMsg(fn(p)); return; }
+        const c = guestConns[p.id]; if (c) send(c, fn(p));
+    });
+}
+
+// ── actions a player can take, nameable in the UI ──
+function doPledge(slotId) { sendOrHost({ type: 'pledge', slot: slotId }); }
+function pressTool(i)      { sendOrHost({ type: 'press', i }); }
+function pickBin(i)        { sendOrHost({ type: 'bin', i }); }
+function holdOn(on)        { sendOrHost({ type: 'hold', on: !!on }); }
+function sendCheer()       { sendOrHost({ type: 'cheer' }); }
+function sendOrHost(m) {
+    if (isHost && !isTvHost) { hostAction(playerBy(myId), m); return; }
+    if (hostConn) send(hostConn, m);
+}
+function guestCtl(action) {
+    if (isHost && !isTvHost) { hostCtl(action); return; }
+    if (hostConn) send(hostConn, { type: 'ctl', action });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// NET PLUMBING (the house pattern)
+// ═══════════════════════════════════════════════════════════════
+function setupGuestConn(conn) {
+    conn.on('open', () => { conn._role = null; });
+    conn.on('data', msg => {
+        if (conn._role === null && msg.type === 'join_viewer') {
+            conn._role = 'viewer'; viewerConns[conn.peer] = conn;
+            send(conn, viewerSnapshot()); return;
+        }
+        if (conn._role === null) { conn._role = 'player'; guestConns[conn.peer] = conn; }
+        const player = playerBy(conn.peer);
+        if (typeof notePresence === 'function') notePresence(player);
+        switch (msg.type) {
+            case 'join': {
+                if (typeof warnIfStale === 'function') warnIfStale(conn, msg, send);
+                const prevCap = capPlayer()?.id || null;
+                setTimeout(() => capSync(prevCap), 0);
+                const zombie = typeof claimSeat === 'function'
+                    ? claimSeat(H.players, msg, conn.peer, guestConns, H.phase === 'lobby')
+                    : H.players.find(p => msg.cid && p.cid === msg.cid && p.id !== conn.peer);
+                if (zombie) { zombie.id = conn.peer; sJoin(); }
+                else { hostAddPlayer(conn.peer, String(msg.name || 'Player').slice(0, 16), msg.avatar); sJoin(); }
+                const p2 = playerBy(conn.peer);
+                if (p2 && msg.cid) p2.cid = msg.cid;
+                if (!p2) { send(conn, lobbyMsg()); break; }
+                if (p2.avatar) send(conn, { type: 'assigned', avatar: p2.avatar });
+                if (H.phase === 'lobby') broadcastLobby();
+                else { send(conn, phaseSnapshotFor(p2)); tvHostSync(); }
+                break;
+            }
+            case 'pledge': case 'press': case 'bin': case 'hold': case 'cheer':
+                if (player) hostAction(player, msg);
+                break;
+            case 'ctl':
+                if (!isTvHost || !player || player.id !== capPlayer()?.id) break;
+                hostCtl(msg.action);
+                break;
+        }
+    });
+    conn.on('close', () => {
+        const prevCap = capPlayer()?.id || null;
+        setTimeout(() => capSync(prevCap), 0);
+        delete guestConns[conn.peer]; delete viewerConns[conn.peer];
+        if (H.phase === 'lobby') {
+            const i = H.players.findIndex(p => p.id === conn.peer);
+            if (i >= 0) { H.players.splice(i, 1); broadcastLobby(); }
+        } else {
+            // a guard on a chore who leaves mid-hour must not hold the chore open
+            hostPresenceRecheck();
+        }
+    });
+    conn.on('error', e => console.warn('conn err', e));
+}
+
+function hostCtl(action) {
+    if (action === 'start' && H.phase === 'lobby') hostStartGame();
+    else if (action === 'send' && H.phase === 'planner') { clearHostTimers(); startChores(); }
+    else if (action === 'next' && H.phase === 'hourly') { clearHostTimers(); nextHour(); }
+    else if (action === 'again' && H.phase === 'verdict') hostNewGame();
+}
+function hostPresenceRecheck() {
+    if (!isHost) return;
+    // Mid-hour, if everyone in a chore has gone, that chore simply scores what it has when the
+    // hour ends — the timer is the bound. Nothing else to force.
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ROOM + JOIN
+// ═══════════════════════════════════════════════════════════════
+function makeRoom(onOpen) {
+    if (typeof forgetRoom === 'function') forgetRoom();
+    roomCode = makeRoomCode();
+    peer = hostPeer(PFX + roomCode, {
+        onOpen: id => { myId = id; isHost = true; if (typeof watchPresence === 'function') watchPresence(hostPresenceRecheck); onOpen(); },
+        onConnection: conn => setupGuestConn(conn),
+        onFatalError: e => {
+            uiErr = 'Connection error: ' + e.message;
+            isHost = false; isTvHost = false;
+            document.body.classList.remove('viewer-mode');
+            ui = 'home'; render();
+        }
+    });
+}
+function hostGame(name) {
+    if (typeof saveRole === 'function') saveRole('phone');
+    myName = (name || '').trim().slice(0, 16) || 'Host';
+    myAvatar = fAvatar || AVATARS[0];
+    saveName(myName); localStorage.setItem('cw-avatar', myAvatar);
+    uiErr = ''; ui = 'creating'; render();
+    makeRoom(() => { hostAddPlayer(myId, myName, myAvatar); ui = 'lobby_h'; render(); unlockAudio(); });
+}
+function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
+    uiErr = ''; ui = 'creating'; render();
+    makeRoom(() => { isTvHost = true; ui = 'viewer'; document.body.classList.add('viewer-mode'); tvHostSync(); render(); unlockAudio(); });
+}
+function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
+    myName = (name || '').trim().slice(0, 16) || 'Player';
+    myAvatar = fAvatar || AVATARS[Math.floor(Math.random() * AVATARS.length)];
+    saveName(myName); localStorage.setItem('cw-avatar', myAvatar);
+    uiErr = ''; ui = 'connecting'; render();
+    let connected = false;
+    joinPeer({
+        hostFullId: PFX + code.trim().toUpperCase(), attempts: 3, delayMs: 700,
+        isConnected: () => connected,
+        onReady: (p, id, hc) => {
+            peer = p; myId = id; isHost = false; hostConn = hc;
+            hostConn.on('open', () => {
+                connected = true;
+                rememberRoom(code.trim().toUpperCase(), 'player');
+                send(hostConn, { type: 'join', cid: clientId(), build: typeof BUILD !== 'undefined' ? BUILD : null, name: myName, avatar: myAvatar });
+                if (typeof startHeartbeat === 'function') startHeartbeat(() => { try { send(hostConn, { type: 'hb' }); } catch (e) {} });
+            });
+            hostConn.on('data', msg => applyMsg(msg));
+        },
+        onLost: () => { connected = false; },
+        onGiveUp: wasIn => {
+            if (typeof forgetRoom === 'function') forgetRoom();
+            uiErr = wasIn ? 'Lost the house — tap Join to get back in.' : 'Could not reach room "' + code.toUpperCase() + '". Check the code and try again.';
+            ui = 'home'; D = null; render();
+        }
+    });
+}
+function joinAsViewer(code) {
+    isViewer = true; uiErr = ''; ui = 'connecting'; render();
+    let connected = false;
+    joinPeer({
+        hostFullId: PFX + code.trim().toUpperCase(), attempts: 2, delayMs: 600,
+        isConnected: () => connected,
+        onReady: (p, id, hc) => {
+            peer = p; myId = id; hostConn = hc;
+            hostConn.on('open', () => { connected = true; rememberRoom(code.trim().toUpperCase(), 'viewer'); send(hostConn, { type: 'join_viewer' }); });
+            hostConn.on('data', msg => applyViewerMsg(msg));
+        },
+        onLost: () => { connected = false; },
+        onGiveUp: wasIn => {
+            if (typeof forgetRoom === 'function') forgetRoom();
+            uiErr = wasIn ? 'Lost the house.' : 'Could not reach room "' + code.toUpperCase() + '".';
+            isViewer = false; vD = null; document.body.classList.remove('viewer-mode');
+            ui = 'home'; render();
+        }
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HOST FLOW — planner → chores (all at once) → hourly → ×3 → verdict
+// ═══════════════════════════════════════════════════════════════
+function clearHostTimers() {
+    clearTimeout(_phaseTimeout); _phaseTimeout = null;
+    clearInterval(_hostTick); _hostTick = null;
+}
+function hostStartGame() {
+    if (connectedPlayers().length < MIN_PLAYERS) { uiErr = 'Need at least ' + MIN_PLAYERS + ' people.'; if (ui === 'lobby_h') render(); return; }
+    clearHostTimers();
+    H.hour = 0; H.clock = CLOCK_START; H.cheers = 0;
+    H.players.forEach(p => { p.stats = { press: 0, miss: 0, bins: 0, binMiss: 0, holdDone: 0, cheers: 0, steps: 0 }; });
+    startPlanner();
+}
+
+function planSlots() {
+    const active = connectedPlayers();
+    const plan = seatPlan(active.length).plan;
+    const ids = shuffle(active.map(p => p.id));
+    let k = 0;
+    H.slots = plan.map((kind, i) => {
+        const need = CHORE_META[kind].need;
+        const who = ids.slice(k, k + need); k += need;
+        const names = CHORES[kind];
+        return { id: 's' + i, kind, chore: names[Math.floor(Math.random() * names.length)],
+                 who: who.filter(Boolean), state: null, delta: 0 };
+    });
+}
+function startPlanner() {
+    clearHostTimers();
+    planSlots();
+    H.cheers = 0;
+    H.phase = 'planner';
+    broadcastPlayers(p => plannerMsgFor(p));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : plannerMsgFor(playerBy(myId)));
+    _phaseTimeout = setTimeout(startChores, PLAN_SECS * 1000 + 900);
+}
+function plannerMsgFor(p) {
+    const mine = p ? H.slots.find(s => s.who.includes(p.id)) : null;
+    return {
+        type: 'planner', hour: H.hour + 1, hours: HOURS.length, hourName: HOURS[H.hour].name,
+        clock: H.clock, seconds: PLAN_SECS,
+        slots: H.slots.map(s => ({
+            id: s.id, kind: s.kind, name: s.chore, icon: CHORE_META[s.kind].icon,
+            blurb: CHORE_META[s.kind].blurb, need: CHORE_META[s.kind].need,
+            who: s.who.map(id => (playerBy(id) || {}).name || '?'), mine: !!(p && s.who.includes(p.id))
+        })),
+        backup: !mine, ...capt()
+    };
+}
+// Swap with whoever holds the first seat of another chore. Simple, conflict-free, and it reads
+// as "you two switch" — which is what a family actually does. If the chore you are heading to
+// is not full yet, nobody is displaced at all.
+function hostSwap(player, slotId) {
+    if (H.phase !== 'planner') return;
+    const to = H.slots.find(s => s.id === slotId);
+    const from = H.slots.find(s => s.who.includes(player.id));
+    if (!to || !from || from.id === to.id) return;
+    const need = CHORE_META[to.kind].need;
+    const displaced = to.who.length >= need ? to.who[0] : null;
+    from.who = from.who.filter(id => id !== player.id);
+    if (displaced) {
+        to.who = to.who.filter(id => id !== displaced);
+        // the displaced player takes the seat the mover just left, if their old chore still
+        // wants people; otherwise they are a Backup this hour, which is a real job (cheering)
+        if (from.who.length < CHORE_META[from.kind].need) from.who.push(displaced);
+    }
+    to.who.push(player.id);
+    broadcastPlayers(p => plannerMsgFor(p));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : plannerMsgFor(playerBy(myId)));
+}
+
+function makeChoreState(slot) {
+    if (slot.kind === 'relay') {
+        const steps = Array.from({ length: 6 }, () => Math.floor(Math.random() * TOOLS.length));
+        return { steps, step: 0, wrong: 0, done: false };
+    }
+    if (slot.kind === 'bins') {
+        const set = BIN_SETS[Math.floor(Math.random() * BIN_SETS.length)];
+        return { cats: set.cats.slice(), items: set.items.slice().sort(() => Math.random() - .5), i: 0, right: 0, wrong: 0, done: false, last: null };
+    }
+    return { pct: 0, holding: [], resets: 0, done: false };
+}
+function startChores() {
+    clearHostTimers();
+    H.phase = 'chore';
+    sChore();
+    H.slots.forEach(s => { s.state = makeChoreState(s); s.delta = 0; });
+    broadcastPlayers(p => choreMsgFor(p));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : choreMsgFor(playerBy(myId)));
+    _hostTick = setInterval(hostChoreTick, 150);
+    _phaseTimeout = setTimeout(endChores, CHORE_SECS * 1000);
+}
+function choreMsgFor(p) {
+    const base = { seconds: CHORE_SECS, clock: H.clock, hour: H.hour + 1, hours: HOURS.length, ...capt() };
+    if (!p) return { type: 'chore_begin', kind: 'backup', role: 'backup', ...base };
+    const slot = H.slots.find(s => s.who.includes(p.id));
+    if (!slot) {
+        return { type: 'chore_begin', kind: 'backup', role: 'backup',
+            chores: H.slots.map(s => ({ icon: CHORE_META[s.kind].icon, name: s.chore })), ...base };
+    }
+    const st = slot.state || {};
+    if (slot.kind === 'relay') {
+        const isManual = slot.who[0] === p.id;
+        const total = (st.steps || []).length;
+        if (isManual) {
+            return { type: 'chore_begin', kind: 'relay', role: 'manual', chore: slot.chore, total,
+                // the MANUAL: descriptions only. The operator never receives these strings.
+                manual: (st.steps || []).map(i => TOOLS[i].manual), step: st.step || 0, ...base };
+        }
+        return { type: 'chore_begin', kind: 'relay', role: 'machine', chore: slot.chore, total,
+            // the MACHINE: faces and its own names only. Never the manual's text.
+            tools: TOOLS.map(t => ({ icon: t.icon, held: t.held })), step: st.step || 0, ...base };
+    }
+    if (slot.kind === 'bins') {
+        return { type: 'chore_begin', kind: 'bins', role: 'bins', chore: slot.chore,
+            cats: st.cats || [], item: (st.items && st.items[0] ? st.items[0].t : 'nothing'), i: 0,
+            total: (st.items || []).length, right: 0, wrong: 0, ...base };
+    }
+    const partnerId = slot.who.find(id => id !== p.id);
+    return { type: 'chore_begin', kind: 'hold', role: 'hold', chore: slot.chore,
+        partner: (playerBy(partnerId) || {}).name || 'nobody', need: HOLD_NEED, pct: 0, ...base };
+}
+
+function hostChoreTick() {
+    if (H.phase !== 'chore') return;
+    let changed = false;
+    H.slots.forEach(slot => {
+        if (slot.kind !== 'hold' || !slot.state || slot.state.done) return;
+        const st = slot.state;
+        const everyoneHolding = slot.who.length > 0 && slot.who.every(id => st.holding.includes(id));
+        if (everyoneHolding) {
+            st.pct = Math.min(HOLD_NEED, st.pct + 2.6);
+            changed = true;
+            if (st.pct >= HOLD_NEED) {
+                st.done = true; slot.delta = holdPoints(true, st.resets);
+                H.players.forEach(pl => { if (slot.who.includes(pl.id) && pl.stats) pl.stats.holdDone++; });
+                sGood();
+                maybeEndChores();
+            }
+        }
+    });
+    if (changed) { broadcastPlayers(p => choreTickMsgFor(p)); broadcastViewers(viewerSnapshot()); tvHostSync(); }
+}
+function maybeEndChores() {
+    if (H.phase !== 'chore') return;
+    const all = H.slots.length > 0 && H.slots.every(s => s.state && s.state.done);
+    if (!all) return;
+    clearInterval(_hostTick); _hostTick = null;
+    clearTimeout(_phaseTimeout);
+    _phaseTimeout = setTimeout(endChores, 1200);
+}
+function choreTickMsgFor(p) {
+    if (!p) return { type: 'chore_tick', seconds: CHORE_SECS };
+    const slot = H.slots.find(s => s.who.includes(p.id));
+    const base = { type: 'chore_tick', seconds: CHORE_SECS };
+    if (!slot || !slot.state) return base;
+    const st = slot.state;
+    if (slot.kind === 'relay') return { ...base, step: st.step, done: st.done, wrong: st.wrong };
+    if (slot.kind === 'bins') {
+        const next = st.items && st.items[st.i];
+        return { ...base, i: st.i, done: st.done, right: st.right, wrong: st.wrong,
+                 item: next ? next.t : null, total: (st.items || []).length,
+                 last: st.last };            // last = {ok, want} so the phone can flash it
+    }
+    return { ...base, pct: Math.round(st.pct), resets: st.resets, done: st.done };
+}
+
+// ── the actions ──
+function hostAction(player, m) {
+    if (!player) return;
+    if (m.type === 'pledge' && H.phase === 'planner') { hostSwap(player, m.slot); return; }
+    if (m.type === 'cheer' && H.phase === 'chore') {
+        const now = Date.now();
+        if (player._cheerAt && now - player._cheerAt < CHEER_COOLDOWN) return;
+        player._cheerAt = now;
+        H.cheers++; if (player.stats) player.stats.cheers++;
+        sGood();
+        broadcastViewers(viewerSnapshot()); tvHostSync();
+        return;
+    }
+    if (H.phase !== 'chore') return;
+    const slot = H.slots.find(s => s.who.includes(player.id));
+    if (!slot || !slot.state || slot.state.done) return;
+    const st = slot.state;
+
+    if (m.type === 'press' && slot.kind === 'relay') {
+        const operator = slot.who[1];
+        if (player.id !== operator) return;                 // only the machine can be pressed
+        const want = st.steps[st.step];
+        const got = Number(m.i);
+        if (!Number.isInteger(got) || got < 0 || got >= TOOLS.length) return;
+        if (got === want) {
+            st.step++; if (player.stats) { player.stats.press++; player.stats.steps++; }
+            sGood();
+            const manualHolder = playerBy(slot.who[0]);
+            if (manualHolder && manualHolder.stats) manualHolder.stats.steps++;
+            if (st.step >= st.steps.length) {
+                st.done = true; slot.delta = relayPoints(st.step, st.wrong, st.steps.length);
+                sChore();
+            }
+            maybeEndChores();
+        } else {
+            st.wrong++; if (player.stats) { player.stats.miss++; player.stats.press++; }
+            sBad();
+        }
+        broadcastPlayers(p => choreTickMsgFor(p)); broadcastViewers(viewerSnapshot()); tvHostSync();
+        return;
+    }
+    if (m.type === 'bin' && slot.kind === 'bins') {
+        const item = st.items[st.i];
+        if (!item) return;
+        const got = Number(m.i);
+        if (!Number.isInteger(got) || got < 0 || got >= st.cats.length) return;
+        if (got === item.bin) { st.right++; if (player.stats) player.stats.bins++; sGood(); }
+        else { st.wrong++; if (player.stats) player.stats.binMiss++; sBad(); }
+        st.last = { ok: got === item.bin, want: item.bin, t: item.t };
+        st.i++;
+        if (st.i >= st.items.length) {
+            st.done = true; slot.delta = binsPoints(st.right, st.wrong);
+            sChore();
+        }
+        maybeEndChores();
+        broadcastPlayers(p => choreTickMsgFor(p)); broadcastViewers(viewerSnapshot()); tvHostSync();
+        return;
+    }
+    if (m.type === 'hold' && slot.kind === 'hold') {
+        const on = !!m.on;
+        const has = st.holding.includes(player.id);
+        if (on && !has) st.holding.push(player.id);
+        if (!on && has) {
+            st.holding = st.holding.filter(id => id !== player.id);
+            if (st.pct > 0) {                       // letting go costs, even by accident
+                st.pct = 0; st.resets++; slot.delta = holdPoints(false, st.resets);
+                sBad();
+            }
+        }
+        broadcastPlayers(p => choreTickMsgFor(p)); broadcastViewers(viewerSnapshot()); tvHostSync();
+    }
+}
+
+function endChores() {
+    if (H.phase !== 'chore') return;
+    clearHostTimers();
+    // chores that never finished still pay their penalties
+    H.slots.forEach(slot => {
+        const st = slot.state || {};
+        if (slot.kind === 'relay') slot.delta = relayPoints(st.step || 0, st.wrong || 0, (st.steps || []).length || 1);
+        else if (slot.kind === 'bins') slot.delta = binsPoints(st.right || 0, st.wrong || 0);
+        else slot.delta = holdPoints(!!st.done, st.resets || 0);
+    });
+    const choreTotal = H.slots.reduce((a, s2) => a + s2.delta, 0);
+    const cheered = cheerPoints(H.cheers);
+    H.clock += choreTotal + cheered;
+    // Six o'clock ends the day. Reaching it is a WIN, not a number that keeps climbing: you do
+    // not carry on hoovering once the house is done. This is also what keeps a big family from
+    // reporting 21:40 — they simply finish early, which is the reward for being many hands.
+    const madeIt = H.clock >= CLOCK_TARGET;
+    H.lastHourly = {
+        madeIt,
+        type: 'hourly', hour: H.hour + 1, hours: HOURS.length, hourName: HOURS[H.hour].name,
+        chores: H.slots.map(s2 => ({ icon: CHORE_META[s2.kind].icon, name: s2.chore, kind: s2.kind,
+            who: s2.who.map(id => (playerBy(id) || {}).name || '?'),
+            delta: s2.delta, done: !!(s2.state && s2.state.done) })),
+        cheers: H.cheers, cheered, total: choreTotal + cheered, clock: H.clock
+    };
+    H.phase = 'hourly';
+    (choreTotal + cheered >= 0 ? sGood : sBad)();
+    broadcastPlayers(p => ({ ...H.lastHourly, ...capt() }));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : { ...H.lastHourly, ...capt() });
+    _phaseTimeout = setTimeout(nextHour, HOURLY_MS);
+}
+function nextHour() {
+    clearHostTimers();
+    if (H.lastHourly && H.lastHourly.madeIt) { showVerdict(); return; }
+    H.hour += 1;
+    if (H.hour >= HOURS.length) { showVerdict(); return; }
+    startPlanner();
+}
+function showVerdict() {
+    clearHostTimers();
+    H.phase = 'verdict';
+    const v = verdictFor(H.clock);
+    const best = k => H.players.slice().sort((a, b) => (b.stats && b.stats[k] || 0) - (a.stats && a.stats[k] || 0))[0];
+    const awards = [];
+    const solo = best('bins');
+    if (solo && solo.stats && solo.stats.bins > 0) awards.push({ emoji: '🗑️', title: 'The Only Adult', name: solo.name, detail: solo.stats.bins + ' sorted correctly' });
+    const miss = best('miss');
+    if (miss && miss.stats && miss.stats.miss > 0) awards.push({ emoji: '🔧', title: 'Wrong End of the Manual', name: miss.name, detail: miss.stats.miss + ' wrong press' + (miss.stats.miss === 1 ? '' : 'es') });
+    const cheer = best('cheers');
+    if (cheer && cheer.stats && cheer.stats.cheers > 0) awards.push({ emoji: '📣', title: 'Chief Cheerer', name: cheer.name, detail: cheer.stats.cheers + ' shouts of support' });
+    const hold = best('holdDone');
+    if (hold && hold.stats && hold.stats.holdDone > 0) awards.push({ emoji: '🤝', title: 'The Steady Hands', name: hold.name, detail: 'held on when it mattered' });
+    const madeIt = H.clock >= CLOCK_TARGET;
+    H.lastVerdict = { type: 'verdict', clock: H.clock, clockText: fmtClock(H.clock), rank: v.rank, line: v.line,
+        madeIt, hours: H.lastHourly ? H.lastHourly.hour : HOURS.length,
+        when: madeIt ? 'Done by ' + fmtClock(H.clock) : 'The day ran out at ' + fmtClock(H.clock),
+        target: fmtClock(CLOCK_TARGET), awards, players: railPlayers() };
+    if (H.clock >= CLOCK_TARGET) sWin(); else sLose();
+    broadcastPlayers(() => ({ ...H.lastVerdict, ...capt() }));
+    broadcastViewers({ ...H.lastVerdict, type: 'viewer_verdict' });
+    hostSyncSelf(isTvHost ? null : { ...H.lastVerdict, ...capt() });
+    const cv = $id('confetti-cv');
+    if (cv && !REDUCED && H.clock >= CLOCK_TARGET) { cv.style.display = 'block'; startConfetti(3200, CONFETTI_COLS); setTimeout(() => { cv.style.display = 'none'; }, 3400); }
+}
+function hostNewGame() {
+    clearHostTimers();
+    H.phase = 'lobby'; H.hour = 0; H.clock = CLOCK_START; H.slots = []; H.cheers = 0;
+    H.lastHourly = null; H.lastVerdict = null;
+    H.players = H.players.filter(p => p.id === myId ? (isHost && !isTvHost) : !!guestConns[p.id]);
+    broadcastLobby();
+    if (isHost && !isTvHost) { ui = 'lobby_h'; render(); }
+}
+
+function viewerSnapshot() {
+    const clock = { clock: H.clock, clockText: fmtClock(H.clock), target: fmtClock(CLOCK_TARGET), frac: dayFrac(H.clock), hour: H.hour + 1, hours: HOURS.length, ...capt() };
+    switch (H.phase) {
+        case 'lobby': return { ...lobbyMsg(), type: 'viewer_lobby' };
+        case 'planner': return { ...clock, type: 'viewer_planner', hourName: HOURS[H.hour].name, seconds: PLAN_SECS,
+            slots: H.slots.map(s => ({ icon: CHORE_META[s.kind].icon, name: s.chore, kind: s.kind, blurb: CHORE_META[s.kind].blurb,
+                who: s.who.map(id => ({ name: (playerBy(id) || {}).name || '?', avatar: (playerBy(id) || {}).avatar })) })) };
+        case 'chore': return { ...clock, type: 'viewer_chore', seconds: CHORE_SECS, cheers: H.cheers,
+            slots: H.slots.map(s => ({ icon: CHORE_META[s.kind].icon, name: s.chore, kind: s.kind,
+                who: s.who.map(id => ({ name: (playerBy(id) || {}).name || '?', avatar: (playerBy(id) || {}).avatar })),
+                pct: chorePct(s), done: !!(s.state && s.state.done), delta: s.delta })) };
+        case 'hourly': return { ...H.lastHourly, type: 'viewer_hourly', ...clock };
+        case 'verdict': return { ...H.lastVerdict, type: 'viewer_verdict' };
+        default: return { ...lobbyMsg(), type: 'viewer_lobby' };
+    }
+}
+function chorePct(slot) {
+    const st = slot.state; if (!st) return 0;
+    if (slot.kind === 'relay') return Math.round(100 * (st.step || 0) / Math.max(1, (st.steps || []).length));
+    if (slot.kind === 'bins') return Math.round(100 * (st.i || 0) / Math.max(1, (st.items || []).length));
+    return Math.round(st.pct || 0);
+}
+function phaseSnapshotFor(p) {
+    switch (H.phase) {
+        case 'lobby': return lobbyMsg();
+        case 'planner': return plannerMsgFor(p);
+        case 'chore': return choreMsgFor(p);
+        case 'hourly': return { ...H.lastHourly, ...capt() };
+        case 'verdict': return { ...H.lastVerdict, ...capt() };
+        default: return lobbyMsg();
+    }
+}
+function tvHostSync() { if (isTvHost) applyViewerMsg(viewerSnapshot()); }
+function hostSyncSelf(msg) { if (isTvHost) { tvHostSync(); return; } if (isHost && msg) applyMsg(msg); }
+
+// ═══════════════════════════════════════════════════════════════
+// PHONE
+// ═══════════════════════════════════════════════════════════════
+function stopClientTimers() { clearInterval(_clientTick); _clientTick = null; }
+function startCountdown(seconds) {
+    stopClientTimers();
+    const ends = Date.now() + seconds * 1000;
+    _lastTickSec = -1;
+    _clientTick = setInterval(() => {
+        const left = Math.max(0, ends - Date.now());
+        const sec = Math.ceil(left / 1000);
+        const bar = $id('q-timebar'), num = $id('q-timenum'), box = $id('q-timer');
+        if (bar) bar.style.width = (left / (seconds * 1000) * 100) + '%';
+        if (num) num.textContent = sec;
+        if (box) box.classList.toggle('low', left <= 10000);
+        if (sec !== _lastTickSec) { _lastTickSec = sec; if (left <= 10000 && sec > 0) sTick(); }
+        if (left <= 0) stopClientTimers();
+    }, 200);
+}
+function applyMsg(msg) {
+    if (!msg || !msg.type) return;
+    switch (msg.type) {
+        case 'lobby': D = msg; ui = 'lobby_g'; break;
+        case 'assigned': {
+            if (msg.avatar) {
+                fAvatar = msg.avatar;
+                try { localStorage.setItem('cw-avatar', msg.avatar); } catch (e) {}
+                if (typeof saveAvatar === 'function') saveAvatar(msg.avatar);
+            }
+            return;
+        }
+        case 'planner': D = msg; ui = 'planner'; render(); startCountdown(msg.seconds); return;
+        case 'chore_begin': D = msg; ui = 'chore'; render(); startCountdown(msg.seconds); return;
+        case 'chore_tick': {
+            if (!D || ui !== 'chore') return;
+            Object.assign(D, msg);
+            // a bins tick carries the NEXT item, so the screen must know which one that is
+            if (D.kind === 'bins') {
+                if (msg.item !== undefined) D.item = msg.item || '—';
+                if (msg.last) {
+                    D.flash = msg.last.ok ? 'right' : 'wrong';
+                    clearTimeout(window._binFlash);
+                    window._binFlash = setTimeout(() => { D.flash = null; render(); }, 420);
+                }
+            }
+            render(); return;
+        }
+        case 'hourly': D = msg; ui = 'hourly'; stopClientTimers(); render(); return;
+        case 'verdict': D = msg; ui = 'verdict'; stopClientTimers(); render(); return;
+        case 'version': if (typeof showStaleBuild === 'function') showStaleBuild(msg.host); return;
+    }
+    render();
+}
+
+// ── the relay, on the phone ──
+let relayFlash = null;                       // {i, ok} for the last press
+function renderRelayManual(d) {
+    const step = d.step || 0;
+    return `<div class="card">
+        <div class="tag">You are holding the manual</div>
+        <h2 style="font-size:1.5rem; margin:4px 0 10px">${esc2(d.chore || '')}</h2>
+        <ol class="manual">${(d.manual || []).map((line, i) =>
+            `<li class="${i < step ? 'done' : i === step ? 'now' : ''}">${esc2(line)}</li>`).join('')}</ol>
+    </div>
+    <div class="card"><div class="tag">Your job</div>
+        <p style="margin:6px 0 0; font-weight:800">Read them out. Your partner is holding four tools and cannot see this page.</p>
+        <p class="tag" style="margin-top:8px">${step} of ${(d.manual || []).length} done</p></div>`;
+}
+function renderRelayMachine(d) {
+    return `<div class="card">
+        <div class="tag">You are holding the machine</div>
+        <h2 style="font-size:1.5rem; margin:4px 0 10px">${esc2(d.chore || '')}</h2>
+        <div class="toolrow">${(d.tools || []).map((t, i) => {
+            const f = relayFlash && relayFlash.i === i ? (relayFlash.ok ? ' right' : ' wrong') : '';
+            return `<button class="tool${f}" onclick="pressTool(${i})">${esc2(t.icon)}<b>${esc2(t.held)}</b></button>`;
+        }).join('')}</div>
+        <p class="tag" style="margin-top:10px">${d.step || 0} of ${d.total || 0} done</p>
+    </div>
+    <div class="card"><div class="tag">Your job</div>
+        <p style="margin:6px 0 0; font-weight:800">Only your partner has the instructions. Ask them what to press.</p></div>`;
+}
+function renderBins(d) {
+    return `<div class="card">
+        <div class="tag">${esc2(d.chore || '')}</div>
+        <div class="item${d.flash ? ' ' + d.flash : ''}" style="margin-top:8px;${d.flash === 'right' ? 'border-color:var(--green)' : d.flash === 'wrong' ? 'border-color:var(--red)' : ''}">${esc2(d.item || '…')}</div>
+        <div class="bins">${(d.cats || []).map((c, i) =>
+            `<button class="bin" onclick="pickBin(${i})">${esc2(c)}</button>`).join('')}</div>
+        <p class="tag" style="margin-top:10px">${d.right || 0} right · ${d.wrong || 0} wrong · ${d.i || 0} of ${d.total || 0}</p>
+    </div>`;
+}
+function renderHold(d) {
+    return `<div class="card">
+        <div class="tag">${esc2(d.chore || '')}</div>
+        <h2 style="font-size:1.4rem; margin:6px 0 4px">Hold it with ${esc2(d.partner || 'them')}</h2>
+        <div class="holdbar"><i id="hold-fill" style="width:${d.pct || 0}%"></i></div>
+        <button class="btn big" style="margin-top:4px"
+            onpointerdown="holdOn(true)" onpointerup="holdOn(false)" onpointercancel="holdOn(false)" onpointerleave="holdOn(false)">
+            PRESS AND HOLD</button>
+        <p class="tag" style="margin-top:10px">${d.pct || 0}% · ${d.resets || 0} let go so far</p>
+        <p class="tag" style="margin-top:6px">Both of you, together, until the bar fills. If either lets go it starts again.</p>
+    </div>`;
+}
+function renderBackup(d) {
+    return `<div class="card">
+        <div class="tag">You are on Backup</div>
+        <p style="margin:6px 0 0; font-weight:800">Everyone else is doing a chore. Your job is morale.</p>
+        <button class="btn big cheer" style="margin-top:12px" onclick="sendCheer()">📣 CHEER</button>
+        <p class="tag" style="margin-top:10px">Every shout is worth ${CHEER_EACH} minutes, up to ${CHEER_CAP} this hour.</p>
+    </div>
+    <div class="card">${(d.chores || []).map(c => `<div class="row"><span class="av">${esc2(c.icon)}</span><span class="nm">${esc2(c.name)}</span></div>`).join('')}</div>`;
+}
+function renderChore() {
+    const d = D || {};
+    // the shared clock never leaves the screen: it is the score, and during a chore it is the
+    // number the whole room is trying to move
+    const head = `${hdrHTML('hour ' + (d.hour || 1) + ' of ' + (d.hours || 3))}
+        ${timerHTML(d.seconds)}${clockHTML(d)}`;
+    let body = '';
+    if (d.kind === 'relay') body = d.role === 'manual' ? renderRelayManual(d) : renderRelayMachine(d);
+    else if (d.kind === 'bins') body = renderBins(d);
+    else if (d.kind === 'hold') body = renderHold(d);
+    else body = renderBackup(d);
+    setHTML($id('app'), `<div class="wrap">${head}${body}</div>`);
+}
+
+function timerHTML(secs) {
+    return `<div class="timer" id="q-timer"><div class="tb"><i id="q-timebar" style="width:100%"></i></div>
+        <div class="tn" id="q-timenum">${Math.ceil(secs || 0)}</div></div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RENDER (phone)
+// ═══════════════════════════════════════════════════════════════
+function hdrHTML(sub) {
+    return `<div class="top"><div class="brand">chore<em>wars</em></div><div class="tag">${sub ? esc2(sub) : ''}</div></div>`;
+}
+function clockHTML(d) {
+    return `<div class="clock"><div class="face">${esc2(d.clockText || fmtClock(d.clock || H.clock))}</div>
+        <div class="lbl">target ${esc2(d.target || fmtClock(CLOCK_TARGET))}</div></div>`;
+}
+function render() {
+    const app = $id('app');
+    if (!app) return;
+    if (isTvHost || isViewer || (document.body.classList.contains('viewer-mode') && vD)) { renderViewer(); return; }
+    switch (ui) {
+        case 'creating': case 'connecting':
+            return setHTML(app, `<div class="wrap"><div class="wait"><h2 style="font-size:1.4rem">${ui === 'creating' ? 'Opening the front door' : 'Walking in'}</h2><p class="dots"></p></div></div>`);
+        case 'lobby_g': return renderLobbyG();
+        case 'lobby_h': return renderLobbyH();
+        case 'planner': return renderPlanner();
+        case 'chore': return renderChore();
+        case 'hourly': return renderHourly();
+        case 'verdict': return renderVerdict();
+        default: return renderHome();
+    }
+}
+function codeField(o) {
+    if (typeof roomCodeInputHTML === 'function') return roomCodeInputHTML(o);
+    return `<input id="${o.id}" type="text" maxlength="4" placeholder="4-letter code" data-room-code="${o.role}"
+        value="${esc2(o.value || '')}">`;
+}
+function avatarPickerHTML() {
+    if (typeof avatarPicker === 'function') return avatarPicker({ store: 'cw', current: fAvatar, pool: AVATARS, cls: 'av', label: '', btnCls: 'btn ghost sm' });
+    return `<div class="avrow">${AVATARS.slice(0, 12).map(a => `<div class="av${a === fAvatar ? ' sel' : ''}" onclick="pickAvatar('${a}')">${a}</div>`).join('')}</div>`;
+}
+function pickAvatar(a) { fAvatar = a; if (typeof saveAvatar === 'function') saveAvatar(a); try { localStorage.setItem('cw-avatar', a); } catch (e) {} render(); }
+
+function renderHome() {
+    const app = $id('app'), fromQR = !!fCode;
+    const roleCard = typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : '';
+    const tvCard = `<div class="card"><div class="tag">TV / Big screen</div>
+        <button class="btn" style="margin-top:8px" onclick="hostOnTV()">📺 Put the house on this TV</button>
+        <p class="tag" style="text-align:center; margin:8px 0 10px; line-height:1.5">Shows a big QR — the first phone to join becomes 👑 Captain</p>
+        <label class="fld">…or show an existing game</label>
+        ${codeField({ role: 'viewer', id: 'home-vcode', value: fVCode, setter: 'fVCode', onEnter: 'joinAsViewer(fVCode)' })}
+        <button class="btn ghost sm" style="margin-top:8px" onclick="if(fVCode.trim()){joinAsViewer(fVCode.trim())}else{uiErr='Enter a room code.';render()}">📺 Open TV screen</button></div>`;
+    const youCard = `<div class="card"><div class="tag">Who are you?</div>
+        <input id="home-name" data-save-name maxlength="16" placeholder="Enter name" value="${esc2(fName)}"
+            ${fromQR ? 'autofocus' : ''} oninput="fName=this.value">
+        <div style="margin-top:12px">${avatarPickerHTML()}</div></div>`;
+    const joinCard = `<div class="card"><div class="tag">Join a house</div>
+        ${codeField({ role: 'player', id: 'home-code', value: fCode, setter: 'fCode', onEnter: "$id('btn-join').click()" })}
+        <button id="btn-join" class="btn" style="margin-top:12px"
+            onclick="if(fName.trim()&&fCode.trim()){joinGame(fCode,fName)}else{uiErr='Enter your name and the room code.';render()}">📱 Join with your phone</button></div>`;
+    const hostCard = `<div class="card"><div class="tag">Start a day</div>
+        <button class="btn" onclick="if(fName.trim()){hostGame(fName)}else{uiErr='Enter your name first.';render()}">🧽 Host &amp; play on this phone</button>
+        <p class="tag" style="text-align:center; margin:8px 0 0; line-height:1.5">3–8 people. One clock, three hours, no winners.</p></div>`;
+    const cards = typeof homeCardsHTML === 'function'
+        ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR })
+        : tvCard + youCard + joinCard + hostCard;
+    setHTML(app, `<div class="wrap">${hdrHTML('one clock, no winners')}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        ${roleCard}${cards}
+        <p class="tag" style="text-align:center; line-height:1.5">Nobody beats anybody. Every chore pushes the clock forward, every botch drags it back, and at six o’clock the day ends wherever it is.</p></div>`);
+}
+function renderLobbyH() {
+    const app = $id('app'), n = connectedPlayers().length, can = n >= MIN_PLAYERS;
+    setHTML(app, `<div class="wrap">${hdrHTML('hosting · code ' + roomCode)}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        <div class="card"><div class="tag">Room code</div>
+            <div style="font-family:'Special Elite',monospace; font-size:2.4rem; letter-spacing:.2em; text-align:center; margin:4px 0 8px">${esc2(roomCode)}</div>
+            <div class="tag" style="text-align:center">People ${n} / ${MAX_PLAYERS}</div></div>
+        <div class="card"><div class="tag" style="margin-bottom:6px">In the house</div>
+            ${H.players.map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span></div>`).join('') || '<div class="wait">Nobody yet</div>'}</div>
+        ${typeof shareRoomHTML === 'function' ? shareRoomHTML(roomCode, joinURL()) : ''}
+        <div class="card"><div class="tag">Three hours: morning, the long afternoon, evening</div></div>
+        <button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">${can ? 'Start the day' : 'Need ' + MIN_PLAYERS + ' people'}</button></div>`);
+}
+function renderLobbyG() {
+    const app = $id('app'), can = D && D.canStart, cap = D && D.captain;
+    setHTML(app, `<div class="wrap">${hdrHTML('room ' + (D ? D.room : ''))}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        <div class="card"><div class="tag">People</div>
+            ${(D && D.players || []).map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span>${p.name === cap ? '<span class="sc">👑</span>' : ''}</div>`).join('') || '<div class="wait">Waiting…</div>'}</div>
+        ${typeof shareRoomHTML === 'function' ? shareRoomHTML(D && D.room, joinURL()) : ''}
+        ${cap === myName || (D && D.canStart && !cap)
+            ? `<button class="btn" ${can ? '' : 'disabled'} onclick="guestCtl('start')">Start the day</button>`
+            : `<div class="wait">Waiting for ${esc2(cap || 'the host')} to start<span class="dots"></span></div>`}</div>`);
+}
+function renderPlanner() {
+    const app = $id('app'), d = D || { slots: [] };
+    const mine = (d.slots || []).find(s => s.mine);
+    setHTML(app, `<div class="wrap">${hdrHTML('hour ' + (d.hour || 1) + ' of ' + (d.hours || 3))}
+        ${timerHTML(d.seconds)}
+        ${clockHTML(d)}
+        <div class="card" style="margin-top:12px"><div class="tag">${esc2(d.hourName || '')}</div>
+            <h2 style="font-size:1.4rem; margin:4px 0 0">${mine ? esc2(mine.name) : 'You are on Backup'}</h2>
+            <p class="tag" style="margin-top:6px">${mine ? esc2(mine.blurb) : 'Cheer for everyone — it is worth minutes.'}</p></div>
+        ${(d.slots || []).map(s2 => `<div class="card"><div class="row">
+            <span class="av">${esc2(s2.icon)}</span>
+            <span class="nm">${esc2(s2.name)}${s2.mine ? ' — yours' : ''}</span>
+            <span class="sc">${s2.who.map(esc2).join(' + ') || 'empty'}</span></div>
+            ${s2.mine ? '' : `<button class="btn ghost sm" style="margin-top:8px" onclick="doPledge('${s2.id}')">Swap into this</button>`}</div>`).join('')}
+        ${canDriveHere() ? `<button class="btn" onclick="guestCtl('send')">Send them in</button>`
+            : `<div class="wait">The captain sends everyone in<span class="dots"></span></div>`}</div>`);
+}
+function renderHourly() {
+    const app = $id('app'), d = D || { chores: [] };
+    setHTML(app, `<div class="wrap">${hdrHTML('the hour’s books')}
+        ${clockHTML(d)}
+        <div class="card" style="margin-top:12px"><div class="tag">${esc2(d.hourName || '')}</div>
+            ${(d.chores || []).map(c => `<div class="row"><span class="av">${esc2(c.icon)}</span>
+                <span class="nm">${esc2(c.name)}</span>
+                <span class="sc" style="color:${c.delta >= 0 ? 'var(--green)' : 'var(--red)'}">${c.delta >= 0 ? '+' : ''}${c.delta}</span></div>`).join('')}
+            ${d.cheered ? `<div class="row"><span class="av">📣</span><span class="nm">Cheering (${d.cheers})</span><span class="sc" style="color:var(--green)">+${d.cheered}</span></div>` : ''}
+        </div>
+        ${canDriveHere() ? `<button class="btn" onclick="guestCtl('next')">On with the day</button>` : `<div class="wait">Next hour<span class="dots"></span></div>`}</div>`);
+}
+function renderVerdict() {
+    const app = $id('app'), d = D || { awards: [] };
+    setHTML(app, `<div class="wrap">${hdrHTML('the day ends')}
+        ${clockHTML(d)}
+        <div class="card" style="margin-top:12px"><div class="tag">Six o’clock</div>
+            <h2 style="font-size:1.7rem; margin:4px 0 6px">${esc2(d.rank || '')}</h2>
+            <p style="margin:0; font-weight:700">${esc2(d.line || '')}</p></div>
+        ${(d.awards || []).map(a => `<div class="card"><div class="tag">${esc2(a.emoji)} ${esc2(a.title)}</div>
+            <p style="margin:4px 0 0; font-weight:800">${esc2(a.name)} — ${esc2(a.detail)}</p></div>`).join('')}
+        ${canDriveHere() ? `<button class="btn" onclick="guestCtl('again')">Another day</button>` : `<div class="wait">Waiting for the host…</div>`}</div>`);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TV
+// ═══════════════════════════════════════════════════════════════
+function stopViewerTimers() { clearInterval(_vTick); _vTick = null; }
+function startViewerCountdown(seconds) {
+    stopViewerTimers();
+    const ends = Date.now() + seconds * 1000;
+    _vTick = setInterval(() => { const left = Math.max(0, ends - Date.now()); if (left <= 0) stopViewerTimers(); }, 250);
+}
+function applyViewerMsg(msg) {
+    if (!msg || !msg.type) return;
+    vD = msg; ui = 'viewer';
+    document.body.classList.add('viewer-mode');
+    render();
+}
+function renderViewer() {
+    const app = $id('app');
+    if (!vD) {
+        setHTML(app, `<div class="tv"><div class="tv-head"><div class="tv-title">Chorewars</div><div class="tv-sub">connecting…</div></div>
+            <div class="tv-body"><div class="tv-note">waiting for the house</div></div></div>`);
+        return;
+    }
+    const d = vD, t = d.type || 'viewer_lobby';
+    const clockBlock = () => `<div class="tv-clock">
+        <div class="target">${esc2(d.hourName || (d.hour ? 'hour ' + d.hour + ' of ' + d.hours : ''))}</div>
+        <div class="face">${esc2(d.clockText || '')}</div>
+        <div class="target">target ${esc2(d.target || '18:00')}</div>
+        <div class="barwrap"><i style="width:${Math.round((d.frac || 0) * 100)}%"></i></div></div>`;
+    let body = '';
+    if (t === 'viewer_lobby') {
+        body = `<div class="tv-body">${tvLobby({ roomCode: d.room || roomCode, joinUrl: joinURL(),
+            players: d.players || [], isTvHost: isTvHost, captainName: d.captain || null,
+            title: 'CHOREWARS', scanHint: 'Scan, then help this family survive the day',
+            settings: 'Three hours · one shared clock', accent: '#c98a12' })}</div>`;
+        setHTML(app, `<div class="tv" style="padding:0">${body}</div>`);
+        return;
+    }
+    if (t === 'viewer_planner') {
+        body = `<div class="tv-head"><div class="tv-title">${esc2(d.hourName || '')}</div>
+            <div class="tv-sub">who is doing what · ${d.seconds}s</div></div>
+          <div class="tv-body">${clockBlock()}
+            <div class="tv-chores">${(d.slots || []).map(s2 => `<div class="tv-chore">
+                <div class="ci">${esc2(s2.icon)}</div><div class="cn">${esc2(s2.name)}</div>
+                <div class="cwho">${s2.who.map(w => esc2(w.avatar + ' ' + w.name)).join(' + ') || 'nobody'}</div>
+                <div class="cwho" style="margin-top:.4vmin">${esc2(s2.blurb || '')}</div></div>`).join('')}</div>
+          </div>`;
+    } else if (t === 'viewer_chore') {
+        body = `<div class="tv-head"><div class="tv-title">${esc2(d.hourName || 'chores')}</div>
+            <div class="tv-sub">all of it at once · ${d.cheers || 0} cheers</div></div>
+          <div class="tv-body">${clockBlock()}
+            <div class="tv-chores">${(d.slots || []).map(s2 => `<div class="tv-chore${s2.done ? ' done' : ''}">
+                <div class="ci">${esc2(s2.icon)}</div><div class="cn">${esc2(s2.name)}</div>
+                <div class="cwho">${s2.who.map(w => esc2(w.avatar + ' ' + w.name)).join(' + ')}</div>
+                <div class="cprog"><i style="width:${s2.pct || 0}%"></i></div>
+                ${s2.done ? `<div class="cdelta" style="color:var(--green)">done ${s2.delta >= 0 ? '+' : ''}${s2.delta}</div>` : ''}</div>`).join('')}</div>
+          </div>`;
+    } else if (t === 'viewer_hourly') {
+        body = `<div class="tv-head"><div class="tv-title">The books · ${esc2(d.hourName || '')}</div>
+            <div class="tv-sub">hour ${d.hour} of ${d.hours}</div></div>
+          <div class="tv-body">${clockBlock()}
+            <div class="tv-chores">${(d.chores || []).map(c => `<div class="tv-chore${c.delta >= 0 ? ' done' : ''}">
+                <div class="ci">${esc2(c.icon)}</div><div class="cn">${esc2(c.name)}</div>
+                <div class="cwho">${c.who.map(esc2).join(' + ')}</div>
+                <div class="cdelta" style="color:${c.delta >= 0 ? 'var(--green)' : 'var(--red)'}">${c.delta >= 0 ? '+' : ''}${c.delta} min</div></div>`).join('')}
+              <div class="tv-chore"><div class="ci">📣</div><div class="cn">Cheering</div>
+                <div class="cdelta" style="color:var(--green)">+${d.cheered || 0} min</div></div></div>
+          </div>`;
+    } else if (t === 'viewer_verdict') {
+        body = `<div class="tv-verdict">
+            <div class="vrank">${esc2(d.rank || '')}</div>
+            <div class="vline">${esc2(d.when || d.clockText || '')}</div>
+            <div class="vline" style="font-size:1.9vmin; opacity:.8">${esc2(d.line || '')}</div>
+            <div class="tv-awards">${(d.awards || []).map(a => `<div class="award"><div class="ae">${esc2(a.emoji)}</div>
+                <div class="at">${esc2(a.title)}</div><div class="an">${esc2(a.name)}</div>
+                <div class="at" style="text-transform:none; letter-spacing:0">${esc2(a.detail)}</div></div>`).join('')}</div>
+          </div>`;
+    } else {
+        body = `<div class="tv-body"><div class="tv-note">…</div></div>`;
+    }
+    setHTML(app, `<div class="tv">${body}</div>`);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SIMULATION — bots that play all three chores, so a full day can be watched
+// ═══════════════════════════════════════════════════════════════
+const SIM_NAMES = ['Doreen', 'Big Kev', 'Shazza', 'Gary', 'Tracey', 'Baz', 'Nev', 'Debs'];
+function startSimulation(nPlayers, mode) {
+    simMode = mode === 'player' ? 'player' : 'tv';
+    roomCode = 'DEMO';
+    H.players = []; guestConns = {}; viewerConns = {}; H.phase = 'lobby'; H.hour = 0; H.clock = CLOCK_START;
+    const n = Math.max(MIN_PLAYERS, Math.min(nPlayers || 5, MAX_PLAYERS));
+    if (simMode === 'tv') { isHost = true; isTvHost = true; myId = '__sim_host__'; document.body.classList.add('viewer-mode'); }
+    else { isHost = true; isTvHost = false; myName = 'You'; myId = '__you__'; myAvatar = AVATARS[0]; hostAddPlayer(myId, myName, myAvatar); }
+    for (let i = H.players.length; i < n; i++) {
+        const id = '__bot_' + i;
+        hostAddPlayer(id, SIM_NAMES[i % SIM_NAMES.length], AVATARS[(i + 1) % AVATARS.length]);
+        guestConns[id] = { peer: id, send() {} };
+    }
+    broadcastLobby(); render();
+    simTimer = setTimeout(() => { if (H.phase === 'lobby') { hostStartGame(); simDrive(); } }, 1600);
+}
+function simDrive() {
+    switch (H.phase) {
+        case 'planner': simTimer = setTimeout(() => { if (H.phase === 'planner') { clearHostTimers(); startChores(); } simDrive(); }, 1400); break;
+        case 'chore': simChoreStep(); simTimer = setTimeout(simDrive, 260); break;
+        case 'hourly': simTimer = setTimeout(() => { if (H.phase === 'hourly') nextHour(); simDrive(); }, 1800); break;
+        case 'verdict': simTimer = setTimeout(simRestart, 5000); break;
+        default: simTimer = setTimeout(simDrive, 700);
+    }
+}
+function simChoreStep() {
+    if (H.phase !== 'chore') return;
+    H.slots.forEach(slot => {
+        if (!slot.state || slot.state.done) return;
+        const st = slot.state;
+        if (slot.kind === 'relay') {
+            const op = playerBy(slot.who[1]);
+            if (!op) return;
+            if (Math.random() < 0.55) {
+                const right = Math.random() < 0.72;
+                const want = st.steps[st.step];
+                const pick = right ? want : (want + 1 + Math.floor(Math.random() * (TOOLS.length - 1))) % TOOLS.length;
+                hostAction(op, { type: 'press', i: pick });
+            }
+        } else if (slot.kind === 'bins') {
+            const who = playerBy(slot.who[0]);
+            if (!who) return;
+            if (Math.random() < 0.5) {
+                const item = st.items[st.i];
+                if (!item) return;
+                const ok = Math.random() < 0.7;
+                hostAction(who, { type: 'bin', i: ok ? item.bin : (item.bin + 1) % st.cats.length });
+            }
+        } else if (slot.kind === 'hold') {
+            slot.who.forEach(id => {
+                const pl = playerBy(id); if (!pl) return;
+                const want = Math.random() < 0.02 ? false : true;   // a rare fumble, like real hands
+                // the host only reacts to CHANGES, so only send when it differs
+                const holding = (slot.state.holding || []).includes(id);
+                if (want && !holding) hostAction(pl, { type: 'hold', on: true });
+                if (!want && holding) hostAction(pl, { type: 'hold', on: false });
+            });
+        }
+    });
+    // backups cheer now and then
+    const backups = connectedPlayers().filter(p => !H.slots.some(s2 => s2.who.includes(p.id)));
+    backups.forEach(p => { if (Math.random() < 0.25) hostAction(p, { type: 'cheer' }); });
+}
+function simRestart() {
+    hostNewGame();
+    simTimer = setTimeout(() => { if (H.phase === 'lobby') { hostStartGame(); simDrive(); } }, 1400);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════════
+(function boot() {
+    const params = new URLSearchParams(location.search);
+    const mode = (params.get('mode') || '').toLowerCase();
+    const simPlayers = parseInt(params.get('players'), 10) || 5;
+    if (mode === 'tvsimulation' || mode === 'simulation') { startSimulation(simPlayers, 'tv'); return; }
+    if (mode === 'playersimulation') { startSimulation(simPlayers, 'player'); return; }
+
+    if (!fAvatar) fAvatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+    const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    if (room) fCode = room;
+    const back = typeof savedRoom === 'function' ? savedRoom() : null;
+    if (back && (!room || room === back.code)) {
+        if (back.role === 'viewer') { joinAsViewer(back.code); return; }
+        joinGame(back.code, (typeof savedName === 'function' && savedName()) || 'Player');
+        return;
+    }
+    render();
+})();
+
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+</script>
+</body>
+</html>

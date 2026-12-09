@@ -66,6 +66,7 @@ const GAMES = [
     // its TV button is themed ("Host the gallery on this TV"), like moonlightvillage and
     // goinggone, so openRoom()'s generic "Host the party on this TV" regex needs a hook
     { g: 'fauxgallery', hostPhone: /Host & play on this phone/, hostBtn: 'text=Host the gallery on this TV', openTv: /Open TV screen/, join: /Join with your phone/ },
+    { g: 'chorewars', hostPhone: /Host & play on this phone/, hostBtn: 'text=Put the house on this TV', openTv: /Open TV screen/, join: /Join with your phone/ },
 ];
 
 // open a TV-hosted room and return its code

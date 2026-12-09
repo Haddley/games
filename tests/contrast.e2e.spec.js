@@ -26,6 +26,7 @@ const GAMES = [
     'liarsdice', 'cornerthemarket', 'rockpaperscissors', 'lastlaugh', 'buzzin', 'plumptrek',
     'kingscorner', 'blackjack', 'gofish', 'idoubtit', 'lastcard', 'ticktacktoe',
     'bigmouth', 'splitsville', 'glossary', 'fauxgallery',
+    'chorewars',
     'index',        // the launcher: it shows the same role switch and the face picker
 ];
 

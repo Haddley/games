@@ -14,6 +14,7 @@ const GAMES = [
     'splitsville',
     'glossary',
     'fauxgallery',
+    'chorewars',
 ];
 
 // noise we don't care about (offline broker, missing favicon, etc.)

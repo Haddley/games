@@ -252,16 +252,16 @@ game rather than an extension.
 | **Survival trivia (wrong answer costs you)** | — | **missing** |
 | **Bracket of user-made artefacts** | — | **missing** (`bracket.js` exists, unused for this) |
 | **Ordering / sorting under time** | — | **missing** |
-| **Co-operative score vs a target** | — | **missing** |
+| Co-operative score vs a target | `chorewars` | **covered** (new) |
 | Inverted scoring (reward the even split) | `splitsville` | **covered** (new) |
 | **Constrained writing (build a joke from supplied parts)** | — | **missing** |
 | Monologue / improv for an audience | — | missing (needs voice; high effort) |
 | Rhythm | — | missing (probably skip) |
 | Microphone audio | — | missing (expensive: needs moderation) |
 
-Five real gaps, all of them reachable with the primitives and engines documented in Part 3.
-(`bigmouth`, `splitsville`, `glossary` and `fauxgallery` have each closed one since this table
-was first drawn up — a row only stays "missing" until a game actually exists.)
+Four real gaps, all of them reachable with the primitives and engines documented in Part 3.
+(`bigmouth`, `splitsville`, `glossary`, `fauxgallery` and `chorewars` have each closed one since
+this table was first drawn up — a row only stays "missing" until a game actually exists.)
 
 ---
 
@@ -313,7 +313,7 @@ Score by how close each block lands. Uses the `proximity` engine, which `oddshee
 `bestguess` already prove out.
 *Look:* a warehouse conveyor; crate stencils, hazard stripes, a foreman's clipboard.
 
-### 6. `chorewars` — everyone loses together
+### 6. `chorewars` — everyone loses together  ✅ **BUILT** (`chorewars.html`)
 *Lineage: co-operative score against a target (Devils and the Details lineage).* **3–8 · Effort M**
 A family of incompetents must complete a list of mundane chores before the day ends; several
 chores need one player to *talk* another through a sequence, which is where the comedy is.
@@ -338,9 +338,9 @@ scores for catching them.
 *Look:* a pub quiz gone wrong; beer mats, a wonky projector, chalkboard scores.
 
 **Suggested order:** `splitsville` and `glossary` (both small, both a new engine, both reuse
-`bigmouth`'s phase machine), **then `fauxgallery` (done) and `threadbare` (the two art games the repo is
-missing), then one of the medium builds, with `lastrites` last because each minigame is its own
-project.
+`bigmouth`'s phase machine), **then `fauxgallery` (done) and `threadbare` (the art games the repo
+was missing), then the medium builds — `chorewars` is done, so `sortshop` and `telltale` remain —
+with `lastrites` last because each minigame is its own project.
 
 ---
 
