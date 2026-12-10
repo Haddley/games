@@ -22,11 +22,38 @@ test('five misses end the rescue, and an invalid lane cannot move the net', () =
     const state = game.create(1);
     assert.equal(game.move(state, 3), false);
     game.move(state, 2);
-    for (let i = 0; i < 1400 && state.phase === 'playing'; i++) game.step(state, frame);
+    for (let i = 0; i < 1800 && state.phase === 'playing'; i++) game.step(state, frame);
     assert.equal(state.chances, 0);
     assert.equal(state.saved, 0);
     assert.equal(state.phase, 'over');
     assert.equal(game.move(state, 0), false);
+});
+
+test('a delayed move catches the baby within the grace window and keeps the next bounce on schedule', () => {
+    const state = game.create(1);
+    game.move(state, 1);
+    while (!state.babies.length) game.step(state, frame);
+    const baby = state.babies[0];
+    const landing = deadline(baby);
+    while (state.time < landing + .12) game.step(state, frame);
+    assert.equal(baby.leg, 0);
+    assert.equal(state.chances, 5);
+    game.move(state, 0);
+    assert.ok(game.step(state, frame).includes('bounce'));
+    assert.equal(baby.leg, 1);
+    assert.equal(deadline(baby), landing + game.DURATIONS[1]);
+    assert.deepEqual(game.pointFor(baby, state.time), game.POSITIONS[1]);
+});
+
+test('the catch window expires without a move', () => {
+    const state = game.create(1);
+    game.move(state, 1);
+    while (!state.babies.length) game.step(state, frame);
+    const expiry = deadline(state.babies[0]) + game.CATCH_GRACE;
+    while (state.time < expiry) game.step(state, frame);
+    game.move(state, 0);
+    assert.equal(state.babies.length, 0);
+    assert.equal(state.chances, 4);
 });
 
 test('overlapping waves leave time to move between each scheduled catch', () => {
@@ -37,7 +64,7 @@ test('overlapping waves leave time to move between each scheduled catch', () => 
         const [first, second] = airborne;
         if (second) {
             overlap = true;
-            if (first.leg !== second.leg) assert.ok(deadline(second) - deadline(first) >= .16);
+            if (first.leg !== second.leg) assert.ok(deadline(second) - deadline(first) >= game.CATCH_GRACE + .13);
         }
         if (first) game.move(state, first.leg);
         game.step(state, frame);
