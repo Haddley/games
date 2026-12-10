@@ -31,6 +31,11 @@ const RetroRooms = (() => {
             }
         }
 
+        function sendFrame(id, frame) {
+            const seat = seats.get(id);
+            if (seat && online(seat) && !seat.conn.bufferSize) seat.conn.send({ type: 'frame', frame });
+        }
+
         function bind(conn) {
             let seat;
             conn.on('data', msg => {
@@ -148,6 +153,8 @@ const RetroRooms = (() => {
                         } else if (msg?.type === 'view') {
                             options.notice('');
                             options.onView(msg.view);
+                        } else if (msg?.type === 'frame') {
+                            options.onFrame?.(msg.frame);
                         }
                     });
                 },
@@ -171,7 +178,7 @@ const RetroRooms = (() => {
         return {
             get mode() { return mode; },
             get code() { return room; },
-            host, join, roster, captain, publish, prune, qr,
+            host, join, roster, captain, publish, sendFrame, prune, qr,
             send(msg) { if (link?.open) link.send(msg); }
         };
     }

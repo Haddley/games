@@ -28,6 +28,8 @@ let sfxGain;
     let heldPointer = null;
     let heldKey = false;
     let lastFrame = 0;
+    let nextPreview = 0;
+    let preview = null;
     let nextBeat = 0;
     let beat = 0;
 
@@ -125,7 +127,8 @@ let sfxGain;
         $('brief').hidden = !setup || tv;
         $('setup').hidden = !captain;
         $('run').hidden = !playing;
-        $('screen-wrap').hidden = !solo;
+        if (!playing || before !== 'playing') preview = null;
+        $('screen-wrap').hidden = !solo && !(remote && self);
         $('boards').hidden = !tv;
         $('sound').hidden = remote;
         $('bomb').hidden = !flying;
@@ -154,7 +157,7 @@ let sfxGain;
             note('score', 'CITY ' + state.stage + (self ? '  ·  ' + self.score.toLocaleString() + ' PTS' : ''));
             note('remaining', self ? (self.remaining ? self.remaining + ' obstacles left' : 'Runway clear') : '');
             note('run-hint', tv ? '' : !flying ? (self ? label(self) + '. ' : '') + 'Waiting for the round to finish.'
-                : remote ? 'Watch your playfield on the TV. Press, then release to drop.' : 'Space or press and release the button.');
+                : remote ? 'Press and release to drop a bomb.' : 'Space or press and release the button.');
             note('bomb', self?.busy ? 'Bomb falling' : 'Drop bomb');
         }
         if (over) {
@@ -192,7 +195,15 @@ let sfxGain;
 
     const room = RetroRooms.connect('citybomber-v2-', {
         accepting: () => phase !== 'playing', notice: message => note('notice', message),
-        onRoster: bindRoster, onInput: command, onView: show
+        onRoster: bindRoster, onInput: command, onView: show,
+        onFrame(game) {
+            if (snapshot.phase !== 'playing') return;
+            const previous = preview?.game;
+            const dt = game.time - (previous?.time ?? game.time);
+            const vx = dt > 0 && previous.direction === game.direction && game.phase === 'flying'
+                ? (game.x - previous.x) / dt : 0;
+            preview = { game, vx, at: performance.now() };
+        }
     });
 
     function start(settings, carry = false) {
@@ -402,7 +413,17 @@ let sfxGain;
             }
             if (changed || sounds.size) publish();
             if (solo) draw(localCtx, entries[0].game);
-            else renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(stateFor(pilot)), draw);
+            else {
+                renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(stateFor(pilot)), draw);
+                if (phase === 'playing' && now >= nextPreview) {
+                    nextPreview = now + 50;
+                    for (const pilot of entries) room.sendFrame(pilot.id, pilot.game);
+                }
+            }
+        } else if (room.mode === 'phone' && preview) {
+            const elapsed = Math.max(0, Math.min(.05, (now - preview.at) / 1000));
+            const x = Math.max(12, Math.min(WIDTH - 12, preview.game.x + elapsed * preview.vx));
+            draw(localCtx, { ...preview.game, x });
         }
         music();
         requestAnimationFrame(frame);

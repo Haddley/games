@@ -59,8 +59,13 @@
         .tv #lobby { min-height: 78dvh; align-content: center; justify-content: center; }
         .tv #run { max-width: none; }
         .tv .play-info { font-size: clamp(.9rem, 2.1vh, 1.35rem); width: min(100%, 76dvh * 320 / 200); }
-        .controller #run { margin-top: clamp(1.2rem, 6vh, 3.3rem); }
-        .controller #run button { min-height: clamp(7rem, 37dvh, 19rem); font-size: clamp(1.45rem, 8vw, 4rem); border-width: 2px; touch-action: none; }
+        .controller #run { margin-top: .45rem; }
+        .controller #screen-wrap { width: min(100%, 50dvh * 320 / 200); }
+        .controller #run button { min-height: clamp(4rem, 20dvh, 9rem); font-size: clamp(1.25rem, 6vw, 2.5rem); border-width: 2px; }
+        @media (orientation: landscape) and (max-height: 35rem) {
+            .controller #run { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: center; }
+            .controller #screen-wrap { grid-row: span 4; width: min(100%, 75dvh * 320 / 200); }
+        }
         .controller .play-info { font-size: clamp(.95rem, 3.8vw, 1.35rem); width: 100%; }
         .controller #run .hint { text-align: center; }
         @media (max-width: 35rem) { .play-info { flex-wrap: wrap; } }
@@ -70,9 +75,9 @@
     <script defer src="common.js?v=20261210-4b00673"></script>
     <script defer src="p2p.js?v=20261210-4b00673"></script>
     <script defer src="audio.js?v=20261210-4b00673"></script>
-    <script defer src="retro-rooms.js?v=1"></script>
+    <script defer src="retro-rooms.js?v=2"></script>
     <script defer src="citybomber-flight.js?v=1"></script>
-    <script defer src="citybomber.js?v=2"></script>
+    <script defer src="citybomber.js?v=3"></script>
 </head>
 <body>
     <main>
