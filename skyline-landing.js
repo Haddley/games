@@ -126,11 +126,17 @@ let sfxGain;
     }
 
     function show(state) {
-        const before = snapshot.phase;
+        const previous = snapshot;
+        const before = previous.phase;
         snapshot = state;
         const tv = tvSim || room.mode === 'tv';
         const remote = room.mode === 'phone';
         const self = state.rows?.find(p => p.id === (remote ? state.self : 'solo'));
+        if (self && before === 'playing' && previous.stage === state.stage && navigator.maxTouchPoints > 0 && !document.hidden) {
+            const old = previous.rows.find(p => p.id === self.id);
+            if (old && self.remaining < old.remaining) navigator.vibrate?.([40, 35, 50]);
+            else if (old && !old.busy && self.busy) navigator.vibrate?.(20);
+        }
         const captain = !remote || state.self === state.captain;
         const playing = state.phase === 'playing';
         const over = state.phase === 'results';
@@ -177,7 +183,7 @@ let sfxGain;
             note('remaining', remaining === undefined ? '' : remaining ? remaining + ' obstacles left' : 'Runway clear');
             note('run-hint', state.paused ? 'Flight paused while a pilot reconnects.' : tv ? '' : !flying ? (self ? label(self) + '. ' : '') + 'Waiting for the round to finish.'
                 : remote ? 'Press and release to drop a bomb.' : 'Space or press and release the button.');
-            note('bomb', self?.busy ? 'Bomb falling' : 'Drop bomb');
+            note('bomb', self?.busy ? 'Bomb in air' : 'Drop bomb');
         }
         if (over) {
             const landed = team ? state.rows.every(p => p.status === 'landed') : state.rows.some(p => (!playerSim || p.id === 'solo') && p.status === 'landed');
@@ -203,7 +209,10 @@ let sfxGain;
             && entries.some(p => active(p) && !roster.some(seat => seat.id === p.id));
         const state = { phase, roster, rows, paused, captain: room.captain(), stage: round?.stage, settings: round, best };
         show(state);
-        if (room.mode === 'tv') room.publish(state);
+        if (room.mode === 'tv') {
+            const shared = phase === 'playing' && team && entries.length ? sharedView() : null;
+            room.publish(state, phase === 'playing' ? id => shared || entries.find(p => p.id === id)?.game : undefined);
+        }
     }
 
     function bindRoster() {

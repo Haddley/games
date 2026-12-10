@@ -25,9 +25,9 @@ const RetroRooms = (() => {
             if (options.accepting()) for (const [id, seat] of seats) if (!online(seat)) seats.delete(id);
         }
 
-        function publish(view) {
+        function publish(view, frameFor) {
             for (const seat of seats.values()) {
-                if (online(seat)) seat.conn.send({ type: 'view', view: { ...view, self: seat.id } });
+                if (online(seat)) seat.conn.send({ type: 'view', view: { ...view, self: seat.id }, frame: frameFor?.(seat.id) ?? null });
             }
         }
 
@@ -153,6 +153,7 @@ const RetroRooms = (() => {
                         } else if (msg?.type === 'view') {
                             options.notice('');
                             options.onView(msg.view);
+                            if (msg.frame) options.onFrame?.(msg.frame);
                         } else if (msg?.type === 'frame') {
                             options.onFrame?.(msg.frame);
                         }

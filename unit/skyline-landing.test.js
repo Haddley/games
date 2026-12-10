@@ -138,3 +138,14 @@ test('a four-pilot bomb falls more slowly and an off-center hit loses damage', (
     assert.equal(CityBomber.step(full, tick), 'hit');
     assert.equal(target.floors, before - 1);
 });
+
+test('a bomb can be dropped again as soon as the last one hits, while its blast is still visible', () => {
+    const game = CityBomber.create();
+    const target = game.buildings.find(building => building.floors > 0);
+    game.bomb = { x: target.x, y: CityBomber.GROUND - target.floors * CityBomber.FLOOR };
+    assert.equal(CityBomber.step(game, tick), 'hit');
+    assert.equal(game.bomb, null);
+    assert.ok(game.blast);
+    assert.equal(CityBomber.drop(game), true);
+    assert.ok(game.blast);
+});
