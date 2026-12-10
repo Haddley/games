@@ -30,6 +30,8 @@ screen into a shared scoreboard.
 | 🌇 City Bomber 4K | [citybomber.html](https://haddley.github.io/games/citybomber.html) | 1–4 — clear the skyline before landing. Solo or TV split-screen with QR-joined phone controllers. Based on [Megastyle's C64 game](https://megastyle.itch.io/citybomber-4k) |
 | 🚒 Bouncing Babies | [bouncingbabies.html](https://haddley.github.io/games/bouncingbabies.html) | 1–4 — move the net between three positions and bounce each baby into the ambulance. Solo or TV split-screen with QR-joined phone controllers |
 
+The [SuperTuxKart launcher](https://haddley.github.io/games/supertuxkart.html) links to the official desktop game and SourceQuest's experimental browser port.
+
 ## Connections
 
 No servers, no accounts: phones talk straight to the screen over WebRTC (PeerJS makes
