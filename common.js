@@ -431,7 +431,7 @@ const TVLOBBY_CSS = `
 .cxl-hint { font-size: clamp(.7rem, 1.4vw, 1rem); color: var(--cxl-muted, var(--muted, #94a1b8)); text-transform: uppercase; letter-spacing: 3px; }
 .cxl-row { display: flex; align-items: center; gap: clamp(24px, 5vw, 70px); flex-wrap: wrap; justify-content: center; }
 .cxl-qr { width: clamp(200px, 40vmin, 460px); aspect-ratio: 1; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 0 0 10px #fff, 0 0 60px rgba(0,0,0,.45); }
-.cxl-qr svg { display: block; width: 100%; height: 100%; }
+.cxl-qr svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
 .cxl-side { display: flex; flex-direction: column; gap: clamp(6px, 1.4vh, 14px); }
 .cxl-code { font-size: clamp(2.4rem, 9vw, 7rem); font-weight: 900; letter-spacing: .14em; color: var(--cxl-accent, var(--gold, #ffc93c)); filter: drop-shadow(0 0 24px rgba(255,201,60,.45)); }
 .cxl-chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 82vw; }
