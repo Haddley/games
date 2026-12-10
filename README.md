@@ -26,7 +26,7 @@ screen into a shared scoreboard.
 | ⭕ Tic Tac Toe | [ticktacktoe.html](https://haddley.github.io/games/ticktacktoe.html) | 2–8 — knockout tournament on the TV, or head-to-head on two phones |
 | 🐇 Plump Trek | [plumptrek.html](https://haddley.github.io/games/plumptrek.html) | 2–12 — roll-and-move chaos; pick one of 30 trekkers, Gimmick cards, a Build rule, and a Finale that decides how you win |
 | ✊ Rock Paper Scissors | [rockpaperscissors.html](https://haddley.github.io/games/rockpaperscissors.html) | 2–12 — the captain picks: battle royale (everyone throws at once) or a knockout bracket (two at a time, first to two) |
-| 🛩️ Sky Kid | [skykid.html](https://haddley.github.io/games/skykid.html) | Local arcade play — select `skykid.zip` to load it in EmulatorJS |
+| 🛩️ Sky Kid | [skykid.html](https://haddley.github.io/games/skykid.html) | 1–2 — fly left, loop past enemy fire, bomb the target, and land. Solo or QR room with phone controls |
 
 ## Connections
 

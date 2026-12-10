@@ -6,61 +6,76 @@
     <title>Sky Kid</title>
     <style>
         :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-        body { margin: 0; background: #101a2c; color: #f1f5ff; }
-        main { max-width: 56rem; margin: auto; padding: 1.5rem; }
-        a { color: #a7d9ff; }
-        h1 { margin: 1rem 0 .5rem; }
-        input { display: block; margin: .5rem 0 1rem; max-width: 100%; }
-        #arcade { width: 100%; height: clamp(16rem, 68dvh, 42rem); background: #070c15; }
+        body { margin: 0; background: #131c31; color: #fff6dc; }
+        main { max-width: 58rem; margin: auto; padding: 1rem; }
+        a { color: #82d7ff; }
+        h1 { margin: .4rem 0; font-size: clamp(2rem, 6vw, 4rem); line-height: 1; }
+        p { margin: .65rem 0; }
+        form, #lobby, #results { padding: 1rem; background: #202e48; border-radius: .6rem; }
+        form { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; }
+        form[hidden] { display: none; }
+        label { display: grid; gap: .3rem; }
+        input, button { font: inherit; padding: .55rem .75rem; border-radius: .35rem; }
+        input { width: 10rem; border: 1px solid #8c9bb7; }
+        button { border: 0; background: #ffdc80; color: #1b2436; font-weight: 750; cursor: pointer; }
+        button:disabled { opacity: .5; cursor: default; }
+        canvas { display: block; width: 100%; border-radius: .5rem; background: #81cdf4; }
+        #controls { display: flex; justify-content: space-between; gap: .5rem; margin-top: .65rem; }
+        #controls[hidden] { display: none; }
+        #controls div { display: flex; flex-wrap: wrap; gap: .3rem; }
+        #controls button { touch-action: none; user-select: none; min-height: 2.9rem; }
+        #join-qr img { background: white; padding: .35rem; }
+        #players { font-variant-numeric: tabular-nums; }
     </style>
+    <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <script defer src="common.js?v=20261210-4b00673"></script>
+    <script defer src="p2p.js?v=20261210-4b00673"></script>
+    <script defer src="skykid-flight.js"></script>
+    <script defer src="skykid.js"></script>
 </head>
 <body>
     <main>
         <a href="index.html">← Games</a>
         <h1>Sky Kid</h1>
-        <div id="setup">
-            <label for="rom">Choose <strong>skykid.zip</strong> from Downloads</label>
-            <input id="rom" type="file" accept=".zip,application/zip" aria-describedby="status">
-            <p id="status" role="status"></p>
-        </div>
-        <div id="arcade" hidden></div>
+        <p id="guide">Fly left, pick up the bomb, hit the target, and land on the runway.</p>
+        <form id="menu">
+            <label>Pilot name<input id="pilot" maxlength="16" autocomplete="nickname"></label>
+            <button type="button" id="solo">Play solo</button>
+            <button type="button" id="host">Host &amp; fly</button>
+            <button type="button" id="tv">Host on TV</button>
+            <label>Room code<input id="code" maxlength="4" autocapitalize="characters" autocomplete="off"></label>
+            <button type="submit">Join room</button>
+        </form>
+        <p id="notice" role="status"></p>
+        <section id="lobby" hidden>
+            <h2 id="room"></h2>
+            <p id="roster"></p>
+            <div id="join-qr"></div>
+            <button id="launch">Launch mission</button>
+        </section>
+        <section id="flight" hidden>
+            <p id="players"></p>
+            <canvas id="sky" width="720" height="336" aria-label="Sky Kid mission"></canvas>
+            <div id="controls" hidden>
+                <div>
+                    <button data-key="ArrowLeft" aria-label="Fly left">←</button>
+                    <button data-key="ArrowUp" aria-label="Climb">↑</button>
+                    <button data-key="ArrowDown" aria-label="Descend">↓</button>
+                    <button data-key="ArrowRight" aria-label="Fly right">→</button>
+                </div>
+                <div>
+                    <button data-key="Space">Fire</button>
+                    <button data-key="KeyX">Loop / Bomb</button>
+                </div>
+            </div>
+            <p id="keys">Arrow keys to fly, Space to fire, X to loop or drop the bomb. Tap Loop repeatedly to recover from a spin.</p>
+        </section>
+        <section id="results" hidden>
+            <p id="result"></p>
+            <button id="next">Next mission</button>
+            <button id="again">Restart campaign</button>
+        </section>
     </main>
-    <script>
-        const rom = document.getElementById('rom');
-        const status = document.getElementById('status');
-        const arcade = document.getElementById('arcade');
-
-        rom.addEventListener('change', () => {
-            const file = rom.files[0];
-            if (!file) return;
-            if (!/^skykid\.zip$/i.test(file.name) || !file.size) {
-                status.textContent = 'Choose a non-empty skykid.zip archive.';
-                rom.value = '';
-                return;
-            }
-
-            rom.disabled = true;
-            status.textContent = 'Loading the arcade emulator…';
-            window.EJS_player = '#arcade';
-            window.EJS_core = 'fbneo';
-            window.EJS_gameUrl = new File([file], 'skykid.zip', { type: 'application/zip' });
-            window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
-            window.EJS_ready = () => {
-                document.getElementById('setup').hidden = true;
-            };
-
-            const loader = document.createElement('script');
-            loader.src = window.EJS_pathtodata + 'loader.js';
-            loader.addEventListener('error', () => {
-                arcade.hidden = true;
-                status.textContent = 'The emulator could not load. Check your connection and choose the ZIP again.';
-                rom.value = '';
-                rom.disabled = false;
-                loader.remove();
-            });
-            arcade.hidden = false;
-            document.head.append(loader);
-        });
-    </script>
 </body>
 </html>
