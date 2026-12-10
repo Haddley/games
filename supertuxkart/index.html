@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SuperTuxKart</title>
+    <style>
+        :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+        body { margin: 0; background: #131c2a; color: #f5f7ff; }
+        main { width: min(100% - 2rem, 90rem); margin: 1rem auto; }
+        header { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1.5rem; }
+        h1 { margin: .25rem auto .25rem 0; font-size: clamp(1.6rem, 4vw, 2.6rem); }
+        p { line-height: 1.5; }
+        a { color: #9edbff; }
+        button { font: inherit; border: 0; padding: .6rem .9rem; border-radius: .35rem; background: #ffdc80; color: #182235; font-weight: 750; cursor: pointer; }
+        iframe { display: block; width: 100%; height: max(38rem, 82dvh); border: 1px solid #46607d; border-radius: .55rem; background: #181d24; }
+        [hidden] { display: none !important; }
+    </style>
+    <script defer src="player.js"></script>
+</head>
+<body>
+    <main>
+        <header>
+            <a href="../index.html">← Games</a>
+            <h1>SuperTuxKart</h1>
+            <button id="fullscreen" type="button" hidden>Full screen</button>
+            <a href="https://supertuxkart.net/Download.html">Official desktop download</a>
+        </header>
+        <p>Race on the original tracks using the experimental WebAssembly build linked by the SuperTuxKart project. Low texture quality downloads about 120&nbsp;MiB.</p>
+        <p id="status" role="status" hidden></p>
+        <button id="load" type="button">Load game here</button>
+        <div id="player"></div>
+        <p>Keyboard and controller support come from the game. <a href="https://supertuxkart.pages.dev/">Open the same build in its own tab</a> · <a href="https://github.com/supertuxkart/stk-code/pull/5106">Port source and credits</a></p>
+    </main>
+</body>
+</html>
