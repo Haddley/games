@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sky Kid</title>
+    <style>
+        :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+        body { margin: 0; background: #101a2c; color: #f1f5ff; }
+        main { max-width: 56rem; margin: auto; padding: 1.5rem; }
+        a { color: #a7d9ff; }
+        h1 { margin: 1rem 0 .5rem; }
+        input { display: block; margin: .5rem 0 1rem; max-width: 100%; }
+        #arcade { width: 100%; height: clamp(16rem, 68dvh, 42rem); background: #070c15; }
+    </style>
+</head>
+<body>
+    <main>
+        <a href="index.html">← Games</a>
+        <h1>Sky Kid</h1>
+        <div id="setup">
+            <label for="rom">Choose <strong>skykid.zip</strong> from Downloads</label>
+            <input id="rom" type="file" accept=".zip,application/zip" aria-describedby="status">
+            <p id="status" role="status"></p>
+        </div>
+        <div id="arcade" hidden></div>
+    </main>
+    <script>
+        const rom = document.getElementById('rom');
+        const status = document.getElementById('status');
+        const arcade = document.getElementById('arcade');
+
+        rom.addEventListener('change', () => {
+            const file = rom.files[0];
+            if (!file) return;
+            if (!/^skykid\.zip$/i.test(file.name) || !file.size) {
+                status.textContent = 'Choose a non-empty skykid.zip archive.';
+                rom.value = '';
+                return;
+            }
+
+            rom.disabled = true;
+            status.textContent = 'Loading the arcade emulator…';
+            window.EJS_player = '#arcade';
+            window.EJS_core = 'fbneo';
+            window.EJS_gameUrl = new File([file], 'skykid.zip', { type: 'application/zip' });
+            window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+            window.EJS_ready = () => {
+                document.getElementById('setup').hidden = true;
+            };
+
+            const loader = document.createElement('script');
+            loader.src = window.EJS_pathtodata + 'loader.js';
+            loader.addEventListener('error', () => {
+                arcade.hidden = true;
+                status.textContent = 'The emulator could not load. Check your connection and choose the ZIP again.';
+                rom.value = '';
+                rom.disabled = false;
+                loader.remove();
+            });
+            arcade.hidden = false;
+            document.head.append(loader);
+        });
+    </script>
+</body>
+</html>

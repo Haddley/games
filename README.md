@@ -2,7 +2,7 @@
 
 Multiplayer browser games, served by GitHub Pages at **https://haddley.github.io/games/**
 
-Each game is a single self-contained HTML file using [PeerJS](https://peerjs.com/) for
+The multiplayer games use [PeerJS](https://peerjs.com/) for
 peer-to-peer networking: one player hosts (their browser holds the authoritative game state),
 other players join with a 4-letter room code, and an optional viewer mode turns a TV or big
 screen into a shared scoreboard.
@@ -26,6 +26,7 @@ screen into a shared scoreboard.
 | ⭕ Tic Tac Toe | [ticktacktoe.html](https://haddley.github.io/games/ticktacktoe.html) | 2–8 — knockout tournament on the TV, or head-to-head on two phones |
 | 🐇 Plump Trek | [plumptrek.html](https://haddley.github.io/games/plumptrek.html) | 2–12 — roll-and-move chaos; pick one of 30 trekkers, Gimmick cards, a Build rule, and a Finale that decides how you win |
 | ✊ Rock Paper Scissors | [rockpaperscissors.html](https://haddley.github.io/games/rockpaperscissors.html) | 2–12 — the captain picks: battle royale (everyone throws at once) or a knockout bracket (two at a time, first to two) |
+| 🛩️ Sky Kid | [skykid.html](https://haddley.github.io/games/skykid.html) | Local arcade play — select `skykid.zip` to load it in EmulatorJS |
 
 ## Connections
 
