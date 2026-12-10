@@ -23,15 +23,16 @@ session doesn't have to re-research it. Each file is one topic.
 - [cornerthemarket-game-design.md](cornerthemarket-game-design.md) — how `cornerthemarket.html` translates that heritage into a party game: visuals, audio direction, simulation mode, rules
 
 **Competitor & genre research**
-- [jackbox-mechanics.md](jackbox-mechanics.md) — **every Jackbox Games title** (67 playable: 12 Party
-  Packs, the Naughty Pack, 4 standalones), broken down by player count, core loop and **scoring
-  engine**; then the reusable response primitives (text / draw / scale-guess / sort / deduction) and
-  the three scoring engines that carry most of that catalogue. Part 5 maps all 67 against the 25
-  games in this repo and names the **six archetypes still missing**; Part 6 sketches eight original
-  concepts that fill them (names, loops, effort, visual identity); Part 7 is the **house visual
-  language** — handcrafted vector, tactile surfaces, per-game colour identity, and the specific tells
-  that make a UI read as machine-made. Start here when asking "has this mechanic already been
-  solved, by which engine, and is it already in the repo?"
+- [jackbox-mechanics.md](jackbox-mechanics.md) — **the C-and-above cut of Jackbox**: the 41 titles
+  (of the 54 ranked) graded 3★ or better, in S/A/B/C tiers with player count, core loop and **scoring
+  engine**, and a dossier per title naming the one thing it does best and the one flaw worth avoiding.
+  Everything graded D or F is deliberately absent. Then the reusable response primitives (text / draw /
+  scale-guess / sort / deduction / hidden role / shared evidence board) and the three scoring engines
+  that carry most of the cut. The last parts map the cut against the games in this repo, name the
+  **archetypes still missing**, and set out the **house visual language** — handcrafted vector, tactile
+  surfaces, per-game colour identity, and the specific tells that make a UI read as machine-made.
+  Start here when asking "has this mechanic already been solved, by which engine, and is it already in
+  the repo?"
 
 ## How this connects to the code
 

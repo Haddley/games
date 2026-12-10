@@ -26,7 +26,7 @@ repo has settled on in the last few games adopted from the start** rather than r
 | Winning | Funny | **Divisive.** Agreement loses |
 | Reveal | Who wrote what | The split bar, and how near it lands to the middle |
 
-The engine is the point: Part 3 of `llmwiki/jackbox-mechanics.md` lists inverted scoring as the
+The engine is the point: Part 6 of `llmwiki/jackbox-mechanics.md` lists inverted scoring as the
 one engine this repo does not have, and this is the cheapest way to add it.
 
 ---
