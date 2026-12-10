@@ -7,6 +7,8 @@ let sfxGain;
     const { WIDTH, HEIGHT, GROUND, FLOOR } = CityBomber;
     const renderBoards = RetroRooms.makeBoards($('boards'), WIDTH, HEIGHT);
     const localCtx = $('screen').getContext('2d');
+    const team = document.body.dataset.variant === 'team';
+    const pilotColors = ['#8feeff', '#ff9ce6', '#ffdc8b', '#a9eda9'];
     const colors = [
         ['#79689d', '#514574', '#f7c581'], ['#657bb2', '#405780', '#a8e6ee'],
         ['#ad758a', '#744f71', '#ffe293'], ['#6d929d', '#456a7e', '#c6e7a0']
@@ -18,6 +20,13 @@ let sfxGain;
     const planeColors = { c: '#ffc877', b: '#a85a4a', w: '#fff2bd' };
     const melody = [330, 0, 392, 330, 440, 0, 392, 294, 330, 0, 294, 262, 294, 330, 0, 262];
     const bass = [110, 110, 98, 98, 130.81, 130.81, 98, 110];
+    const params = new URLSearchParams(location.search);
+    const mode = params.get('mode');
+    const tvSim = mode === 'tvsimulation';
+    const playerSim = mode === 'playersimulation';
+    const simulation = tvSim || playerSim;
+    const requestedPlayers = Number(params.get('players'));
+    const simPlayers = Number.isInteger(requestedPlayers) && requestedPlayers >= 1 && requestedPlayers <= 4 ? requestedPlayers : 4;
     let solo = false;
     let entries = [];
     let round = null;
@@ -42,6 +51,13 @@ let sfxGain;
         const el = $(id);
         if (el.textContent !== value) el.textContent = value;
     }
+
+    note('game-title', document.title);
+    note('join-title', 'Join ' + document.title);
+    note('intro', team
+        ? 'Clear one city and land every pilot safely. With four pilots, bombs fall more slowly. Hit the center of the roof for two floors; other hits remove one.'
+        : 'Your plane drops lower on every pass. Clear the skyline before you run out of room to land.');
+    if (team) note('solo', 'Practice with bots');
 
     function unlockSound() {
         if (!soundOn || room.mode === 'phone') return;
@@ -112,14 +128,14 @@ let sfxGain;
     function show(state) {
         const before = snapshot.phase;
         snapshot = state;
-        const tv = room.mode === 'tv';
+        const tv = tvSim || room.mode === 'tv';
         const remote = room.mode === 'phone';
         const self = state.rows?.find(p => p.id === (remote ? state.self : 'solo'));
         const captain = !remote || state.self === state.captain;
         const playing = state.phase === 'playing';
         const over = state.phase === 'results';
         const setup = state.phase === 'lobby';
-        const flying = playing && self?.status === 'flying';
+        const flying = playing && self?.status === 'flying' && !state.paused;
         document.body.classList.toggle('tv', tv);
         document.body.classList.toggle('controller', remote);
         $('menu').hidden = state.phase !== 'menu';
@@ -128,14 +144,14 @@ let sfxGain;
         $('setup').hidden = !captain;
         $('run').hidden = !playing;
         if (!playing || before !== 'playing') preview = null;
-        $('screen-wrap').hidden = !solo && !(remote && self);
-        $('boards').hidden = !tv;
+        $('screen-wrap').hidden = !solo && !(remote && self) && !(tv && team);
+        $('boards').hidden = !tv || team;
         $('sound').hidden = remote;
         $('bomb').hidden = !flying;
         $('bomb').toggleAttribute('data-busy', Boolean(self?.busy));
         $('controller-name').hidden = !remote || !self;
         $('result').hidden = !over;
-        $('standings').hidden = solo;
+        $('standings').hidden = solo && !playerSim && !team;
         if (!flying) release();
 
         if (setup) {
@@ -154,32 +170,38 @@ let sfxGain;
         }
         if (playing) {
             note('controller-name', self ? (self.slot + 1) + 'P ' + self.name : '');
-            note('score', 'CITY ' + state.stage + (self ? '  ·  ' + self.score.toLocaleString() + ' PTS' : ''));
-            note('remaining', self ? (self.remaining ? self.remaining + ' obstacles left' : 'Runway clear') : '');
-            note('run-hint', tv ? '' : !flying ? (self ? label(self) + '. ' : '') + 'Waiting for the round to finish.'
+            const landedCount = state.rows.filter(p => p.status === 'landed').length;
+            note('score', 'CITY ' + state.stage + (team ? '  ·  ' + landedCount + '/' + state.rows.length + ' pilots landed'
+                : self ? '  ·  ' + self.score.toLocaleString() + ' PTS' : ''));
+            const remaining = team ? state.rows[0]?.remaining : self?.remaining;
+            note('remaining', remaining === undefined ? '' : remaining ? remaining + ' obstacles left' : 'Runway clear');
+            note('run-hint', state.paused ? 'Flight paused while a pilot reconnects.' : tv ? '' : !flying ? (self ? label(self) + '. ' : '') + 'Waiting for the round to finish.'
                 : remote ? 'Press and release to drop a bomb.' : 'Space or press and release the button.');
             note('bomb', self?.busy ? 'Bomb falling' : 'Drop bomb');
         }
         if (over) {
-            const landed = state.rows.some(p => p.status === 'landed');
-            note('result-title', solo ? (landed ? 'Safe landing' : 'Plane down') : 'Flight results');
-            note('result-score', solo ? self.score.toLocaleString() + ' points · Best ' + state.best.toLocaleString() : 'City ' + state.stage);
+            const landed = team ? state.rows.every(p => p.status === 'landed') : state.rows.some(p => (!playerSim || p.id === 'solo') && p.status === 'landed');
+            note('result-title', team ? (landed ? 'Everyone landed safely' : 'Team flight failed')
+                : solo && !playerSim ? (landed ? 'Safe landing' : 'Plane down') : 'Flight results');
+            note('result-score', solo && !playerSim && !team ? self.score.toLocaleString() + ' points · Best ' + state.best.toLocaleString() : 'City ' + state.stage);
             const lead = state.roster?.find(p => p.id === state.captain);
             note('result-hint', captain && !tv ? (landed ? 'The next city has a taller skyline.' : 'Retry this skyline or change the flight settings.')
-                : lead ? lead.name + ' can start the next flight.' : 'Join room ' + room.code + ' to start another flight.');
+                : tvSim ? 'The next flight starts automatically.' : lead ? lead.name + ' can start the next flight.' : 'Join room ' + room.code + ' to start another flight.');
             $('result-actions').hidden = tv || !captain;
             note('next', landed ? 'Next city' : 'Retry city');
-            if (!solo) RetroRooms.scorecard($('standings'), state.rows, label);
+            if (!solo || playerSim || team) RetroRooms.scorecard($('standings'), state.rows, label, !team);
         }
     }
 
     function publish() {
         const roster = room.roster().filter(p => p.online);
         const rows = entries.map(stateFor);
-        if (phase === 'results') rows.sort((a, b) =>
+        if (phase === 'results' && !team) rows.sort((a, b) =>
             Number(b.status === 'landed') - Number(a.status === 'landed')
             || Number(a.status === 'forfeit') - Number(b.status === 'forfeit') || b.score - a.score || a.time - b.time);
-        const state = { phase, roster, rows, captain: room.captain(), stage: round?.stage, settings: round, best };
+        const paused = team && room.mode === 'tv' && phase === 'playing'
+            && entries.some(p => active(p) && !roster.some(seat => seat.id === p.id));
+        const state = { phase, roster, rows, paused, captain: room.captain(), stage: round?.stage, settings: round, best };
         show(state);
         if (room.mode === 'tv') room.publish(state);
     }
@@ -193,7 +215,7 @@ let sfxGain;
         publish();
     }
 
-    const room = RetroRooms.connect('citybomber-v2-', {
+    const room = RetroRooms.connect(team ? 'skyline-team-' : 'citybomber-v2-', {
         accepting: () => phase !== 'playing', notice: message => note('notice', message),
         onRoster: bindRoster, onInput: command, onView: show,
         onFrame(game) {
@@ -210,17 +232,29 @@ let sfxGain;
         const difficulty = Number(settings.difficulty);
         if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5 || typeof settings.fast !== 'boolean') return;
         const prior = entries;
-        const advanced = carry && prior.some(p => p.game.phase === 'landed');
+        const advanced = carry && (team ? CityBomber.teamCleared(prior.map(p => p.game))
+            : prior.some(p => (!playerSim || p.id === 'solo') && p.game.phase === 'landed'));
         const stage = carry ? round.stage + Number(advanced) : 1;
         const seed = carry ? round.seed : Math.floor(Math.random() * 2 ** 32);
         const pilotList = solo ? [{ id: 'solo', name: 'You', slot: 0 }] : room.roster().filter(p => p.online);
+        if (simulation || (team && solo)) {
+            const total = simulation ? simPlayers : 4;
+            for (let slot = pilotList.length; slot < total; slot++) {
+                pilotList.push({ id: 'bot-' + slot, name: ['Aster', 'Cleo', 'Finn', 'Rory'][slot], slot, bot: true });
+            }
+        }
         if (!pilotList.length) return;
         room.prune();
         round = { difficulty, fast: settings.fast, seed, stage };
-        entries = pilotList.map(p => ({
-            ...p, online: true, forfeit: false,
-            game: CityBomber.create({ ...round, score: solo && advanced ? prior[0].game.score : 0 })
-        }));
+        let buildings;
+        entries = pilotList.map(p => {
+            const game = CityBomber.create({
+                ...round, buildings, slot: team ? p.slot : 0, crewSize: team ? pilotList.length : 1,
+                score: solo && advanced && !team ? prior[0].game.score : 0
+            });
+            if (team) buildings = game.buildings;
+            return { ...p, online: true, forfeit: false, game };
+        });
         phase = 'playing';
         release();
         publish();
@@ -228,7 +262,7 @@ let sfxGain;
     }
 
     function command(id, msg, captain) {
-        if (msg.type === 'drop' && phase === 'playing') {
+        if (msg.type === 'drop' && phase === 'playing' && !snapshot.paused) {
             const pilot = entries.find(p => p.id === id && active(p));
             if (pilot && CityBomber.drop(pilot.game)) {
                 sound('drop');
@@ -361,25 +395,41 @@ let sfxGain;
                 rect(x + 7, y + floor * FLOOR + 3, 3, 3, floor % 3 ? window : '#312640');
             }
         }
-        if (game.phase !== 'crash') {
-            ctx.save();
-            ctx.translate(Math.round(game.x), Math.round(game.y));
-            ctx.scale(game.direction, 1);
-            planeSprite.forEach((row, y) => {
-                [...row].forEach((pixel, x) => {
-                    if (planeColors[pixel]) rect(x - 7, y - 3, 1, 1, planeColors[pixel]);
+        for (const plane of game.planes || [game]) {
+            if (plane.phase !== 'crash') {
+                ctx.save();
+                ctx.translate(Math.round(plane.x), Math.round(plane.y));
+                ctx.scale(plane.direction, 1);
+                planeSprite.forEach((row, y) => {
+                    [...row].forEach((pixel, x) => {
+                        if (planeColors[pixel]) rect(x - 7, y - 3, 1, 1, pixel === 'c' && team ? pilotColors[plane.slot] : planeColors[pixel]);
+                    });
                 });
-            });
-            ctx.restore();
+                ctx.restore();
+                if (team) {
+                    ctx.fillStyle = pilotColors[plane.slot];
+                    ctx.font = 'bold 7px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(plane.slot + 1 + 'P', plane.x, plane.y - 7);
+                }
+            }
+            if (plane.bomb) rect(plane.bomb.x - 1, plane.bomb.y - 2, 3, 5, '#fff4ae');
+            if (plane.blast) {
+                const { x, y, age } = plane.blast;
+                const size = 5 + Math.floor(age * 26);
+                rect(x - size, y - 2, size * 2, 5, age < .2 ? '#ffc377' : '#db725d');
+                rect(x - 2, y - size, 5, size * 2, '#d37c64');
+                rect(x - 3, y - 3, 7, 7, '#ffefac');
+            }
         }
-        if (game.bomb) rect(game.bomb.x - 1, game.bomb.y - 2, 3, 5, '#fff4ae');
-        if (game.blast) {
-            const { x, y, age } = game.blast;
-            const size = 5 + Math.floor(age * 26);
-            rect(x - size, y - 2, size * 2, 5, age < .2 ? '#ffc377' : '#db725d');
-            rect(x - 2, y - size, 5, size * 2, '#d37c64');
-            rect(x - 3, y - 3, 7, 7, '#ffefac');
-        }
+    }
+
+    function sharedView() {
+        const { buildings, time } = entries[0].game;
+        return { buildings, time, planes: entries.map(({ slot, game }) => ({
+            slot, x: game.x, y: game.y, direction: game.direction, phase: game.phase,
+            bomb: game.bomb, blast: game.blast
+        })) };
     }
 
     function frame(now) {
@@ -391,31 +441,47 @@ let sfxGain;
             let changed = false;
             for (const pilot of entries) {
                 const seat = seats.find(p => p.id === pilot.id);
-                pilot.online = solo || Boolean(seat?.online);
+                pilot.online = pilot.bot || solo || Boolean(seat?.online);
                 if (!active(pilot)) continue;
-                if (pilot.online) {
-                    const event = CityBomber.step(pilot.game, dt);
-                    if (event) sounds.add(event);
+                if (pilot.online && !snapshot.paused) {
+                    if (pilot.bot && pilot.game.buildings.some(b => b.floors && (pilot.game.precisionBombs
+                        ? CityBomber.centerHit(b, pilot.game.x)
+                        : Math.abs(pilot.game.x - b.x - (pilot.slot - 1.5) * 2) < b.width * .35))) {
+                        if (CityBomber.drop(pilot.game)) sounds.add('drop');
+                    }
+                    if (!team) {
+                        const event = CityBomber.step(pilot.game, dt);
+                        if (event) sounds.add(event);
+                    }
                 } else if (seat?.awaySince != null && now - seat.awaySince >= RetroRooms.AWAY_LIMIT) {
                     pilot.forfeit = true;
                     changed = true;
                 }
-                if (pilot.game.score > best) {
+                if (!team && !simulation && pilot.game.score > best) {
                     best = pilot.game.score;
                     try { localStorage.setItem('citybomber-best', String(best)); } catch (_) {}
                 }
             }
+            if (team && !snapshot.paused) CityBomber.stepTeam(entries.map(p => p.game), dt).forEach(event => sounds.add(event));
             sounds.forEach(sound);
-            if (!entries.some(active)) {
+            if (!entries.some(active) || (team && entries.some(p => p.forfeit || p.game.phase === 'crash'))) {
                 phase = 'results';
                 room.prune();
                 changed = true;
+                if (tvSim) setTimeout(() => start(round, true), 4500);
             }
             if (changed || sounds.size) publish();
-            if (solo) draw(localCtx, entries[0].game);
+            if (team) {
+                const shared = sharedView();
+                draw(localCtx, shared);
+                if (room.mode === 'tv' && phase === 'playing' && now >= nextPreview) {
+                    nextPreview = now + 50;
+                    for (const pilot of entries) room.sendFrame(pilot.id, shared);
+                }
+            } else if (solo) draw(localCtx, entries[0].game);
             else {
                 renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(stateFor(pilot)), draw);
-                if (phase === 'playing' && now >= nextPreview) {
+                if (room.mode === 'tv' && phase === 'playing' && now >= nextPreview) {
                     nextPreview = now + 50;
                     for (const pilot of entries) room.sendFrame(pilot.id, pilot.game);
                 }
@@ -423,10 +489,14 @@ let sfxGain;
         } else if (room.mode === 'phone' && preview) {
             const elapsed = Math.max(0, Math.min(.05, (now - preview.at) / 1000));
             const x = Math.max(12, Math.min(WIDTH - 12, preview.game.x + elapsed * preview.vx));
-            draw(localCtx, { ...preview.game, x });
+            draw(localCtx, team ? preview.game : { ...preview.game, x });
         }
         music();
         requestAnimationFrame(frame);
+    }
+    if (simulation) {
+        solo = playerSim;
+        start({ difficulty: 3, fast: false });
     }
     requestAnimationFrame(frame);
 })();

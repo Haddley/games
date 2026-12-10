@@ -221,12 +221,12 @@ const RetroRooms = (() => {
         };
     }
 
-    function scorecard(container, rows, label) {
+    function scorecard(container, rows, label, ranked = true) {
         container.replaceChildren(...rows.map((row, i) => {
             const item = document.createElement('li');
             item.dataset.color = row.slot;
             const rank = document.createElement('strong');
-            rank.textContent = (i + 1) + '. ' + row.name;
+            rank.textContent = ranked ? (i + 1) + '. ' + row.name : row.name;
             const score = document.createElement('span');
             score.textContent = label(row);
             item.append(rank, score);

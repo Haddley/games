@@ -131,3 +131,22 @@ test('the menu remembers where you were, and PLAY opens that game', async ({ pag
     await Promise.all([page.waitForURL(/\.html/, { timeout: 10_000 }), page.locator('#stage-play').click()]);
     expect(page.url(), 'PLAY opens it').toContain(chosen.href.replace('.html', ''));
 });
+
+test('simulation buttons follow the selected game and open their own mode from the keyboard', async ({ page }) => {
+    await page.goto('/index.html');
+    const search = page.locator('#menu-search');
+    const modes = page.locator('#stage-sims a');
+    await search.fill('Letter Storm');
+    await expect(modes).toHaveCount(2);
+    await expect(modes.nth(1)).toHaveAttribute('href', 'letterstorm.html?mode=playersimulation');
+
+    await search.fill('Bouncing Babies');
+    await expect(modes).toHaveCount(0);
+
+    await search.fill('Slipstream');
+    await expect(modes).toHaveCount(2);
+    const drive = page.getByRole('link', { name: 'Test drive for SLIPSTREAM' });
+    await drive.focus();
+    await drive.press('Enter');
+    await expect(page).toHaveURL(/slipstream\.html\?mode=drive$/);
+});

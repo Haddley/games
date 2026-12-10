@@ -1,4 +1,4 @@
-// Screen-space rules for the one-button bomber. Canvas and room transport live in citybomber.js.
+// Screen-space rules for the one-button bomber. Canvas and room transport live in skyline-landing.js.
 const CityBomber = (() => {
     const WIDTH = 320;
     const HEIGHT = 200;
@@ -6,23 +6,33 @@ const CityBomber = (() => {
     const FLOOR = 8;
     const LEFT = 12;
     const RIGHT = 308;
-    const DROP = 8;
+    const STANDARD_DROP = 8;
+    const FULL_CREW_DROP = 20;
 
-    function create({ difficulty = 3, fast = false, seed = 1, stage = 1, score = 0 } = {}) {
+    function city({ difficulty, seed, stage, crewSize }) {
         let random = (seed + 137 * stage) >>> 0;
         const next = () => {
             random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
             return random / 4294967296;
         };
         const height = 3 + difficulty + Math.min(3, stage - 1);
-        const buildings = Array.from({ length: 15 }, (_, index) => {
+        const extraFloors = [0, 2, 4, 7][crewSize - 1];
+        return Array.from({ length: 15 }, (_, index) => {
             const x = 18 + index * 19;
             const tree = index % 5 === 0;
             const falloff = Math.abs(7 - index) > 5 ? 2 : 0;
-            const floors = tree ? 2 : Math.max(2, height + Math.floor(next() * 4) - falloff - 2);
+            const floors = tree ? 2 : Math.min(15, Math.max(2, height + Math.floor(next() * 4) - falloff - 2) + extraFloors);
             return { x, width: tree ? 9 : 16, floors, tree, palette: Math.floor(next() * 4) };
         });
-        return { difficulty, fast, seed, stage, score, buildings, x: LEFT, y: 22, direction: 1,
+    }
+
+    function create({ difficulty = 3, fast = false, seed = 1, stage = 1, score = 0, buildings, slot = 0, crewSize = 1 } = {}) {
+        const fullCrew = crewSize === 4;
+        return { difficulty, fast, seed, stage, score, bombDamage: fullCrew ? 2 : 3, precisionBombs: fullCrew,
+            bombSpeed: fullCrew ? 200 : 220,
+            descent: fullCrew ? FULL_CREW_DROP : STANDARD_DROP,
+            buildings: buildings || city({ difficulty, seed, stage, crewSize }),
+            x: LEFT + slot * 34, y: 22, direction: 1,
             phase: 'flying', bomb: null, blast: null, time: 0, passes: 0 };
     }
 
@@ -32,34 +42,42 @@ const CityBomber = (() => {
         return true;
     }
 
-    function step(game, dt) {
-        if (dt <= 0) return null;
+    function centerHit(building, x) {
+        return Math.abs(x - building.x) <= building.width / 7;
+    }
+
+    function stepBomb(game, dt) {
         game.time += dt;
         if (game.blast && (game.blast.age += dt) > .44) game.blast = null;
         if (game.phase !== 'flying') return null;
 
-        let event = null;
         const bomb = game.bomb;
         if (bomb) {
-            bomb.y += 220 * dt;
+            bomb.y += game.bombSpeed * dt;
             const building = game.buildings.find(b => b.floors && Math.abs(bomb.x - b.x) <= b.width / 2 + 1);
             if ((building && bomb.y >= GROUND - building.floors * FLOOR) || bomb.y >= GROUND) {
                 game.blast = { x: bomb.x, y: Math.min(bomb.y, GROUND - 2), age: 0 };
                 game.bomb = null;
                 if (building) {
-                    const damage = Math.min(3, building.floors);
+                    const damage = Math.min(game.precisionBombs && !centerHit(building, bomb.x) ? 1 : game.bombDamage, building.floors);
                     building.floors -= damage;
                     game.score += 10 * damage + (building.floors ? 0 : 20);
-                    event = 'hit';
-                } else event = 'miss';
+                    return 'hit';
+                }
+                return 'miss';
             }
         }
 
+        return null;
+    }
+
+    function stepPlane(game, dt) {
+        if (game.phase !== 'flying') return null;
         game.x += (game.fast ? 150 : 103) * dt * game.direction;
         if (game.x >= RIGHT || game.x <= LEFT) {
             game.x = Math.max(LEFT, Math.min(RIGHT, game.x));
             game.direction *= -1;
-            game.y += DROP;
+            game.y += game.descent;
             game.passes++;
         }
         const collision = game.buildings.some(b => b.floors && Math.abs(game.x - b.x) < b.width / 2 + 7
@@ -75,9 +93,24 @@ const CityBomber = (() => {
             game.score += 500;
             return 'land';
         }
-        return event;
+        return null;
     }
 
-    return { create, drop, step, WIDTH, HEIGHT, GROUND, FLOOR };
+    function step(game, dt) {
+        if (dt <= 0) return null;
+        const bombEvent = stepBomb(game, dt);
+        return stepPlane(game, dt) || bombEvent;
+    }
+
+    function stepTeam(planes, dt) {
+        if (dt <= 0) return [];
+        return [...planes.map(plane => stepBomb(plane, dt)), ...planes.map(plane => stepPlane(plane, dt))].filter(Boolean);
+    }
+
+    function teamCleared(planes) {
+        return planes.length > 0 && planes.every(plane => plane.phase === 'landed');
+    }
+
+    return { create, drop, centerHit, step, stepTeam, teamCleared, WIDTH, HEIGHT, GROUND, FLOOR };
 })();
 if (typeof module !== 'undefined') module.exports = CityBomber;
