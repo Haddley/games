@@ -1,0 +1,231 @@
+// Shared TV room wiring for the single-screen arcade games. The games own all simulation and scores.
+const RetroRooms = (() => {
+    const LIMIT = 4;
+    const AWAY_LIMIT = 15000;
+
+    function connect(prefix, options) {
+        const seats = new Map();
+        const identity = clientId() || Math.random().toString(36).slice(2);
+        let mode = '';
+        let room = '';
+        let link;
+        let tvPeer;
+        let joinAttempt = 0;
+        let order = 0;
+        let name = savedName().slice(0, 16);
+        const online = seat => Boolean(seat.conn?.open);
+
+        const roster = () => [...seats.values()].sort((a, b) => a.slot - b.slot).map(seat => ({
+            id: seat.id, name: seat.name, slot: seat.slot, online: online(seat), awaySince: seat.awaySince
+        }));
+        const captain = () => [...seats.values()].filter(online).sort((a, b) => a.order - b.order)[0]?.id || null;
+        const trimName = value => (typeof value === 'string' ? value.trim().slice(0, 16) : '') || 'Pilot';
+
+        function prune() {
+            if (options.accepting()) for (const [id, seat] of seats) if (!online(seat)) seats.delete(id);
+        }
+
+        function publish(view) {
+            for (const seat of seats.values()) {
+                if (online(seat)) seat.conn.send({ type: 'view', view: { ...view, self: seat.id } });
+            }
+        }
+
+        function bind(conn) {
+            let seat;
+            conn.on('data', msg => {
+                if (!msg || typeof msg.type !== 'string') return;
+                if (seat?.conn === conn) {
+                    options.onInput(seat.id, msg, seat.id === captain());
+                    return;
+                }
+                if (msg.type !== 'join' || typeof msg.id !== 'string' || !/^[a-z0-9]{3,24}$/i.test(msg.id)) return;
+                prune();
+                const reserved = seats.get(msg.id);
+                if (reserved && online(reserved)) {
+                    conn.send({ type: 'rejected', reason: 'That pilot is already connected.' });
+                    return;
+                }
+                if (!reserved && (!options.accepting() || seats.size >= LIMIT)) {
+                    conn.send({ type: 'rejected', reason: options.accepting() ? 'All four seats are taken.' : 'A round is in progress. Join after it ends.' });
+                    return;
+                }
+                const slot = reserved?.slot ?? Array.from({ length: LIMIT }, (_, i) => i)
+                    .find(i => ![...seats.values()].some(player => player.slot === i));
+                seat = { id: msg.id, name: reserved?.name || trimName(msg.name), slot, order: reserved?.order ?? ++order, conn, awaySince: null };
+                seats.set(seat.id, seat);
+                options.onRoster();
+            });
+            conn.on('close', () => {
+                if (!seat || seat.conn !== conn) return;
+                seat.conn = null;
+                seat.awaySince = performance.now();
+                prune();
+                options.onRoster();
+            });
+        }
+
+        function host() {
+            if (mode) return;
+            if (typeof Peer !== 'function') {
+                options.notice('TV rooms are unavailable. You can still play solo.');
+                return;
+            }
+            mode = 'opening';
+            room = makeRoomCode();
+            options.notice('Opening TV room…');
+            tvPeer = hostPeer(prefix + room, {
+                onOpen() {
+                    if (mode !== 'opening') return;
+                    mode = 'tv';
+                    saveRole('tv');
+                    options.notice('');
+                    options.onRoster();
+                },
+                onConnection: bind,
+                onFatalError() {
+                    if (mode === 'opening') {
+                        tvPeer.destroy();
+                        mode = '';
+                        options.notice('Could not open the TV room. Try again.');
+                    } else options.notice('The room broker disconnected.');
+                }
+            });
+        }
+
+        function reset(message) {
+            joinAttempt++;
+            link = null;
+            mode = '';
+            options.onView({ phase: 'menu' });
+            options.notice(message);
+        }
+
+        function join(code, pilotName) {
+            if (mode) return;
+            room = code.trim().toUpperCase();
+            if (typeof Peer !== 'function' || !/^[A-Z]{4}$/.test(room)) {
+                options.notice(typeof Peer !== 'function' ? 'TV rooms are unavailable.' : 'Enter a four-letter room code.');
+                return;
+            }
+            name = trimName(pilotName);
+            saveName(name);
+            saveRole('player');
+            mode = 'phone';
+            options.notice('Joining room ' + room + '…');
+            dial(++joinAttempt, false);
+        }
+
+        function dial(attempt, reconnecting) {
+            joinPeer({
+                hostFullId: prefix + room,
+                attempts: reconnecting ? 6 : 3,
+                delayMs: reconnecting ? 950 : 700,
+                onReady(peer, id, conn, fail) {
+                    if (attempt !== joinAttempt) {
+                        conn.on('open', () => peer.destroy());
+                        return;
+                    }
+                    link = conn;
+                    let opened = false;
+                    conn.on('open', () => {
+                        opened = true;
+                        conn.send({ type: 'join', id: identity, name });
+                    });
+                    conn.on('error', fail);
+                    conn.on('close', () => {
+                        if (!opened || attempt !== joinAttempt || link !== conn) return;
+                        link = null;
+                        peer.destroy();
+                        options.notice('Reconnecting to room ' + room + '…');
+                        setTimeout(() => { if (attempt === joinAttempt) dial(attempt, true); }, 600);
+                    });
+                    conn.on('data', msg => {
+                        if (attempt !== joinAttempt || link !== conn) return;
+                        if (msg?.type === 'rejected') {
+                            reset(msg.reason);
+                            peer.destroy();
+                        } else if (msg?.type === 'view') {
+                            options.notice('');
+                            options.onView(msg.view);
+                        }
+                    });
+                },
+                onGiveUp() {
+                    if (attempt === joinAttempt) reset('Could not connect to room ' + room + '.');
+                }
+            });
+        }
+
+        function qr(element) {
+            const url = new URL(location.href);
+            url.search = '';
+            url.hash = '';
+            url.searchParams.set('room', room);
+            const svg = qrModulesSVG(url.href, '#fff', '#211633');
+            element.innerHTML = svg;
+            element.hidden = !svg;
+            element.setAttribute('aria-label', 'Scan to join room ' + room);
+        }
+
+        return {
+            get mode() { return mode; },
+            get code() { return room; },
+            host, join, roster, captain, publish, prune, qr,
+            send(msg) { if (link?.open) link.send(msg); }
+        };
+    }
+
+    function makeBoards(container, width, height) {
+        const boards = new Map();
+        let order = '';
+        return function render(pilots, label, draw) {
+            const next = JSON.stringify(pilots.map(p => [p.id, p.slot, p.name]));
+            if (next !== order) {
+                const elements = pilots.map((pilot, i) => {
+                    const id = pilot.id;
+                    const card = document.createElement('article');
+                    card.className = 'arcade-board';
+                    card.dataset.color = pilot.slot ?? i;
+                    const title = document.createElement('p');
+                    const status = document.createElement('span');
+                    const name = document.createElement('strong');
+                    name.textContent = (pilot.slot + 1) + 'P ' + pilot.name;
+                    title.append(name, status);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    canvas.setAttribute('aria-label', pilot.name + '’s playfield');
+                    card.append(title, canvas);
+                    boards.set(id, { status, ctx: canvas.getContext('2d') });
+                    return card;
+                });
+                for (const key of boards.keys()) if (!pilots.some(p => p.id === key)) boards.delete(key);
+                container.replaceChildren(...elements);
+                container.dataset.count = pilots.length;
+                order = next;
+            }
+            for (const pilot of pilots) {
+                const board = boards.get(pilot.id);
+                const value = label(pilot);
+                if (board.status.textContent !== value) board.status.textContent = value;
+                draw(board.ctx, pilot.game);
+            }
+        };
+    }
+
+    function scorecard(container, rows, label) {
+        container.replaceChildren(...rows.map((row, i) => {
+            const item = document.createElement('li');
+            item.dataset.color = row.slot;
+            const rank = document.createElement('strong');
+            rank.textContent = (i + 1) + '. ' + row.name;
+            const score = document.createElement('span');
+            score.textContent = label(row);
+            item.append(rank, score);
+            return item;
+        }));
+    }
+
+    return { connect, makeBoards, scorecard, AWAY_LIMIT };
+})();

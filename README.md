@@ -27,7 +27,8 @@ screen into a shared scoreboard.
 | 🐇 Plump Trek | [plumptrek.html](https://haddley.github.io/games/plumptrek.html) | 2–12 — roll-and-move chaos; pick one of 30 trekkers, Gimmick cards, a Build rule, and a Finale that decides how you win |
 | ✊ Rock Paper Scissors | [rockpaperscissors.html](https://haddley.github.io/games/rockpaperscissors.html) | 2–12 — the captain picks: battle royale (everyone throws at once) or a knockout bracket (two at a time, first to two) |
 | 🛩️ Sky Kid | [skykid.html](https://haddley.github.io/games/skykid.html) | 1–2 — take off, loop past enemy fire, bomb the target, and land to bank your bonus. Play solo or host on a TV with QR-joined phone controllers |
-| 🌇 City Bomber 4K | [citybomber.html](https://haddley.github.io/games/citybomber.html) | 1 — clear the skyline before landing. Solo or TV with a QR-joined phone controller. Based on [Megastyle's C64 game](https://megastyle.itch.io/citybomber-4k) |
+| 🌇 City Bomber 4K | [citybomber.html](https://haddley.github.io/games/citybomber.html) | 1–4 — clear the skyline before landing. Solo or TV split-screen with QR-joined phone controllers. Based on [Megastyle's C64 game](https://megastyle.itch.io/citybomber-4k) |
+| 🚒 Bouncing Babies | [bouncingbabies.html](https://haddley.github.io/games/bouncingbabies.html) | 1–4 — move the net between three positions and bounce each baby into the ambulance. Solo or TV split-screen with QR-joined phone controllers |
 
 ## Connections
 

@@ -1,0 +1,58 @@
+/* Multi-pilot TV boards and scorecards, shared by the native arcade remakes. */
+.arcade-boards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 112dvh);
+    margin: 0 auto;
+    align-content: start;
+    align-items: start;
+    gap: clamp(.35rem, 1.4vmin, .8rem);
+}
+.arcade-boards[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 71dvh * 320 / 200);
+}
+.arcade-boards[data-count="2"] { width: min(100%, 218dvh); }
+.arcade-board, .arcade-scores li {
+    --pilot: #8feeff;
+    min-width: 0;
+    background: var(--card, var(--panel));
+    color: var(--text);
+    border: 1px solid var(--edge, var(--line));
+    border-radius: .4rem;
+}
+.arcade-board[data-color="1"], .arcade-scores li[data-color="1"] { --pilot: #ff9ce6; }
+.arcade-board[data-color="2"], .arcade-scores li[data-color="2"] { --pilot: #ffdc8b; }
+.arcade-board[data-color="3"], .arcade-scores li[data-color="3"] { --pilot: #a9eda9; }
+.arcade-board p, .arcade-scores li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    column-gap: .75rem;
+    padding: .35rem .6rem;
+    font-size: clamp(.72rem, 1.8vmin, 1.12rem);
+    font-variant-numeric: tabular-nums;
+}
+.arcade-board strong, .arcade-scores strong { color: var(--pilot); overflow-wrap: anywhere; }
+body.day .arcade-board strong, body.day .arcade-scores strong { color: var(--text); }
+.arcade-board canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+    background: #000;
+    border-radius: 0 0 .4rem .4rem;
+}
+.arcade-scores {
+    list-style: none;
+    display: grid;
+    gap: .35rem;
+    margin: 0;
+    padding: 0;
+}
+.arcade-roster { max-width: 51ch; overflow-wrap: anywhere; }
+.arcade-controller-name { font-weight: 800; }
+@media (max-width: 33rem) {
+    .arcade-board p { padding: .28rem .35rem; gap: .1rem .3rem; }
+}

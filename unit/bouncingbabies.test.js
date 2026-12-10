@@ -1,0 +1,64 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const game = require('../bouncingbabies-play.js');
+
+const frame = 1 / 60;
+const deadline = baby => baby.start + game.DURATIONS[baby.leg];
+
+test('three correctly placed catches rescue a baby at the ambulance, not at the third catch', () => {
+    const state = game.create(1);
+    while (!state.babies.length) game.step(state, frame);
+    for (let lane = 0; lane < 3; lane++) {
+        game.move(state, lane);
+        while (state.babies[0].leg === lane) game.step(state, frame);
+        assert.equal(state.saved, 0);
+    }
+    while (state.babies.length) game.step(state, frame);
+    assert.equal(state.saved, 1);
+    assert.equal(state.chances, 5);
+});
+
+test('five misses end the rescue, and an invalid lane cannot move the net', () => {
+    const state = game.create(1);
+    assert.equal(game.move(state, 3), false);
+    game.move(state, 2);
+    for (let i = 0; i < 1400 && state.phase === 'playing'; i++) game.step(state, frame);
+    assert.equal(state.chances, 0);
+    assert.equal(state.saved, 0);
+    assert.equal(state.phase, 'over');
+    assert.equal(game.move(state, 0), false);
+});
+
+test('overlapping waves leave time to move between each scheduled catch', () => {
+    const state = game.create(17);
+    let overlap = false;
+    for (let i = 0; i < 30000 && state.wave < 9; i++) {
+        const airborne = state.babies.filter(baby => baby.leg < 3).sort((a, b) => deadline(a) - deadline(b));
+        const [first, second] = airborne;
+        if (second) {
+            overlap = true;
+            if (first.leg !== second.leg) assert.ok(deadline(second) - deadline(first) >= .16);
+        }
+        if (first) game.move(state, first.leg);
+        game.step(state, frame);
+    }
+    assert.ok(overlap);
+    assert.equal(state.wave, 9);
+    assert.equal(state.chances, 5);
+});
+
+test('missed catches do not change the shared launch schedule', () => {
+    const clean = game.create(42);
+    const missed = game.create(42);
+    clean.wave = missed.wave = 5;
+    for (let frameIndex = 0; frameIndex < 400; frameIndex++) {
+        for (const state of [clean, missed]) {
+            const next = state.babies.filter(b => b.leg < 3).sort((a, b) => deadline(a) - deadline(b))[0];
+            if (next) game.move(state, state === missed && missed.chances === 5 ? (next.leg + 1) % 3 : next.leg);
+            game.step(state, frame);
+        }
+        assert.deepEqual(missed.launches, clean.launches);
+    }
+    assert.equal(clean.chances, 5);
+    assert.equal(missed.chances, 4);
+});

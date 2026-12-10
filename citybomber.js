@@ -5,37 +5,29 @@ let sfxGain;
 (() => {
     const $ = id => document.getElementById(id);
     const { WIDTH, HEIGHT, GROUND, FLOOR } = CityBomber;
-    const ctx = $('screen').getContext('2d');
-    const prefix = 'citybomber-';
+    const renderBoards = RetroRooms.makeBoards($('boards'), WIDTH, HEIGHT);
+    const localCtx = $('screen').getContext('2d');
     const colors = [
         ['#79689d', '#514574', '#f7c581'], ['#657bb2', '#405780', '#a8e6ee'],
         ['#ad758a', '#744f71', '#ffe293'], ['#6d929d', '#456a7e', '#c6e7a0']
     ];
     const planeSprite = [
-        '....cbb.......',
-        '...cbbbc..ww..',
-        '.cwbbbccccw...',
-        'cccccccccccccw',
-        '..bbbbbbbbbc..',
-        '....bccc......',
-        '......c.......'
+        '....cbb.......', '...cbbbc..ww..', '.cwbbbccccw...', 'cccccccccccccw',
+        '..bbbbbbbbbc..', '....bccc......', '......c.......'
     ];
     const planeColors = { c: '#ffc877', b: '#a85a4a', w: '#fff2bd' };
-    let mode = '';
-    let roomCode = '';
-    let tvPeer;
-    let pilotLink;
-    let hostLink;
-    let joinAttempt = 0;
-    let game;
+    const melody = [330, 0, 392, 330, 440, 0, 392, 294, 330, 0, 294, 262, 294, 330, 0, 262];
+    const bass = [110, 110, 98, 98, 130.81, 130.81, 98, 110];
+    let solo = false;
+    let entries = [];
+    let round = null;
     let phase = 'menu';
+    let snapshot = { phase: 'menu' };
     let best = 0;
     let soundOn = true;
     let heldPointer = null;
     let heldKey = false;
     let lastFrame = 0;
-    let snapshot = null;
-    let lastStatus = '';
     let nextBeat = 0;
     let beat = 0;
 
@@ -50,7 +42,7 @@ let sfxGain;
     }
 
     function unlockSound() {
-        if (!soundOn || mode === 'controller') return;
+        if (!soundOn || room.mode === 'phone') return;
         const Context = window.AudioContext || window.webkitAudioContext;
         if (!Context) return;
         try {
@@ -75,13 +67,9 @@ let sfxGain;
         if (event === 'land') [523, 659, 784, 1047].forEach((freq, i) => voice(freq, .24, 0, .18, 'square', i * .13));
     }
 
-    const melody = [330, 0, 392, 330, 440, 0, 392, 294, 330, 0, 294, 262, 294, 330, 0, 262];
-    const bass = [110, 110, 98, 98, 130.81, 130.81, 98, 110];
-
     function music() {
-        if (!soundOn || AC?.state !== 'running' || phase !== 'flying' || (mode === 'tv' && !pilotLink) || document.hidden) {
-            nextBeat = 0;
-            beat = 0;
+        if (!soundOn || AC?.state !== 'running' || phase !== 'playing' || document.hidden) {
+            nextBeat = beat = 0;
             return;
         }
         const now = AC.currentTime;
@@ -96,238 +84,166 @@ let sfxGain;
     }
 
     function setSoundLabel() {
-        $('sound').textContent = soundOn ? 'Sound on' : 'Sound off';
+        note('sound', soundOn ? 'Sound on' : 'Sound off');
         $('sound').setAttribute('aria-pressed', String(soundOn));
     }
 
-    function drop() {
-        if (mode === 'controller') {
-            if (hostLink?.open && snapshot?.phase === 'flying') hostLink.send({ type: 'drop' });
-        } else if (game && (mode !== 'tv' || pilotLink) && CityBomber.drop(game)) {
-            sound('drop');
-            publish();
-        }
+    function active(pilot) {
+        return !pilot.forfeit && pilot.game.phase === 'flying';
     }
 
-    function title(phaseName) {
-        return phaseName === 'landed' ? 'Safe landing' : 'Plane down';
+    function label(row) {
+        if (row.status === 'landed') return 'Landed · ' + row.score + ' pts';
+        if (row.status === 'crash') return 'Plane down · ' + row.score + ' pts';
+        if (row.status === 'forfeit') return 'Disconnected · ' + row.score + ' pts';
+        return row.score + ' pts · ' + row.remaining + ' left';
     }
 
-    function setView(state) {
-        const before = snapshot?.phase;
-        snapshot = state;
-        const remote = mode === 'controller';
-        const tv = mode === 'tv';
-        const playing = state.phase === 'flying';
-        const finished = state.phase === 'landed' || state.phase === 'crash';
-        document.body.classList.toggle('controller', remote);
-        document.body.classList.toggle('tv', tv);
-        $('landing-menu').hidden = state.phase !== 'menu';
-        $('lobby').hidden = !tv || state.phase !== 'waiting';
-        $('brief').hidden = state.phase !== 'setup' || tv;
-        $('run').hidden = (!playing && !finished) || (remote && finished);
-        $('screen-wrap').hidden = remote;
-        $('sound').hidden = remote;
-        $('bomb').hidden = tv || !playing;
-        $('bomb').toggleAttribute('data-busy', Boolean(state.busy));
-        $('result').hidden = !finished;
-        if (tv && state.phase === 'setup') {
-            $('lobby').hidden = false;
-            note('lobby-hint', 'Controller connected. Start the flight on your phone.');
-        } else note('lobby-hint', 'Scan with a phone to fly.');
-        if (state.phase === 'setup' && before !== 'setup' && state.difficulty) {
-            $('difficulty').value = String(state.difficulty);
-            $('speed').value = state.fast ? 'fast' : 'slow';
-        }
-        if (playing || finished) {
-            note('score', 'CITY ' + state.stage + '  ·  ' + state.score.toLocaleString() + ' PTS');
-            note('remaining', state.remaining ? state.remaining + ' obstacles left' : 'Runway clear');
-            if (!state.paused) note('run-hint', tv ? '' : remote ? 'Watch the TV. Press, then release to drop.' : 'Space or press and release the button.');
-            else note('run-hint', 'Flight paused. Waiting for the controller to reconnect.');
-            note('bomb', state.busy ? 'Bomb falling' : 'Drop bomb');
-        }
-        if (finished) {
-            note('result-title', title(state.phase));
-            note('result-score', state.score.toLocaleString() + ' points · Best ' + state.best.toLocaleString());
-            note('result-hint', tv ? 'Use the controller to continue.' : state.phase === 'landed' ? 'The next city has a taller skyline.' : 'Try the same skyline again, or change the flight settings.');
-            $('result-actions').hidden = tv;
-            note('next', state.phase === 'landed' ? 'Next city' : 'Retry city');
-        }
-        if (!playing) release();
-    }
-
-    function currentState() {
-        if (!game) return { phase };
+    function stateFor(pilot) {
         return {
-            phase, score: game.score, best, stage: game.stage, difficulty: game.difficulty, fast: game.fast,
-            remaining: game.buildings.filter(b => b.floors).length, busy: Boolean(game.bomb),
-            paused: mode === 'tv' && !pilotLink
+            id: pilot.id, name: pilot.name, slot: pilot.slot, score: pilot.game.score, time: pilot.game.time,
+            remaining: pilot.game.buildings.filter(b => b.floors).length, busy: Boolean(pilot.game.bomb),
+            status: pilot.forfeit ? 'forfeit' : pilot.game.phase
         };
     }
 
-    function publish() {
-        const state = currentState();
-        const signature = JSON.stringify(state);
-        if (signature !== lastStatus) {
-            setView(state);
-            lastStatus = signature;
+    function show(state) {
+        const before = snapshot.phase;
+        snapshot = state;
+        const tv = room.mode === 'tv';
+        const remote = room.mode === 'phone';
+        const self = state.rows?.find(p => p.id === (remote ? state.self : 'solo'));
+        const captain = !remote || state.self === state.captain;
+        const playing = state.phase === 'playing';
+        const over = state.phase === 'results';
+        const setup = state.phase === 'lobby';
+        const flying = playing && self?.status === 'flying';
+        document.body.classList.toggle('tv', tv);
+        document.body.classList.toggle('controller', remote);
+        $('menu').hidden = state.phase !== 'menu';
+        $('lobby').hidden = !tv || !setup;
+        $('brief').hidden = !setup || tv;
+        $('setup').hidden = !captain;
+        $('run').hidden = !playing;
+        $('screen-wrap').hidden = !solo;
+        $('boards').hidden = !tv;
+        $('sound').hidden = remote;
+        $('bomb').hidden = !flying;
+        $('bomb').toggleAttribute('data-busy', Boolean(self?.busy));
+        $('controller-name').hidden = !remote || !self;
+        $('result').hidden = !over;
+        $('standings').hidden = solo;
+        if (!flying) release();
+
+        if (setup) {
+            const roster = state.roster || [];
+            const names = roster.map(p => (p.slot + 1) + 'P ' + p.name).join('  ·  ');
+            const lead = roster.find(p => p.id === state.captain);
+            note('roster', names || 'Waiting for pilots…');
+            const hint = lead ? lead.name + ' starts the flight from their phone.' : 'Scan to join. Up to four pilots can fly together.';
+            note('lobby-hint', hint);
+            note('brief-title', captain ? 'Ready to fly' : 'Waiting for the captain');
+            note('brief-roster', names);
+            if (before !== 'lobby' && state.settings) {
+                $('difficulty').value = String(state.settings.difficulty);
+                $('speed').value = state.settings.fast ? 'fast' : 'slow';
+            }
         }
-        if (pilotLink?.open) pilotLink.send({ type: 'view', state });
+        if (playing) {
+            note('controller-name', self ? (self.slot + 1) + 'P ' + self.name : '');
+            note('score', 'CITY ' + state.stage + (self ? '  ·  ' + self.score.toLocaleString() + ' PTS' : ''));
+            note('remaining', self ? (self.remaining ? self.remaining + ' obstacles left' : 'Runway clear') : '');
+            note('run-hint', tv ? '' : !flying ? (self ? label(self) + '. ' : '') + 'Waiting for the round to finish.'
+                : remote ? 'Watch your playfield on the TV. Press, then release to drop.' : 'Space or press and release the button.');
+            note('bomb', self?.busy ? 'Bomb falling' : 'Drop bomb');
+        }
+        if (over) {
+            const landed = state.rows.some(p => p.status === 'landed');
+            note('result-title', solo ? (landed ? 'Safe landing' : 'Plane down') : 'Flight results');
+            note('result-score', solo ? self.score.toLocaleString() + ' points · Best ' + state.best.toLocaleString() : 'City ' + state.stage);
+            const lead = state.roster?.find(p => p.id === state.captain);
+            note('result-hint', captain && !tv ? (landed ? 'The next city has a taller skyline.' : 'Retry this skyline or change the flight settings.')
+                : lead ? lead.name + ' can start the next flight.' : 'Join room ' + room.code + ' to start another flight.');
+            $('result-actions').hidden = tv || !captain;
+            note('next', landed ? 'Next city' : 'Retry city');
+            if (!solo) RetroRooms.scorecard($('standings'), state.rows, label);
+        }
     }
 
-    function showQr() {
-        const url = new URL(location.href);
-        url.search = '';
-        url.hash = '';
-        url.searchParams.set('room', roomCode);
-        const svg = qrModulesSVG(url.href, '#ffffff', '#211633');
-        $('qr').innerHTML = svg;
-        $('qr').hidden = !svg;
-        $('qr').setAttribute('aria-label', 'Scan to join room ' + roomCode);
-        note('room', roomCode);
+    function publish() {
+        const roster = room.roster().filter(p => p.online);
+        const rows = entries.map(stateFor);
+        if (phase === 'results') rows.sort((a, b) =>
+            Number(b.status === 'landed') - Number(a.status === 'landed')
+            || Number(a.status === 'forfeit') - Number(b.status === 'forfeit') || b.score - a.score || a.time - b.time);
+        const state = { phase, roster, rows, captain: room.captain(), stage: round?.stage, settings: round, best };
+        show(state);
+        if (room.mode === 'tv') room.publish(state);
     }
 
-    function start(settings, previous) {
-        const difficulty = Number(settings.difficulty);
-        if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5 || typeof settings.fast !== 'boolean') return;
-        const following = previous?.phase === 'landed';
-        game = CityBomber.create({
-            difficulty, fast: settings.fast, seed: previous?.seed ?? Math.floor(Math.random() * 2 ** 32),
-            stage: following ? previous.stage + 1 : previous?.stage || 1,
-            score: following ? previous.score : 0
-        });
-        phase = 'flying';
-        release();
-        note('notice', '');
+    function bindRoster() {
+        if (phase === 'menu') {
+            phase = 'lobby';
+            note('room-code', room.code);
+            room.qr($('qr'));
+        }
         publish();
     }
 
-    function accept(msg) {
-        if (!msg || typeof msg.type !== 'string') return;
-        if (msg.type === 'drop' && phase === 'flying') drop();
-        if (msg.type === 'start' && phase === 'setup') start(msg);
-        if (msg.type === 'continue' && ['landed', 'crash'].includes(phase)) start(game, game);
-        if (msg.type === 'settings' && ['landed', 'crash'].includes(phase)) {
-            phase = 'setup';
-            publish();
+    const room = RetroRooms.connect('citybomber-v2-', {
+        accepting: () => phase !== 'playing', notice: message => note('notice', message),
+        onRoster: bindRoster, onInput: command, onView: show
+    });
+
+    function start(settings, carry = false) {
+        const difficulty = Number(settings.difficulty);
+        if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5 || typeof settings.fast !== 'boolean') return;
+        const prior = entries;
+        const advanced = carry && prior.some(p => p.game.phase === 'landed');
+        const stage = carry ? round.stage + Number(advanced) : 1;
+        const seed = carry ? round.seed : Math.floor(Math.random() * 2 ** 32);
+        const pilotList = solo ? [{ id: 'solo', name: 'You', slot: 0 }] : room.roster().filter(p => p.online);
+        if (!pilotList.length) return;
+        room.prune();
+        round = { difficulty, fast: settings.fast, seed, stage };
+        entries = pilotList.map(p => ({
+            ...p, online: true, forfeit: false,
+            game: CityBomber.create({ ...round, score: solo && advanced ? prior[0].game.score : 0 })
+        }));
+        phase = 'playing';
+        release();
+        publish();
+        if (solo) $('bomb').focus({ preventScroll: true });
+    }
+
+    function command(id, msg, captain) {
+        if (msg.type === 'drop' && phase === 'playing') {
+            const pilot = entries.find(p => p.id === id && active(p));
+            if (pilot && CityBomber.drop(pilot.game)) {
+                sound('drop');
+                publish();
+            }
+        } else if (captain) {
+            if (msg.type === 'start' && phase === 'lobby') start(msg);
+            if (msg.type === 'continue' && phase === 'results') start(round, true);
+            if (msg.type === 'settings' && phase === 'results') {
+                phase = 'lobby';
+                publish();
+            }
         }
     }
 
-    function sendCommand(msg) {
-        if (mode === 'controller') {
-            if (hostLink?.open) hostLink.send(msg);
-        } else {
+    function send(msg) {
+        if (room.mode === 'phone') room.send(msg);
+        else if (solo) {
             unlockSound();
-            accept(msg);
+            command('solo', msg, true);
         }
     }
 
-    function bindPhone(conn) {
-        let admitted = false;
-        conn.on('data', msg => {
-            if (!admitted && msg?.type === 'join') {
-                if (pilotLink?.open) {
-                    conn.send({ type: 'rejected' });
-                    return;
-                }
-                admitted = true;
-                pilotLink = conn;
-                if (phase === 'waiting') phase = 'setup';
-                note('notice', '');
-                publish();
-            } else if (admitted && pilotLink === conn) accept(msg);
-        });
-        conn.on('close', () => {
-            if (pilotLink !== conn) return;
-            pilotLink = null;
-            if (phase === 'setup') phase = 'waiting';
-            publish();
-            if (phase !== 'waiting') note('notice', 'Controller disconnected. Rejoin room ' + roomCode + ' to continue.');
-        });
-    }
-
-    function host() {
-        if (mode) return;
-        if (typeof Peer !== 'function') {
-            note('notice', 'TV rooms are unavailable. You can still play solo.');
-            return;
-        }
-        unlockSound();
-        mode = 'opening';
-        roomCode = makeRoomCode();
-        note('notice', 'Opening TV room…');
-        tvPeer = hostPeer(prefix + roomCode, {
-            onOpen() {
-                if (mode !== 'opening') return;
-                mode = 'tv';
-                saveRole('tv');
-                phase = 'waiting';
-                note('notice', '');
-                showQr();
-                publish();
-            },
-            onConnection: bindPhone,
-            onFatalError() {
-                if (mode === 'opening') {
-                    tvPeer.destroy();
-                    mode = '';
-                    note('notice', 'Could not open the TV room. Try again.');
-                } else note('notice', 'The room broker disconnected.');
-            }
-        });
-    }
-
-    function returnToMenu(message) {
-        joinAttempt++;
-        hostLink = null;
-        mode = '';
-        phase = 'menu';
-        setView({ phase });
-        note('notice', message);
-    }
-
-    function join(event) {
-        event.preventDefault();
-        if (mode) return;
-        roomCode = $('code').value.trim().toUpperCase();
-        if (typeof Peer !== 'function' || !/^[A-Z]{4}$/.test(roomCode)) {
-            note('notice', typeof Peer !== 'function' ? 'TV rooms are unavailable.' : 'Enter a four-letter room code.');
-            return;
-        }
-        mode = 'controller';
-        saveRole('player');
-        note('notice', 'Joining room ' + roomCode + '…');
-        const attempt = ++joinAttempt;
-        joinPeer({
-            hostFullId: prefix + roomCode,
-            onReady(peer, id, conn, fail) {
-                if (attempt !== joinAttempt) {
-                    conn.on('open', () => peer.destroy());
-                    return;
-                }
-                hostLink = conn;
-                conn.on('open', () => conn.send({ type: 'join' }));
-                conn.on('error', fail);
-                conn.on('data', msg => {
-                    if (attempt !== joinAttempt || hostLink !== conn) return;
-                    if (msg?.type === 'rejected') {
-                        returnToMenu('This room already has a controller.');
-                        peer.destroy();
-                    } else if (msg?.type === 'view') {
-                        note('notice', '');
-                        setView(msg.state);
-                    }
-                });
-            },
-            onLost() {
-                if (attempt !== joinAttempt) return;
-                hostLink = null;
-                release();
-            },
-            onGiveUp() {
-                if (attempt === joinAttempt) returnToMenu('Could not connect to room ' + roomCode + '.');
-            }
-        });
+    function drop() {
+        const self = snapshot.rows?.find(p => p.id === (solo ? 'solo' : snapshot.self));
+        if (snapshot.phase === 'playing' && self?.status === 'flying') send({ type: 'drop' });
     }
 
     function release() {
@@ -337,22 +253,25 @@ let sfxGain;
     }
 
     $('solo').onclick = () => {
-        if (mode) return;
-        mode = 'solo';
+        if (solo || room.mode) return;
+        solo = true;
         unlockSound();
-        phase = 'setup';
-        note('notice', '');
+        phase = 'lobby';
         publish();
     };
-    $('tv').onclick = host;
-    $('qr-library').addEventListener('load', () => { if (mode === 'tv') showQr(); });
-    $('join').onsubmit = join;
+    $('host').onclick = () => { if (!solo) { unlockSound(); room.host(); } };
+    $('qr-library').addEventListener('load', () => { if (room.mode === 'tv') room.qr($('qr')); });
+    $('join').onsubmit = event => {
+        event.preventDefault();
+        if (!solo) room.join($('code').value, $('pilot').value);
+    };
     $('setup').onsubmit = event => {
         event.preventDefault();
-        sendCommand({ type: 'start', difficulty: Number($('difficulty').value), fast: $('speed').value === 'fast' });
+        send({ type: 'start', difficulty: Number($('difficulty').value), fast: $('speed').value === 'fast' });
     };
-    $('next').onclick = () => sendCommand({ type: 'continue' });
-    $('settings').onclick = () => sendCommand({ type: 'settings' });
+    $('next').onclick = () => send({ type: 'continue' });
+    $('settings').onclick = () => send({ type: 'settings' });
+    $('pilot').value = savedName().slice(0, 16);
     $('code').value = (new URLSearchParams(location.search).get('room') || '').slice(0, 4).toUpperCase();
     $('choices').hidden = /^[A-Z]{4}$/.test($('code').value);
     $('code').oninput = () => { if (!$('code').value) $('choices').hidden = false; };
@@ -376,33 +295,29 @@ let sfxGain;
         release();
         drop();
     };
-    $('bomb').onlostpointercapture = event => {
-        if (heldPointer === event.pointerId) release();
-    };
+    $('bomb').onlostpointercapture = event => { if (heldPointer === event.pointerId) release(); };
     $('bomb').onclick = event => { if (event.detail === 0) drop(); };
     document.addEventListener('keydown', event => {
-        if (event.code !== 'Space' || snapshot?.phase !== 'flying' || event.target.matches('input, select, a, button:not(#bomb)')) return;
+        if (event.code !== 'Space' || $('bomb').hidden || event.target.matches('input, select, a, button:not(#bomb)')) return;
         event.preventDefault();
         if (event.repeat) return;
         heldKey = true;
         $('bomb').setAttribute('data-held', '');
     });
     document.addEventListener('keyup', event => {
-        if (event.code === 'Space' && heldKey) {
-            event.preventDefault();
-            release();
-            drop();
-        }
+        if (event.code !== 'Space' || !heldKey) return;
+        event.preventDefault();
+        release();
+        drop();
     });
     window.addEventListener('blur', release);
     document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 
-    function rect(x, y, width, height, color) {
-        ctx.fillStyle = color;
-        ctx.fillRect(Math.round(x), Math.round(y), width, height);
-    }
-
-    function draw() {
+    function draw(ctx, game) {
+        function rect(x, y, width, height, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(Math.round(x), Math.round(y), width, height);
+        }
         rect(0, 0, WIDTH, HEIGHT, '#0d1027');
         const skyline = Math.min(36, game.time * 1.15);
         for (let i = 0; i < 23; i++) rect((i * 53 + 29) % WIDTH, 21 + (i * 31) % 105, i % 4 === 0 ? 2 : 1, 1, '#746990');
@@ -459,19 +374,36 @@ let sfxGain;
     function frame(now) {
         const dt = Math.min(.04, (now - (lastFrame || now)) / 1000);
         lastFrame = now;
-        if (game && (mode !== 'tv' || pilotLink)) {
-            const event = CityBomber.step(game, dt);
-            if (event) {
-                sound(event);
-                phase = game.phase;
-                if (game.score > best) {
-                    best = game.score;
+        if (phase === 'playing' && entries.length) {
+            const seats = room.roster();
+            const sounds = new Set();
+            let changed = false;
+            for (const pilot of entries) {
+                const seat = seats.find(p => p.id === pilot.id);
+                pilot.online = solo || Boolean(seat?.online);
+                if (!active(pilot)) continue;
+                if (pilot.online) {
+                    const event = CityBomber.step(pilot.game, dt);
+                    if (event) sounds.add(event);
+                } else if (seat?.awaySince != null && now - seat.awaySince >= RetroRooms.AWAY_LIMIT) {
+                    pilot.forfeit = true;
+                    changed = true;
+                }
+                if (pilot.game.score > best) {
+                    best = pilot.game.score;
                     try { localStorage.setItem('citybomber-best', String(best)); } catch (_) {}
                 }
-                publish();
             }
+            sounds.forEach(sound);
+            if (!entries.some(active)) {
+                phase = 'results';
+                room.prune();
+                changed = true;
+            }
+            if (changed || sounds.size) publish();
+            if (solo) draw(localCtx, entries[0].game);
+            else renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(stateFor(pilot)), draw);
         }
-        if (game && !$('run').hidden) draw();
         music();
         requestAnimationFrame(frame);
     }

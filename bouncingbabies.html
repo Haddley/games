@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Bouncing Babies</title>
+    <link rel="stylesheet" href="retro-arcade.css?v=1">
+    <style>
+        :root {
+            color-scheme: dark; font-family: 'IBM Plex Mono', ui-monospace, monospace;
+            --bg: #100f1a; --card: #1d1b2b; --edge: #594a67; --text: #faf0fc;
+            --muted: #c7b8d0; --cyan: #7fe9f1; --pink: #ff8bf1;
+        }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { margin: 0; background: var(--bg); color: var(--text); }
+        body.day {
+            color-scheme: light; --bg: #f7f1f8; --card: #fffaff; --edge: #8c7496; --text: #261430;
+            --muted: #564662; --cyan: #a3f2f8; --pink: #a13291;
+        }
+        main { width: min(100%, 67rem); margin: auto; padding: 0 clamp(.75rem, 3vw, 2rem) 1rem; }
+        header { min-height: 3.55rem; display: flex; gap: .55rem; flex-wrap: wrap; align-items: center; padding-block: .35rem; }
+        header a { color: var(--text); margin-right: auto; font-size: .9rem; }
+        header #game-controls { position: static; flex-direction: row; gap: .35rem; }
+        h1, h2, p { margin: 0; }
+        h1 { font-size: clamp(2.35rem, 8.8vw, 6rem); line-height: .95; letter-spacing: -.07em; text-transform: uppercase; color: var(--pink); }
+        h2 { font-size: clamp(1.4rem, 4vw, 2.6rem); }
+        .card { display: grid; gap: .85rem; background: var(--card); border: 1px solid var(--edge); padding: clamp(1rem, 4vw, 2.7rem); border-radius: .65rem; }
+        #menu { padding-block: clamp(1.3rem, 7vw, 4.3rem); }
+        .summary { max-width: 48ch; }
+        .help { color: var(--muted); line-height: 1.5; }
+        .actions { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
+        label { display: grid; gap: .2rem; color: var(--muted); }
+        button, input {
+            font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--edge);
+            border-radius: .38rem; padding: .5rem .75rem; min-height: 2.7rem;
+        }
+        button { cursor: pointer; font-weight: 800; }
+        input { width: 8rem; text-transform: uppercase; }
+        button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--pink); outline-offset: 3px; }
+        .primary { background: var(--cyan); border-color: transparent; color: #201730; }
+        #notice:not(:empty) { margin: .25rem 0 .65rem; }
+        #join-info { display: flex; gap: clamp(1rem, 5vw, 4rem); align-items: center; flex-wrap: wrap; }
+        #qr { width: clamp(8rem, 37vmin, 23rem); background: #fff; padding: .5rem; border-radius: .45rem; }
+        #qr svg { display: block; width: 100%; shape-rendering: crispEdges; }
+        #room-code { font: 900 clamp(2rem, 8vw, 5.6rem) monospace; letter-spacing: .1em; color: var(--pink); }
+        #game { display: grid; gap: .65rem; }
+        #field {
+            border: 2px solid var(--edge); border-radius: .42rem; display: block; margin: 0 auto;
+            width: min(100%, 76dvh * 320 / 200); height: auto; image-rendering: pixelated; background: #000;
+        }
+        #pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.35rem, 2vw, 1rem); }
+        .position {
+            display: grid; place-content: center; gap: .25rem; padding-inline: .15rem; min-height: 3.9rem;
+            background: var(--card); touch-action: manipulation; user-select: none;
+        }
+        .position span { font-size: 1.4em; line-height: 1; }
+        .position[aria-pressed="true"] { border-color: transparent; color: #21152d; background: var(--cyan); }
+        #scoreline { color: var(--muted); font-variant-numeric: tabular-nums; }
+        .tv main { width: 100%; max-width: none; }
+        .tv #lobby { min-height: 76dvh; align-content: center; justify-content: center; font-size: clamp(1rem, 2.4vmin, 1.55rem); }
+        .tv #scoreline { width: min(100%, 76dvh * 320 / 200); margin-inline: auto; }
+        .controller #game { margin-top: clamp(1rem, 5vh, 3.4rem); }
+        .controller .position { min-height: clamp(6rem, 32dvh, 16rem); font-size: clamp(.85rem, 4vw, 1.65rem); }
+        .controller .position span { font-size: clamp(2.4rem, 10vw, 5rem); }
+        .controller #scoreline { font-size: clamp(.9rem, 4vw, 1.6rem); }
+        @media (orientation: landscape) and (max-height: 34rem) {
+            .controller #game { margin-top: .45rem; }
+            .controller .position { min-height: 42dvh; }
+        }
+    </style>
+    <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script async id="qr-library" src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <script defer src="common.js?v=20261210-4b00673"></script>
+    <script defer src="p2p.js?v=20261210-4b00673"></script>
+    <script defer src="audio.js?v=20261210-4b00673"></script>
+    <script defer src="retro-rooms.js?v=1"></script>
+    <script defer src="bouncingbabies-play.js?v=2"></script>
+    <script defer src="bouncingbabies.js?v=2"></script>
+</head>
+<body>
+    <main>
+        <header>
+            <a href="index.html">← Games</a>
+            <button id="sound" type="button" aria-pressed="true">Sound on</button>
+            <div id="sound-togs"></div>
+        </header>
+        <p id="notice" role="status"></p>
+        <section id="menu" class="card">
+            <h1>Bouncing Babies</h1>
+            <p class="help summary">Move the firefighters’ net through three positions to bounce each baby to the waiting ambulance.</p>
+            <div id="choices" class="actions">
+                <button type="button" id="solo" class="primary">Play solo</button>
+                <button type="button" id="host">Host on TV</button>
+            </div>
+            <form id="join" class="actions">
+                <label>Player name<input id="pilot" maxlength="16" autocomplete="nickname" data-save-name style="text-transform:none"></label>
+                <label>Room code<input id="code" maxlength="4" autocapitalize="characters" autocomplete="off"></label>
+                <button type="submit">Join as controller</button>
+            </form>
+        </section>
+        <section id="lobby" class="card" hidden>
+            <h2>Join Bouncing Babies</h2>
+            <div id="join-info">
+                <div id="qr" hidden></div>
+                <div><p>Room code</p><strong id="room-code"></strong></div>
+            </div>
+            <p id="roster" class="help arcade-roster"></p>
+            <p id="lobby-hint" class="help">Scan to join. Up to four players can rescue together.</p>
+        </section>
+        <section id="remote-start" class="card" hidden>
+            <h2>Ready to catch?</h2>
+            <p id="brief-roster" class="help arcade-roster"></p>
+            <p id="start-hint" class="help">Watch your playfield on the TV. Tap Left, Middle, or Right to move your net.</p>
+            <div class="actions"><button type="button" id="start" class="primary">Start rescue</button></div>
+        </section>
+        <section id="game" hidden>
+            <canvas id="field" width="320" height="200" aria-label="Burning building, three net positions, and a waiting ambulance"></canvas>
+            <div id="boards" class="arcade-boards" hidden></div>
+            <p id="controller-name" class="arcade-controller-name" hidden></p>
+            <p id="scoreline"></p>
+            <div id="pad" role="group" aria-label="Net position">
+                <button class="position" data-lane="0" type="button" aria-pressed="true"><span>1</span>Left</button>
+                <button class="position" data-lane="1" type="button" aria-pressed="false"><span>2</span>Middle</button>
+                <button class="position" data-lane="2" type="button" aria-pressed="false"><span>3</span>Right</button>
+            </div>
+            <p id="keys" class="help">Press 1, 2, 3, or the arrow keys to move the net.</p>
+        </section>
+        <section id="results" class="card" hidden>
+            <h2>Rescue over</h2>
+            <p id="result-score"></p>
+            <ol id="standings" class="arcade-scores" hidden></ol>
+            <p id="result-hint" class="help" hidden>Start another rescue from your phone.</p>
+            <div class="actions"><button type="button" id="again" class="primary">Play again</button></div>
+        </section>
+    </main>
+</body>
+</html>
