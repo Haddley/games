@@ -7,7 +7,9 @@ const CityBomber = (() => {
     const LEFT = 12;
     const RIGHT = 308;
     const STANDARD_DROP = 8;
-    const FULL_CREW_DROP = 20;
+    const TEAM_DROP = [11, 15, 17, 18];
+    const DIFFICULTY_DROP = [-4, -2, 0, 1, 2];
+    const LANDING_SPEED = 48;
 
     function city({ difficulty, seed, stage, crewSize }) {
         let random = (seed + 137 * stage) >>> 0;
@@ -26,12 +28,16 @@ const CityBomber = (() => {
         });
     }
 
-    function create({ difficulty = 3, fast = false, seed = 1, stage = 1, score = 0, buildings, slot = 0, crewSize = 1 } = {}) {
-        const fullCrew = crewSize === 4;
-        return { difficulty, fast, seed, stage, score, bombDamage: fullCrew ? 2 : 3, precisionBombs: fullCrew,
-            bombSpeed: fullCrew ? 200 : 220,
-            descent: fullCrew ? FULL_CREW_DROP : STANDARD_DROP,
-            buildings: buildings || city({ difficulty, seed, stage, crewSize }),
+    function create({ difficulty = 3, fast = false, seed = 1, stage = 1, score = 0, buildings, slot = 0, crewSize = 1, team = false } = {}) {
+        const cooperativeCrew = team ? crewSize : 1;
+        const precisionBombs = cooperativeCrew >= 3 && difficulty === 5;
+        const teamDescent = TEAM_DROP[cooperativeCrew - 1] + DIFFICULTY_DROP[difficulty - 1]
+            - Number(precisionBombs && cooperativeCrew === 3);
+        return { difficulty, fast, seed, stage, score, team,
+            bombDamage: cooperativeCrew > 1 ? 2 : 3, precisionBombs,
+            bombSpeed: cooperativeCrew === 4 && !fast ? 210 : 220,
+            descent: team ? Math.round(teamDescent * (fast ? .7 : 1)) : STANDARD_DROP,
+            buildings: buildings || city({ difficulty, seed, stage, crewSize: cooperativeCrew }),
             x: LEFT + slot * 34, y: 22, direction: 1,
             phase: 'flying', bomb: null, blast: null, time: 0, passes: 0 };
     }
@@ -43,7 +49,7 @@ const CityBomber = (() => {
     }
 
     function centerHit(building, x) {
-        return Math.abs(x - building.x) <= building.width / 7;
+        return Math.abs(x - building.x) <= building.width / 5;
     }
 
     function stepBomb(game, dt) {
@@ -80,9 +86,11 @@ const CityBomber = (() => {
             game.y += game.descent;
             game.passes++;
         }
+        const runwayClear = game.buildings.every(b => !b.floors);
+        if (game.team && runwayClear) game.y += LANDING_SPEED * dt;
         const collision = game.buildings.some(b => b.floors && Math.abs(game.x - b.x) < b.width / 2 + 7
             && game.y + 4 >= GROUND - b.floors * FLOOR);
-        if (collision || (game.y + 4 >= GROUND && game.buildings.some(b => b.floors))) {
+        if (collision || (game.y + 4 >= GROUND && !runwayClear)) {
             game.phase = 'crash';
             game.blast = { x: game.x, y: game.y, age: 0 };
             return 'crash';

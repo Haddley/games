@@ -45,6 +45,7 @@ document.body.innerHTML = `
                         <select id="speed"><option value="slow">Slow</option><option value="fast">Fast</option></select>
                     </label>
                 </div>
+                <p id="team-setup-hint" class="hint" hidden>Start with difficulty 1 to learn the timing. Difficulty 5 rewards center hits for crews of three or four.</p>
                 <p class="hint">Press and release Space or the Bomb button to drop. Each pilot can have one bomb in the air at a time.</p>
                 <div class="row"><button class="primary" type="submit">Start flight</button></div>
             </form>

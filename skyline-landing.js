@@ -55,9 +55,12 @@ let sfxGain;
     note('game-title', document.title);
     note('join-title', 'Join ' + document.title);
     note('intro', team
-        ? 'Clear one city and land every pilot safely. With four pilots, bombs fall more slowly. Hit the center of the roof for two floors; other hits remove one.'
+        ? 'Clear one city and land every pilot safely. Larger crews face taller buildings and a quicker descent. Once the city is clear, the whole crew starts its landing approach.'
         : 'Your plane drops lower on every pass. Clear the skyline before you run out of room to land.');
-    if (team) note('solo', 'Practice with bots');
+    if (team) {
+        note('solo', 'Practice with bots');
+        $('team-setup-hint').hidden = false;
+    }
 
     function unlockSound() {
         if (!soundOn || room.mode === 'phone') return;
@@ -180,7 +183,8 @@ let sfxGain;
             note('score', 'CITY ' + state.stage + (team ? '  ·  ' + landedCount + '/' + state.rows.length + ' pilots landed'
                 : self ? '  ·  ' + self.score.toLocaleString() + ' PTS' : ''));
             const remaining = team ? state.rows[0]?.remaining : self?.remaining;
-            note('remaining', remaining === undefined ? '' : remaining ? remaining + ' obstacles left' : 'Runway clear');
+            note('remaining', remaining === undefined ? '' : remaining ? remaining + ' obstacles left'
+                : team ? 'Runway clear · Landing' : 'Runway clear');
             note('run-hint', state.paused ? 'Flight paused while a pilot reconnects.' : tv ? '' : !flying ? (self ? label(self) + '. ' : '') + 'Waiting for the round to finish.'
                 : remote ? 'Press and release to drop a bomb.' : 'Space or press and release the button.');
             note('bomb', self?.busy ? 'Bomb in air' : 'Drop bomb');
@@ -258,7 +262,7 @@ let sfxGain;
         let buildings;
         entries = pilotList.map(p => {
             const game = CityBomber.create({
-                ...round, buildings, slot: team ? p.slot : 0, crewSize: team ? pilotList.length : 1,
+                ...round, buildings, slot: team ? p.slot : 0, crewSize: team ? pilotList.length : 1, team,
                 score: solo && advanced && !team ? prior[0].game.score : 0
             });
             if (team) buildings = game.buildings;

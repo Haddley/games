@@ -76,7 +76,7 @@ test('a team clears the city only after all its planes land', () => {
 });
 
 test('more teammates get taller buildings, and a four-pilot crew can clear the harder city', () => {
-    const base = { difficulty: 5, fast: true, stage: 4, seed: 7 };
+    const base = { difficulty: 5, fast: true, stage: 4, seed: 7, team: true, crewSize: 4 };
     const city = crewSize => CityBomber.create({ ...base, crewSize });
     const floors = game => game.buildings.reduce((sum, building) => sum + building.floors, 0);
     for (let size = 2; size <= 4; size++) assert.ok(floors(city(size)) > floors(city(size - 1)));
@@ -94,9 +94,9 @@ test('more teammates get taller buildings, and a four-pilot crew can clear the h
     assert.ok(CityBomber.teamCleared(planes));
 });
 
-test('bombs remove two floors with a full crew and three floors with a smaller crew', () => {
-    for (const [crewSize, damage] of [[1, 3], [3, 3], [4, 2]]) {
-        const game = CityBomber.create({ crewSize });
+test('bombs remove two floors in a cooperative crew and three in a single-plane city', () => {
+    for (const [crewSize, damage] of [[1, 3], [2, 2], [3, 2], [4, 2]]) {
+        const game = CityBomber.create({ crewSize, team: true });
         const target = game.buildings.find(building => building.floors > 3);
         const before = target.floors;
         game.bomb = { x: target.x, y: CityBomber.GROUND - target.floors * CityBomber.FLOOR };
@@ -105,18 +105,29 @@ test('bombs remove two floors with a full crew and three floors with a smaller c
     }
 });
 
-test('four-pilot planes reach the runway in eight turns instead of 20', () => {
-    for (const [crewSize, turns] of [[1, 20], [3, 20], [4, 8]]) {
-        const game = CityBomber.create({ crewSize });
-        for (const building of game.buildings) building.floors = 0;
-        for (let frame = 0; frame < 4000 && game.phase === 'flying'; frame++) CityBomber.step(game, tick);
-        assert.equal(game.phase, 'landed');
-        assert.equal(game.passes, turns);
+test('a bigger team descends faster until the city is cleared', () => {
+    for (const [crewSize, descent] of [[1, 11], [2, 15], [3, 17], [4, 18]]) {
+        const game = CityBomber.create({ crewSize, team: true });
+        game.x = 307;
+        const altitude = game.y;
+        CityBomber.stepTeam([game], tick);
+        assert.equal(game.y - altitude, descent);
     }
 });
 
-test('a full crew removes one floor with a roof-edge hit', () => {
-    const game = CityBomber.create({ crewSize: 4 });
+test('fast team flights offset shorter passes with smaller altitude drops', () => {
+    const slow = CityBomber.create({ crewSize: 4, team: true });
+    const fast = CityBomber.create({ crewSize: 4, team: true, fast: true });
+    for (const plane of [slow, fast]) {
+        plane.x = 307;
+        CityBomber.stepTeam([plane], tick);
+    }
+    assert.equal(slow.y, 40);
+    assert.equal(fast.y, 35);
+});
+
+test('on Expert, a full crew removes one floor with a roof-edge hit', () => {
+    const game = CityBomber.create({ crewSize: 4, team: true, difficulty: 5 });
     const target = game.buildings.find(building => building.floors > 3);
     const before = target.floors;
     game.bomb = { x: target.x + target.width / 2, y: CityBomber.GROUND - target.floors * CityBomber.FLOOR };
@@ -125,8 +136,8 @@ test('a full crew removes one floor with a roof-edge hit', () => {
 });
 
 test('a four-pilot bomb falls more slowly and an off-center hit loses damage', () => {
-    const full = CityBomber.create({ crewSize: 4 });
-    const small = CityBomber.create({ crewSize: 3 });
+    const full = CityBomber.create({ crewSize: 4, team: true, difficulty: 5 });
+    const small = CityBomber.create({ crewSize: 3, team: true, difficulty: 5 });
     for (const game of [full, small]) {
         CityBomber.drop(game);
         CityBomber.step(game, .1);
@@ -134,9 +145,23 @@ test('a four-pilot bomb falls more slowly and an off-center hit loses damage', (
     assert.ok(full.bomb.y < small.bomb.y);
     const target = full.buildings.find(building => building.floors > 3);
     const before = target.floors;
-    full.bomb = { x: target.x + target.width / 6, y: CityBomber.GROUND - target.floors * CityBomber.FLOOR };
+    full.bomb = { x: target.x + target.width / 3, y: CityBomber.GROUND - target.floors * CityBomber.FLOOR };
     assert.equal(CityBomber.step(full, tick), 'hit');
     assert.equal(target.floors, before - 1);
+});
+
+test('the team starts its landing approach after the last obstacle is destroyed', () => {
+    const team = CityBomber.create({ team: true });
+    const competitive = CityBomber.create();
+    for (const game of [team, competitive]) {
+        const y = game.y;
+        CityBomber.step(game, tick);
+        assert.equal(game.y, y);
+        for (const b of game.buildings) b.floors = 0;
+        for (let frame = 0; frame < 240; frame++) CityBomber.step(game, tick);
+    }
+    assert.equal(team.phase, 'landed');
+    assert.equal(competitive.phase, 'flying');
 });
 
 test('a bomb can be dropped again as soon as the last one hits, while its blast is still visible', () => {

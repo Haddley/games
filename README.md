@@ -29,6 +29,8 @@ screen into a shared scoreboard.
 | 🛩️ Sky Kid | [skykid.html](https://haddley.github.io/games/skykid.html) | 1–2 — take off, loop past enemy fire, bomb the target, and land to bank your bonus. Play solo or host on a TV with QR-joined phone controllers |
 | 🌇 Skyline Landing | [skyline-landing.html](https://haddley.github.io/games/skyline-landing.html) | 1–4 — clear the skyline before landing. Solo or TV split-screen with QR-joined phone controllers. Based on [Megastyle's C64 game](https://megastyle.itch.io/citybomber-4k) |
 | 🛩️ Skyline Team | [skyline-team.html](https://haddley.github.io/games/skyline-team.html) | 1–4 — share one city and clear the runway together. Everyone must land safely to advance. Practice with bots or host a QR-joined TV room |
+
+Run the seeded Skyline Team balance checks with `node sim/skyline-team.js 200`. The optional second argument changes the seed offset. The three simulated skills differ in drop timing, missed opportunities, and whether they wait for a teammate's bomb.
 | 🚒 Bouncing Babies | [bouncingbabies.html](https://haddley.github.io/games/bouncingbabies.html) | 1–4 — move the net between three positions and bounce each baby into the ambulance. Solo or TV split-screen with QR-joined phone controllers |
 
 The [SuperTuxKart page](https://haddley.github.io/games/supertuxkart/index.html) embeds the [experimental WebAssembly build](https://github.com/supertuxkart/stk-code/pull/5106) of the original game. The page uses a service worker scoped to its own directory to enable browser isolation. The low-texture build downloads about 120 MiB.
