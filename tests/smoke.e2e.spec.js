@@ -15,6 +15,7 @@ const GAMES = [
     'glossary',
     'fauxgallery',
     'chorewars',
+    'slipstream',
 ];
 
 // noise we don't care about (offline broker, missing favicon, etc.)

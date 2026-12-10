@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Slipstream — a kart race for phones and a TV</title>
+<meta name="description" content="A top-down kart racer: your face is your kart, your phone is the wheel, and the TV is the track. Three short tracks, one cup.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%23a8183c' width='100' height='100' rx='20'/><text x='50' y='70' font-size='52' text-anchor='middle'>🏎️</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="common.js?v=20261210-4b00673"></script><script src="fx.js?v=20261210-4b00673"></script><script src="ambient.js?v=20261210-4b00673"></script>
+<script src="p2p.js?v=20261210-4b00673"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* A race poster: hot tarmac, hazard stripes, fat type. The track is drawn on a canvas, because a
+   racer needs real motion; everything else is the house poster language. */
+:root{
+    --field:#a8183c; --field2:#6d0f27; --acid:#ffcc33; --lime:#7ee081;
+    --ink:#160a12; --paper:#fff7ec; --text:#fff7ec; --muted:#f2c9b8;
+    --line: rgba(255,247,236,.22);
+}
+body.day{ --field:#f0e2d0; --field2:#e0cdb6; --ink:#2a1a12; --paper:#fffdf7; --text:#2a1a12; --muted:#6b5445; --line: rgba(42,26,18,.2); }
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{ margin:0; min-height:100%; }
+body{
+    font-family:'Nunito',system-ui,sans-serif; color:var(--text); overflow-x:hidden;
+    background:
+        repeating-linear-gradient(-45deg, rgba(0,0,0,.10) 0 16px, transparent 16px 44px),
+        radial-gradient(120% 90% at 50% -20%, var(--acid) 0%, transparent 46%),
+        linear-gradient(168deg, var(--field) 0%, var(--field2) 100%);
+    background-attachment: fixed;
+}
+.wrap{ max-width:560px; margin:0 auto; padding:14px 14px 30px; }
+.top{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:2px 0 10px; }
+.brand{ font-family:'Archivo Black',sans-serif; font-size:1.5rem; letter-spacing:-.02em; }
+.brand em{ font-style:normal; color:var(--acid); }
+.tag{ font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; font-weight:900; color:var(--muted); }
+.err{ background:rgba(22,10,18,.45); border:3px solid var(--ink); color:#ffd9c9; border-radius:12px; padding:10px 12px; font-weight:800; margin-bottom:10px; }
+
+.card{ position:relative; background:var(--paper); color:var(--ink); border:3px solid var(--ink);
+    border-radius:14px; padding:14px; margin-bottom:12px; transform:rotate(var(--tilt,-.4deg));
+    box-shadow:8px 8px 0 rgba(22,10,18,.5); }
+.card:nth-of-type(3n){ --tilt:.45deg; } .card:nth-of-type(4n){ --tilt:.8deg; }
+.card .tag{ color:#6b5445; }
+input[type=text]{ width:100%; font:inherit; font-weight:800; font-size:1rem; padding:12px 13px;
+    border:3px solid var(--ink); border-radius:10px; background:#fff; color:var(--ink); outline:none; }
+input[type=text]:focus{ box-shadow:0 0 0 3px var(--acid); }
+.fld{ display:block; font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; font-weight:900; color:#6b5445; margin:10px 0 5px; }
+.btn{ display:block; width:100%; font:inherit; font-weight:900; font-size:1rem; padding:14px 16px;
+    border:3px solid var(--ink); border-radius:12px; cursor:pointer; background:var(--acid); color:var(--ink);
+    box-shadow:6px 6px 0 var(--ink); text-transform:uppercase; letter-spacing:.04em; }
+.btn:active{ transform:translate(4px,4px); box-shadow:2px 2px 0 var(--ink); }
+.btn:disabled{ opacity:.45; box-shadow:3px 3px 0 var(--ink); }
+.btn.ghost{ background:var(--paper); }
+.btn.sm{ font-size:.86rem; padding:11px 13px; }
+.row{ display:flex; align-items:center; gap:9px; padding:5px 0; }
+.row .av{ width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:1.2rem;
+    background:rgba(22,10,18,.1); border-radius:8px; flex-shrink:0; }
+.row .nm{ flex:1; font-weight:900; }
+.row .sc{ font-weight:900; color:#8a2a44; }
+.wait{ text-align:center; font-weight:900; color:#6b5445; padding:10px 0; }
+.dots::after{ content:''; animation:dots 1.2s steps(4,end) infinite; }
+@keyframes dots{ 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
+h1,h2{ font-family:'Archivo Black',sans-serif; margin:0; }
+code{ background:rgba(22,10,18,.08); padding:1px 5px; border-radius:5px; }
+
+/* ── the driving pad: two steering pads and a fat gas pedal ── */
+.pad{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px; }
+.key{ display:flex; align-items:center; justify-content:center; font-size:2.6rem;
+    height:120px; border:4px solid var(--ink); border-radius:16px; background:var(--paper); color:var(--ink);
+    box-shadow:0 8px 0 var(--ink); cursor:pointer; user-select:none; touch-action:none; }
+.key.down{ transform:translateY(6px); box-shadow:0 2px 0 var(--ink); background:var(--acid); }
+.gas{ grid-column:1 / -1; height:96px; font-family:'Archivo Black',sans-serif; font-size:1.5rem;
+    letter-spacing:.08em; background:var(--lime); }
+.hud{ display:flex; justify-content:space-between; font-weight:900; font-size:.9rem; margin:8px 2px; }
+.hud b{ font-family:'Archivo Black',sans-serif; }
+.boostbar{ height:16px; border:3px solid var(--ink); border-radius:99px; overflow:hidden; background:#fff; margin-top:10px; }
+.boostbar i{ display:block; height:100%; width:0; background:linear-gradient(90deg,var(--acid),var(--lime)); }
+.big{ font-family:'Archivo Black',sans-serif; font-size:3.4rem; text-align:center; line-height:1; }
+.count{ font-family:'Archivo Black',sans-serif; font-size:5rem; text-align:center; }
+
+/* ── TV ── */
+.tv{ position:fixed; inset:0; display:flex; flex-direction:column; padding:1.4vmin 1.8vmin; gap:1vmin; }
+.tv canvas{ flex:1; width:100%; min-height:0; border-radius:1.6vmin; box-shadow:0 1.4vmin 4vmin rgba(0,0,0,.45), 0 0 0 .4vmin rgba(22,10,18,.55); }
+.tv-head{ display:flex; align-items:baseline; justify-content:space-between; gap:2vmin; }
+.tv-title{ font-family:'Archivo Black',sans-serif; font-size:2.6vmin; }
+.tv-sub{ font-weight:900; font-size:1.7vmin; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+.tv-rail{ display:flex; gap:1.2vmin; flex-wrap:wrap; }
+.tv-rail .rp{ display:flex; align-items:center; gap:.6vmin; font-weight:900; font-size:1.7vmin;
+    background:rgba(22,10,18,.42); border:2px solid rgba(255,247,236,.18); border-radius:99px; padding:.4vmin 1.2vmin; }
+.tv-rail .rp.me{ border-color:var(--acid); color:var(--acid); }
+.podium-big{ display:flex; flex-direction:column; gap:1.2vmin; width:46vmin; margin:0 auto; }
+.podium-big .p{ display:flex; align-items:center; gap:1.4vmin; background:var(--paper); color:var(--ink);
+    border:3px solid var(--ink); border-radius:1vmin; padding:1.2vmin 1.8vmin; box-shadow:0 .7vmin 0 var(--ink); }
+.podium-big .rk{ font-family:'Archivo Black',sans-serif; font-size:2.2vmin; color:#8a2a44; min-width:2.6vmin; }
+.podium-big .nm{ flex:1; font-weight:900; font-size:2.1vmin; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.podium-big .sc{ font-family:'Archivo Black',sans-serif; font-size:2vmin; }
+.tv-verdict{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2vmin; }
+.awards{ display:flex; gap:1.6vmin; flex-wrap:wrap; justify-content:center; }
+.award{ background:var(--paper); color:var(--ink); border:3px solid var(--ink); border-radius:1vmin; padding:1.2vmin 1.8vmin;
+    text-align:center; box-shadow:0 .6vmin 0 var(--ink); min-width:20vmin; }
+.award .e{ font-size:3vmin; } .award .tt{ font-size:1.4vmin; letter-spacing:.12em; text-transform:uppercase; color:#6b5445; font-weight:900; }
+.award .nn{ font-weight:900; font-size:2vmin; }
+#confetti-cv{ position:fixed; inset:0; pointer-events:none; z-index:60; display:none; }
+@media (max-width:760px){ .tv{ position:static; padding:8px; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<canvas id="confetti-cv"></canvas>
+<script>typeof mountScene === 'function' && mountScene('art');</script>
+<script>
+'use strict';
+
+const CONFETTI_COLS = ['#ffcc33', '#7ee081', '#a8183c', '#fff7ec'];
+
+// ═══════════════════════════════════════════════════════════════
+// PHYSICS — pure, fixed-step, and the whole reason this genre can be tested without a
+// browser. Everything the TV draws comes out of `stepKart`, so lap times and off-track
+// penalties are arithmetic rather than vibes.
+// ═══════════════════════════════════════════════════════════════
+const STEP = 1 / 60;                  // fixed host step
+const MAX_V = 340, ACCEL = 2.1, BRAKE = 3.4, DRAG = 0.9;
+const TURN = 3.1;                     // rad/s at full speed
+const OFFTRACK_GRIP = 0.42, OFFTRACK_TOP = 0.55;
+const BOOST_ADD = 150, BOOST_MAX = 520, BOOST_PUSH = 260;
+const DRIFT_CHARGE = 1.35;            // seconds of hard cornering to earn a boost
+const LAPS = 3, RACE_SECS = 75, TICK_HZ = 20;
+
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+function norm(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+
+// One kart for one step. `input` is {steer:-1…1, gas:bool, boost:bool}, `onTrack` says whether the
+// wheels are on the asphalt. Off-track is a PENALTY, never a wall: a bad line should cost time, not
+// the race, because a family game where one mistake ends your night is a bad family game.
+function stepKart(k, input, dt, onTrack) {
+    const grip = onTrack ? 1 : OFFTRACK_GRIP;
+    const top = MAX_V * (onTrack ? 1 : OFFTRACK_TOP);
+    const gas = !!input.gas;
+    const steer = clamp(Number(input.steer) || 0, -1, 1);
+
+    if (gas) k.v += (top - k.v) * ACCEL * dt * grip;
+    else k.v -= k.v * BRAKE * dt * grip;
+    if (k.boostT > 0) { k.boostT -= dt; k.v += BOOST_PUSH * dt; }
+
+    k.v = clamp(k.v, 0, Math.max(top, BOOST_MAX));
+
+    // steering authority grows with speed but never disappears: a stationary kart can still turn,
+    // which is what makes a spin recoverable
+    const authority = 0.28 + 0.72 * clamp(k.v / MAX_V, 0, 1);
+    k.h = norm(k.h + steer * TURN * authority * grip * dt);
+    k.x += Math.cos(k.h) * k.v * dt;
+    k.y += Math.sin(k.h) * k.v * dt;
+
+    // drift: cornering hard at speed charges a boost; releasing it spends the whole charge
+    const cornering = Math.abs(steer) > 0.55 && k.v > MAX_V * 0.45 && onTrack;
+    if (cornering) k.drift = Math.min(DRIFT_CHARGE, k.drift + dt);
+    // BOOST: an impulse when it fires (so it is felt immediately, which is the only reason a
+    // boost exists) plus a short push while it lasts, then drag takes it back
+    if (input.boost && k.drift >= DRIFT_CHARGE) {
+        k.drift = 0; k.boostT = 0.85; k.v = Math.min(BOOST_MAX, k.v + BOOST_ADD);
+    }
+    // decay only when the charge is neither being earned nor spent, or a kart sitting exactly on
+    // a full bar would fall a hair short of firing
+    if (!cornering && !input.boost) k.drift = Math.max(0, k.drift - dt * 0.4);
+    return k;
+}
+
+// ── track geometry: a closed centreline, and the distance from a point to it ──
+function segDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1);
+    const qx = ax + dx * t, qy = ay + dy * t;
+    return { d: Math.hypot(px - qx, py - qy), t, ax: qx, ay: qy };
+}
+// Distance to the centreline, plus which segment. Used for on/off-track and for AI steering.
+function trackInfo(track, x, y) {
+    let best = { d: Infinity, i: 0, t: 0, ax: 0, ay: 0 };
+    const pts = track.points;
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const r = segDist(x, y, a.x, a.y, b.x, b.y);
+        if (r.d < best.d) best = { d: r.d, i, t: r.t, ax: r.ax, ay: r.ay };
+    }
+    return best;
+}
+function onTrack(track, x, y) { return trackInfo(track, x, y).d <= track.halfW; }
+
+// ── laps: ordered checkpoints, so reversing over the line cannot farm one ──
+function crossesCheckpoint(track, prev, next, cpIndex) {
+    const cp = track.checkpoints[cpIndex];
+    const a = Math.hypot(prev.x - cp.x, prev.y - cp.y);
+    const b = Math.hypot(next.x - cp.x, next.y - cp.y);
+    return a > cp.r && b <= cp.r;
+}
+function advanceLap(k, track, prev) {
+    const want = k.cp % track.checkpoints.length;
+    if (crossesCheckpoint(track, prev, k, want)) {
+        k.cp = (k.cp + 1) % track.checkpoints.length;
+        if (k.cp === 0) k.lap += 1;                 // completing the last checkpoint = a lap
+    }
+    return k;
+}
+function pointsFor(place) { return [10, 8, 6, 5, 4, 3, 2, 1][place] || 1; }
+function progressOf(k, track) { return k.lap * track.checkpoints.length + k.cp; }
+
+// ═══════════════════════════════════════════════════════════════
+// TRACKS — three closed loops, generated from harmonics so they are smooth, closed and
+// never self-intersect. Checkpoints are derived from the centreline rather than placed by
+// hand, which is why a lap cannot be farmed by reversing over the line.
+// ═══════════════════════════════════════════════════════════════
+function makeTrack(name, harmonics, halfW) {
+    const N = 72, pts = [];
+    for (let i = 0; i < N; i++) {
+        const a = i / N * Math.PI * 2;
+        const r = harmonics.reduce((s2, [k, amp, ph]) => s2 + amp * Math.sin(k * a + ph), 1);
+        pts.push({ x: 500 + Math.cos(a) * 380 * r, y: 340 + Math.sin(a) * 250 * r });
+    }
+    const cps = [];
+    for (let i = 0; i < 8; i++) {
+        const pt = pts[Math.round(i / 8 * N) % N];
+        cps.push({ x: pt.x, y: pt.y, r: halfW * 1.9 });
+    }
+    return { name, points: pts, halfW, checkpoints: cps };
+}
+const TRACKS = [
+    makeTrack('The Yard', [[2, .16, 0], [3, .07, 1.1]], 58),
+    makeTrack('Back Straight', [[3, .20, .4], [5, .05, 2]], 52),
+    makeTrack('Cul-de-sac', [[2, .24, 1.9], [4, .09, .3]], 50)
+];
+
+const PFX = 'SLIP-';
+const MAX_PLAYERS = 6, MIN_PLAYERS = 1;
+const AVATARS = (typeof AVATAR_POOL !== 'undefined' && AVATAR_POOL.length) ? AVATAR_POOL : ['🦊','🐼','🦁','🐸','🐙','🦄'];
+const COUNTDOWN_MS = 3200, RESULTS_MS = 7000;
+
+let peer = null, myId = '', myName = '', myAvatar = '', isHost = false, isTvHost = false, isViewer = false, roomCode = '';
+let hostConn = null, guestConns = {}, viewerConns = {};
+let ui = 'home', uiErr = '';
+let fName = (typeof savedName === 'function' ? savedName() : '');
+let fAvatar = (typeof resolveAvatarChoice === 'function') ? resolveAvatarChoice('slip', AVATARS) : (localStorage.getItem('slip-avatar') || AVATARS[0]);
+let fCode = '', fVCode = '';
+let D = null, vD = null;
+let _phaseTimeout = null, _clientTick = null, _sim = null, _stateTick = null, _tickOut = null;
+let simTimer = null, simMode = '';
+let driveMode = false;
+let keys = { left: false, right: false, gas: false, boost: false };
+
+let H = {
+    phase: 'lobby',           // lobby|countdown|race|results|podium
+    cup: 0,                   // which track of the cup
+    players: [],              // {id,name,avatar,cupPoints,best}
+    karts: [],                // live race state, host only
+    inputs: {},               // id -> {steer,gas,boost}
+    standings: [],
+    raceStart: 0,
+    results: null
+};
+
+function $id(id) { return document.getElementById(id); }
+function esc2(v) { return typeof esc === 'function' ? esc(v) : String(v == null ? '' : v); }
+function playerBy(id) { return H.players.find(p => p.id === id); }
+// A refresh mints a new peer id. The kart, and the input buffer keyed by id, have to follow it or
+// the driver comes back to an empty track while their old kart sits there unmanned.
+function hostRekeyPlayer(player, newId) {
+    const old = player.id;
+    if (!old || old === newId) return;
+    player.id = newId;
+    if (typeof rekeyPlayerId === 'function') rekeyPlayerId(H, old, newId, { maps: ['inputs'] });
+    else if (H.inputs[old]) { H.inputs[newId] = H.inputs[old]; delete H.inputs[old]; }
+    H.karts.forEach(k => { if (k.id === old) k.id = newId; });
+}
+function connectedPlayers() {
+    return typeof presentPlayers === 'function'
+        ? presentPlayers(H.players, guestConns, myId, isHost && !isTvHost)
+        : H.players.filter(p => p.id === myId || guestConns[p.id]);
+}
+function capName() { return isTvHost ? (capPlayer()?.name || null) : null; }
+function capt() { return { tvHost: isTvHost, captain: capName() }; }
+function isCaptain() { return !!(vD && vD.tvHost && vD.captain && vD.captain === myName); }
+function canDrive() { return (isHost && !isTvHost) || isCaptain(); }
+function canDriveHere() { return (isHost && !isTvHost) || !!(D && D.captain && D.captain === myName); }
+function joinURL() { return location.origin + location.pathname + '?room=' + roomCode; }
+function send(conn, msg) { try { conn.send(msg); } catch (e) { console.warn('send err', e); } }
+function broadcastViewers(msg) { Object.values(viewerConns).forEach(c => send(c, msg)); }
+function broadcastPlayers(fn) {
+    H.players.forEach(p => {
+        if (p.id === myId) { if (isHost && !isTvHost) applyMsg(fn(p)); return; }
+        const c = guestConns[p.id]; if (c) send(c, fn(p));
+    });
+}
+function hostAddPlayer(id, name, avatar) {
+    if (H.players.find(p => p.id === id) || H.players.length >= MAX_PLAYERS) return;
+    const taken = new Set(H.players.map(p => p.avatar));
+    const av = (avatar && !taken.has(avatar)) ? avatar : (AVATARS.find(a => !taken.has(a)) || '🙂');
+    H.players.push({ id, name: String(name).slice(0, 16), avatar: av, cupPoints: 0, best: null });
+}
+function railPlayers() { return H.players.map(p => ({ name: p.name, avatar: p.avatar, id: p.id, cupPoints: p.cupPoints })); }
+function lobbyMsg() {
+    return { type: 'lobby', room: roomCode, players: railPlayers(), max: MAX_PLAYERS,
+        tracks: TRACKS.length, canStart: connectedPlayers().length >= MIN_PLAYERS, ...capt() };
+}
+function broadcastLobby() {
+    const msg = lobbyMsg();
+    broadcastPlayers(() => msg);
+    broadcastViewers({ ...msg, type: 'viewer_lobby' });
+    if (isTvHost) tvHostSync();
+}
+
+// ── the phone's input, at 20 Hz ──
+let mySeq = 0;
+function currentInput() {
+    const steer = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
+    return { type: 'input', seq: mySeq++, steer, gas: !!keys.gas, boost: !!keys.boost };
+}
+function sendInput() {
+    if (!isHost && hostConn) { try { hostConn.send(currentInput()); } catch (e) {} }
+    else if (isHost && !isTvHost) { const p = playerBy(myId); if (p) hostInput(p, currentInput()); }
+}
+function setKey(name, down) {
+    if (keys[name] === down) return;
+    keys[name] = down;
+    render();                                  // the pad lights up: that IS the feedback
+    if (name === 'boost' && down) { sendInput(); keys.boost = false; }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// NET PLUMBING
+// ═══════════════════════════════════════════════════════════════
+function setupGuestConn(conn) {
+    conn.on('open', () => { conn._role = null; });
+    conn.on('data', msg => {
+        if (conn._role === null && msg.type === 'join_viewer') {
+            conn._role = 'viewer'; viewerConns[conn.peer] = conn;
+            send(conn, viewerSnapshot()); return;
+        }
+        if (conn._role === null) { conn._role = 'player'; guestConns[conn.peer] = conn; }
+        const player = playerBy(conn.peer);
+        if (typeof notePresence === 'function') notePresence(player);
+        switch (msg.type) {
+            case 'join': {
+                if (typeof warnIfStale === 'function') warnIfStale(conn, msg, send);
+                const zombie = typeof claimSeat === 'function'
+                    ? claimSeat(H.players, msg, conn.peer, guestConns, H.phase === 'lobby')
+                    : H.players.find(p => msg.cid && p.cid === msg.cid && p.id !== conn.peer);
+                if (zombie) { hostRekeyPlayer(zombie, conn.peer); }
+                else hostAddPlayer(conn.peer, String(msg.name || 'Driver').slice(0, 16), msg.avatar);
+                const p2 = playerBy(conn.peer);
+                if (p2 && msg.cid) p2.cid = msg.cid;
+                if (!p2) { send(conn, lobbyMsg()); break; }
+                if (p2.avatar) send(conn, { type: 'assigned', avatar: p2.avatar });
+                if (H.phase === 'lobby') broadcastLobby();
+                else send(conn, phaseSnapshotFor(p2));
+                tvHostSync();
+                break;
+            }
+            case 'input': if (player) hostInput(player, msg); break;
+            case 'ctl': if (isTvHost && player && player.id === capPlayer()?.id) hostCtl(msg.action); break;
+        }
+    });
+    conn.on('close', () => {
+        delete guestConns[conn.peer]; delete viewerConns[conn.peer];
+        if (H.phase === 'lobby') {
+            const i = H.players.findIndex(p => p.id === conn.peer);
+            if (i >= 0) { H.players.splice(i, 1); broadcastLobby(); }
+        }
+    });
+    conn.on('error', e => console.warn('conn err', e));
+}
+function hostCtl(action) {
+    if (action === 'start' && H.phase === 'lobby') hostStartCup();
+    else if (action === 'next' && H.phase === 'results') { clearHostTimers(); nextRace(); }
+    else if (action === 'again' && H.phase === 'podium') hostNewGame();
+}
+function guestCtl(action) {
+    if (isHost && !isTvHost) hostCtl(action);
+    else if (hostConn) send(hostConn, { type: 'ctl', action });
+}
+function makeRoom(onOpen) {
+    if (typeof forgetRoom === 'function') forgetRoom();
+    roomCode = makeRoomCode();
+    peer = hostPeer(PFX + roomCode, {
+        onOpen: id => { myId = id; isHost = true; onOpen(); },
+        onConnection: conn => setupGuestConn(conn),
+        onFatalError: e => { uiErr = 'Connection error: ' + e.message; isHost = isTvHost = false; ui = 'home'; render(); }
+    });
+}
+function hostGame(name) {
+    if (typeof saveRole === 'function') saveRole('phone');
+    myName = (name || '').trim().slice(0, 16) || 'Host';
+    myAvatar = fAvatar; saveName(myName);
+    ui = 'creating'; render();
+    makeRoom(() => { hostAddPlayer(myId, myName, myAvatar); ui = 'lobby_h'; render(); unlockAudio(); });
+}
+function hostOnTV() {
+    if (typeof saveRole === 'function') saveRole('tv');
+    ui = 'creating'; render();
+    makeRoom(() => { isTvHost = true; ui = 'viewer'; document.body.classList.add('viewer-mode'); tvHostSync(); render(); });
+}
+function joinGame(code, name) {
+    if (typeof saveRole === 'function') saveRole('player');
+    myName = (name || '').trim().slice(0, 16) || 'Driver';
+    saveName(myName);
+    ui = 'connecting'; render();
+    let connected = false;
+    joinPeer({
+        hostFullId: PFX + code.trim().toUpperCase(), attempts: 3, delayMs: 700,
+        isConnected: () => connected,
+        onReady: (p, id, hc) => {
+            peer = p; myId = id; isHost = false; hostConn = hc;
+            hostConn.on('open', () => {
+                connected = true;
+                rememberRoom(code.trim().toUpperCase(), 'player');
+                send(hostConn, { type: 'join', cid: clientId(), build: typeof BUILD !== 'undefined' ? BUILD : null, name: myName, avatar: myAvatar });
+                if (typeof startHeartbeat === 'function') startHeartbeat(() => { try { send(hostConn, { type: 'hb' }); } catch (e) {} });
+                clearInterval(window._inTick);
+                window._inTick = setInterval(sendInput, 50);      // 20 Hz
+            });
+            hostConn.on('data', msg => applyMsg(msg));
+        },
+        onLost: () => { connected = false; },
+        onGiveUp: wasIn => {
+            if (typeof forgetRoom === 'function') forgetRoom();
+            uiErr = wasIn ? 'Lost the track — tap Join to get back in.' : 'Could not reach room "' + code.toUpperCase() + '".';
+            ui = 'home'; D = null; render();
+        }
+    });
+}
+function joinAsViewer(code) {
+    isViewer = true; ui = 'connecting'; render();
+    let connected = false;
+    joinPeer({
+        hostFullId: PFX + code.trim().toUpperCase(), attempts: 2, delayMs: 600,
+        isConnected: () => connected,
+        onReady: (p, id, hc) => {
+            peer = p; myId = id; hostConn = hc;
+            hostConn.on('open', () => { connected = true; rememberRoom(code.trim().toUpperCase(), 'viewer'); send(hostConn, { type: 'join_viewer' }); });
+            hostConn.on('data', msg => applyViewerMsg(msg));
+        },
+        onLost: () => { connected = false; },
+        onGiveUp: () => { isViewer = false; vD = null; document.body.classList.remove('viewer-mode'); ui = 'home'; render(); }
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HOST: the cup — three races, points, podium
+// ═══════════════════════════════════════════════════════════════
+function clearHostTimers() {
+    clearTimeout(_phaseTimeout); _phaseTimeout = null;
+    clearInterval(_sim); _sim = null; clearInterval(_stateTick); _stateTick = null; clearInterval(_tickOut); _tickOut = null;
+}
+function hostStartCup() {
+    if (connectedPlayers().length < MIN_PLAYERS) { uiErr = 'Need at least one driver.'; if (ui === 'lobby_h') render(); return; }
+    clearHostTimers();
+    H.cup = 0;
+    H.players.forEach(p => { p.cupPoints = 0; p.best = null; });
+    startRace();
+}
+function startRace() {
+    clearHostTimers();
+    const track = TRACKS[H.cup % TRACKS.length];
+    const active = connectedPlayers();
+    H.karts = active.map((p, i) => {
+        const start = track.points[0];
+        const a = track.points[1];
+        const h = Math.atan2(a.y - start.y, a.x - start.x);
+        const lane = (i - (active.length - 1) / 2) * 46;
+        return {
+            id: p.id, token: p.avatar, name: p.name,
+            x: start.x - Math.sin(h) * lane, y: start.y + Math.cos(h) * lane,
+            h, v: 0, drift: 0, boostT: 0, lap: 0, cp: 0, finished: false, place: 0
+        };
+    });
+    H.inputs = {};
+    H.raceStart = Date.now();
+    H.phase = 'countdown';
+    broadcastPlayers(p => raceMsgFor(p));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : raceMsgFor(playerBy(myId)));
+    _phaseTimeout = setTimeout(() => beginSim(), COUNTDOWN_MS);
+}
+function raceMsgFor(p) {
+    const k = H.karts.find(x => x.id === (p && p.id));
+    return { type: 'race', track: TRACKS[H.cup % TRACKS.length].name, race: H.cup + 1, races: TRACKS.length,
+        laps: LAPS, seconds: RACE_SECS, countdown: Math.round(COUNTDOWN_MS / 1000), ...capt(),
+        you: k ? { lap: k.lap, pos: 0, speed: 0 } : null };
+}
+function beginSim() {
+    H.phase = 'race';
+    H.raceStart = Date.now();
+    broadcastPlayers(p => ({ type: 'go', seconds: RACE_SECS, ...capt() }));
+    broadcastViewers(viewerSnapshot());
+    hostSyncSelf(isTvHost ? null : { type: 'go', seconds: RACE_SECS, ...capt() });
+    _sim = setInterval(simStep, 1000 / 60);
+    _stateTick = setInterval(broadcastWorld, 1000 / TICK_HZ);
+    _tickOut = setInterval(broadcastTicks, 100);
+    _phaseTimeout = setTimeout(endRace, RACE_SECS * 1000);
+}
+function hostInput(player, msg) {
+    if (!player || H.phase !== 'race' && H.phase !== 'countdown') return;
+    if (!H.karts.find(k => k.id === player.id)) return;
+    H.inputs[player.id] = { steer: clamp(Number(msg.steer) || 0, -1, 1), gas: !!msg.gas, boost: !!msg.boost };
+}
+function simStep() {
+    if (H.phase !== 'race') return;
+    const track = TRACKS[H.cup % TRACKS.length];
+    const running = H.phase === 'race';
+    H.karts.forEach(k => {
+        if (k.finished) return;
+        const prev = { x: k.x, y: k.y };
+        const inp = H.inputs[k.id] || { steer: 0, gas: false, boost: false };
+        stepKart(k, running ? inp : { steer: 0, gas: false }, STEP, onTrack(track, k.x, k.y));
+        advanceLap(k, track, prev);
+        if (k.lap >= LAPS) { k.finished = true; assignPlaces(); }
+    });
+    separateKarts();
+}
+// karts shove each other rather than overlap: a small radial push, which is enough to make a
+// corner feel contested without any real collision physics
+function separateKarts() {
+    for (let i = 0; i < H.karts.length; i++) {
+        for (let j = i + 1; j < H.karts.length; j++) {
+            const a = H.karts[i], b = H.karts[j];
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const d = Math.hypot(dx, dy) || 0.01;
+            if (d < 34) {
+                const push = (34 - d) / 2;
+                const ux = dx / d, uy = dy / d;
+                a.x -= ux * push; a.y -= uy * push;
+                b.x += ux * push; b.y += uy * push;
+                a.v *= 0.92; b.v *= 0.92;
+            }
+        }
+    }
+}
+function assignPlaces() {
+    const order = H.karts.slice().sort((a, b) => {
+        if (a.finished !== b.finished) return a.finished ? -1 : 1;
+        return progressOf(b, TRACKS[H.cup % TRACKS.length]) - progressOf(a, TRACKS[H.cup % TRACKS.length]);
+    });
+    order.forEach((k, i) => { if (!k.place) k.place = i + 1; });
+}
+function broadcastWorld() {
+    if (H.phase !== 'race') return;
+    broadcastViewers(viewerSnapshot());
+    if (isTvHost) tvHostSync();
+}
+function broadcastTicks() {
+    if (H.phase !== 'race') return;
+    const track = TRACKS[H.cup % TRACKS.length];
+    assignPlaces();
+    broadcastPlayers(p => {
+        const k = H.karts.find(x => x.id === p.id);
+        if (!k) return { type: 'tick', finished: true };
+        return { type: 'tick', lap: k.lap, laps: LAPS, pos: k.place || 1, of: H.karts.length,
+            speed: Math.round(k.v), drift: Math.round(100 * k.drift / DRIFT_CHARGE),
+            ready: k.drift >= DRIFT_CHARGE, finished: k.finished };
+    });
+}
+function endRace() {
+    if (H.phase !== 'race') return;
+    clearHostTimers();
+    assignPlaces();
+    H.karts.forEach(k => { k.place = k.place || H.karts.length; });
+    const byPlace = H.karts.slice().sort((a, b) => a.place - b.place);
+    byPlace.forEach(k => {
+        const p = playerBy(k.id);
+        if (p) {
+            p.cupPoints += pointsFor(k.place - 1);
+            if (p.best === null || k.place < p.best) p.best = k.place;
+        }
+    });
+    H.results = {
+        type: 'results', race: H.cup + 1, races: TRACKS.length, track: TRACKS[H.cup % TRACKS.length].name,
+        rows: byPlace.map(k => ({ name: k.name, avatar: k.token, place: k.place,
+            pts: pointsFor(k.place - 1), cup: (playerBy(k.id) || {}).cupPoints || 0 })),
+        cup: railPlayers().sort((a, b) => b.cupPoints - a.cupPoints),
+        isLast: H.cup + 1 >= TRACKS.length, ...capt()
+    };
+    H.phase = 'results';
+    sReveal();
+    broadcastPlayers(() => H.results);
+    broadcastViewers({ ...H.results, type: 'viewer_results' });
+    hostSyncSelf(isTvHost ? null : H.results);
+    _phaseTimeout = setTimeout(nextRace, RESULTS_MS);
+}
+function nextRace() {
+    clearHostTimers();
+    H.cup += 1;
+    if (H.cup >= TRACKS.length) { showPodium(); return; }
+    startRace();
+}
+function showPodium() {
+    clearHostTimers();
+    H.phase = 'podium';
+    const cup = railPlayers().sort((a, b) => b.cupPoints - a.cupPoints);
+    const champ = cup[0];
+    const msg = { type: 'podium', cup, champion: champ ? champ.name : '', players: railPlayers(), ...capt() };
+    broadcastPlayers(() => msg);
+    broadcastViewers({ ...msg, type: 'viewer_podium' });
+    hostSyncSelf(isTvHost ? null : msg);
+    sWin();
+    const cv = $id('confetti-cv');
+    if (cv && !REDUCED) { cv.style.display = 'block'; startConfetti(3200, CONFETTI_COLS); setTimeout(() => { cv.style.display = 'none'; }, 3400); }
+}
+function hostNewGame() {
+    clearHostTimers();
+    H.phase = 'lobby'; H.cup = 0; H.karts = []; H.results = null;
+    H.players.forEach(p => { p.cupPoints = 0; p.best = null; });
+    H.players = H.players.filter(p => p.id === myId ? (isHost && !isTvHost) : !!guestConns[p.id]);
+    broadcastLobby();
+    if (isHost && !isTvHost) { ui = 'lobby_h'; render(); }
+}
+function phaseSnapshotFor(p) {
+    switch (H.phase) {
+        case 'lobby': return lobbyMsg();
+        case 'countdown': case 'race': return raceMsgFor(p);
+        case 'results': return H.results || lobbyMsg();
+        case 'podium': return { type: 'podium', cup: railPlayers().sort((a, b) => b.cupPoints - a.cupPoints), ...capt() };
+        default: return lobbyMsg();
+    }
+}
+function viewerSnapshot() {
+    const base = { ...capt(), players: railPlayers(), race: H.cup + 1, races: TRACKS.length };
+    switch (H.phase) {
+        case 'lobby': return { ...lobbyMsg(), type: 'viewer_lobby' };
+        case 'countdown':
+            return { ...base, type: 'viewer_countdown', track: TRACKS[H.cup % TRACKS.length].name,
+                karts: H.karts.map(k => ({ id: k.id, x: k.x, y: k.y, h: k.h, v: k.v, token: k.token })) };
+        case 'race':
+            return { ...base, type: 'viewer_state', track: TRACKS[H.cup % TRACKS.length].name,
+                secondsLeft: Math.max(0, RACE_SECS - Math.round((Date.now() - H.raceStart) / 1000)),
+                karts: H.karts.map(k => ({ id: k.id, x: k.x, y: k.y, h: k.h, v: k.v, token: k.token,
+                    lap: k.lap, place: k.place || 0, boost: k.boostT > 0 })) };
+        case 'results': return { ...H.results, type: 'viewer_results' };
+        case 'podium': return { type: 'viewer_podium', cup: railPlayers().sort((a, b) => b.cupPoints - a.cupPoints),
+            champion: (railPlayers().sort((a, b) => b.cupPoints - a.cupPoints)[0] || {}).name, ...capt() };
+        default: return { ...lobbyMsg(), type: 'viewer_lobby' };
+    }
+}
+function tvHostSync() { if (isTvHost) applyViewerMsg(viewerSnapshot()); }
+function hostSyncSelf(msg) { if (isTvHost) { tvHostSync(); return; } if (isHost && msg) applyMsg(msg); }
+
+// ═══════════════════════════════════════════════════════════════
+// PHONE — the driving pad, and the feeling of being in a race
+// ═══════════════════════════════════════════════════════════════
+function stopClientTimers() { clearInterval(_clientTick); _clientTick = null; }
+function applyMsg(msg) {
+    if (!msg || !msg.type) return;
+    switch (msg.type) {
+        case 'lobby': D = msg; ui = 'lobby_g'; break;
+        case 'assigned': if (msg.avatar) { fAvatar = msg.avatar; if (typeof saveAvatar === 'function') saveAvatar(msg.avatar); } return;
+        case 'race': D = msg; ui = 'racepad'; render(); return;
+        case 'go': if (D) D.started = true; ui = 'racepad'; render(); return;
+        case 'tick': if (D) { Object.assign(D.you = D.you || {}, msg); } render(); return;
+        case 'results': D = msg; ui = 'results'; render(); sReveal(); return;
+        case 'podium': D = msg; ui = 'podium'; render(); sWin(); return;
+        case 'version': if (typeof showStaleBuild === 'function') showStaleBuild(msg.host); return;   // a stale phone is told, not left to misbehave
+    }
+    render();
+}
+function hdrHTML(sub) {
+    return `<div class="top"><div class="brand">slip<em>stream</em></div><div class="tag">${sub ? esc2(sub) : ''}</div></div>`;
+}
+function render() {
+    const app = $id('app');
+    if (!app) return;
+    if (isTvHost || isViewer || (document.body.classList.contains('viewer-mode') && vD)) { renderViewer(); return; }
+    switch (ui) {
+        case 'creating': case 'connecting':
+            return setHTML(app, `<div class="wrap"><div class="wait"><h2>${ui === 'creating' ? 'Warming the tyres' : 'Heading to the track'}</h2><p class="dots"></p></div></div>`);
+        case 'lobby_g': return renderLobbyG();
+        case 'lobby_h': return renderLobbyH();
+        case 'racepad': return renderRacePad();
+        case 'results': return renderResults();
+        case 'podium': return renderPodium();
+        default: return renderHome();
+    }
+}
+function codeField(o) {
+    if (typeof roomCodeInputHTML === 'function') return roomCodeInputHTML(o);
+    return `<input id="${o.id}" type="text" maxlength="4" placeholder="4-letter code" data-room-code="${o.role}" value="${esc2(o.value || '')}">`;
+}
+function avatarPickerHTML() {
+    if (typeof avatarPicker === 'function') return avatarPicker({ store: 'slip', current: fAvatar, pool: AVATARS, cls: 'av', label: '', btnCls: 'btn ghost sm' });
+    return `<div style="display:flex;gap:6px;flex-wrap:wrap">${AVATARS.slice(0, 12).map(a =>
+        `<button class="btn ghost sm" style="width:auto" onclick="pickAvatar('${a}')">${a}</button>`).join('')}</div>`;
+}
+function pickAvatar(a) { fAvatar = a; if (typeof saveAvatar === 'function') saveAvatar(a); render(); }
+function renderHome() {
+    const app = $id('app'), fromQR = !!fCode;
+    const roleCard = typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : '';
+    const tvCard = `<div class="card"><div class="tag">TV / Big screen</div>
+        <button class="btn" style="margin-top:8px" onclick="hostOnTV()">📺 Put the track on this TV</button>
+        <p class="tag" style="text-align:center; margin:8px 0 10px">The first phone in becomes 👑 Captain</p>
+        <label class="fld">…or open an existing track</label>
+        ${codeField({ role: 'viewer', id: 'home-vcode', value: fVCode, setter: 'fVCode', onEnter: 'joinAsViewer(fVCode)' })}
+        <button class="btn ghost sm" style="margin-top:8px" onclick="if(fVCode.trim()){joinAsViewer(fVCode.trim())}else{setErr('Enter a room code.')}">📺 Open TV screen</button></div>`;
+    const youCard = `<div class="card"><div class="tag">Who are you?</div>
+        <input id="home-name" data-save-name maxlength="16" placeholder="Enter name" value="${esc2(fName)}"
+            ${fromQR ? 'autofocus' : ''} oninput="fName=this.value">
+        <div style="margin-top:12px">${avatarPickerHTML()}</div></div>`;
+    const joinCard = `<div class="card"><div class="tag">Join a race</div>
+        ${codeField({ role: 'player', id: 'home-code', value: fCode, setter: 'fCode', onEnter: "$id('btn-join').click()" })}
+        <button id="btn-join" class="btn" style="margin-top:12px"
+            onclick="if(fName.trim()&&fCode.trim()){joinGame(fCode,fName)}else{setErr('Enter your name and the room code.')}">📱 Join with your phone</button></div>`;
+    const hostCard = `<div class="card"><div class="tag">Start a cup</div>
+        <button class="btn" onclick="if(fName.trim()){hostGame(fName)}else{setErr('Enter your name first.')}">🏎️ Host &amp; drive on this phone</button>
+        <p class="tag" style="text-align:center; margin:8px 0 0">Three tracks. Your face is your kart.</p></div>`;
+    const cards = typeof homeCardsHTML === 'function'
+        ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR })
+        : tvCard + youCard + joinCard + hostCard;
+    setHTML(app, `<div class="wrap">${hdrHTML('three tracks, one cup')}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        ${roleCard}${cards}
+        <p class="tag" style="text-align:center; line-height:1.6">Hold a direction to steer, hold GAS, and drift hard to charge a boost.</p></div>`);
+}
+function setErr(m) { uiErr = m; render(); }
+function renderLobbyH() {
+    const app = $id('app'), n = connectedPlayers().length;
+    setHTML(app, `<div class="wrap">${hdrHTML('hosting · ' + roomCode)}
+        ${uiErr ? `<div class="err">${esc2(uiErr)}</div>` : ''}
+        <div class="card"><div class="tag">Grid</div>
+            ${H.players.map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span></div>`).join('') || '<div class="wait">Nobody yet</div>'}
+            <div class="tag" style="margin-top:8px">${n} / ${MAX_PLAYERS} karts</div></div>
+        ${typeof shareRoomHTML === 'function' ? shareRoomHTML(roomCode, joinURL()) : ''}
+        <button class="btn" onclick="hostStartCup()">Start the cup</button></div>`);
+}
+function renderLobbyG() {
+    const app = $id('app');
+    setHTML(app, `<div class="wrap">${hdrHTML('room ' + (D ? D.room : ''))}
+        <div class="card"><div class="tag">On the grid</div>
+            ${(D && D.players || []).map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span></div>`).join('') || '<div class="wait">Waiting…</div>'}</div>
+        ${canDriveHere() ? `<button class="btn" onclick="guestCtl('start')">Start the cup</button>`
+            : `<div class="wait">Waiting for the captain<span class="dots"></span></div>`}</div>`);
+}
+function renderRacePad() {
+    const app = $id('app'), d = D || {}, you = d.you || {};
+    const counting = !d.started;
+    setHTML(app, `<div class="wrap">${hdrHTML('race ' + (d.race || 1) + ' · ' + esc2(d.track || ''))}
+        ${counting
+            ? `<div class="card"><div class="count">${d.countdown || 3}</div><p class="wait" style="padding:0">hold GAS when it goes green</p></div>`
+            : `<div class="hud"><span>LAP <b>${Math.min((you.lap || 0) + 1, d.laps || LAPS)}/${d.laps || LAPS}</b></span>
+                <span>POS <b>${you.pos || 1}</b>/${you.of || '—'}</span>
+                <span><b>${you.speed || 0}</b> km/h</span></div>`}
+        <div class="boostbar"><i style="width:${you.drift || 0}%"></i></div>
+        <div class="pad">
+            <div class="key${keys.left ? ' down' : ''}" onpointerdown="setKey('left',true)" onpointerup="setKey('left',false)"
+                 onpointercancel="setKey('left',false)" onpointerleave="setKey('left',false)">◀</div>
+            <div class="key${keys.right ? ' down' : ''}" onpointerdown="setKey('right',true)" onpointerup="setKey('right',false)"
+                 onpointercancel="setKey('right',false)" onpointerleave="setKey('right',false)">▶</div>
+            <div class="key gas${keys.gas ? ' down' : ''}" onpointerdown="setKey('gas',true)" onpointerup="setKey('gas',false)"
+                 onpointercancel="setKey('gas',false)" onpointerleave="setKey('gas',false)">GAS</div>
+        </div>
+        ${you.ready ? `<button class="btn" style="margin-top:12px" onclick="setKey('boost',true)">BOOST!</button>`
+            : `<p class="tag" style="text-align:center; margin-top:10px">drift hard through corners to charge a boost</p>`}
+    </div>`);
+}
+function renderResults() {
+    const app = $id('app'), d = D || {};
+    setHTML(app, `<div class="wrap">${hdrHTML('race ' + (d.race || 1) + ' of ' + (d.races || 3))}
+        <div class="card"><div class="tag">${esc2(d.track || '')} — result</div>
+            ${(d.rows || []).map(r => `<div class="row"><span class="av">${esc2(r.avatar)}</span>
+                <span class="nm">${esc2(r.name)}</span><span class="sc">${r.place}. +${r.pts}</span></div>`).join('')}</div>
+        <div class="card"><div class="tag">Cup</div>
+            ${(d.cup || []).map((r, i) => `<div class="row"><span class="av">${esc2(r.avatar)}</span>
+                <span class="nm">${esc2(r.name)}</span><span class="sc">${r.cupPoints}</span></div>`).join('')}</div>
+        ${canDriveHere() ? `<button class="btn" onclick="guestCtl('next')">${d.isLast ? 'Final standings' : 'Next track'}</button>`
+            : `<div class="wait">Next track<span class="dots"></span></div>`}</div>`);
+}
+function renderPodium() {
+    const app = $id('app'), d = D || {};
+    setHTML(app, `<div class="wrap">${hdrHTML('the cup')}
+        <div class="card"><div class="tag">Champion</div><div class="big">${esc2(d.champion || '')}</div></div>
+        <div class="card"><div class="tag">Final</div>
+            ${(d.cup || []).map((r, i) => `<div class="row"><span class="av">${['🥇','🥈','🥉'][i] || (i + 1)}</span>
+                <span class="nm">${esc2(r.name)}</span><span class="sc">${r.cupPoints}</span></div>`).join('')}</div>
+        ${canDriveHere() ? `<button class="btn" onclick="guestCtl('again')">Another cup</button>` : '<div class="wait">Waiting…</div>'}</div>`);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TV — the track, drawn on a canvas, interpolated between snapshots
+// ═══════════════════════════════════════════════════════════════
+let _vPrev = null, _vPrevT = 0, _vCur = null, _vCurT = 0, _raf = null;
+function applyViewerMsg(msg) {
+    if (!msg || !msg.type) return;
+    vD = msg; ui = 'viewer';
+    document.body.classList.add('viewer-mode');
+    if (msg.type === 'viewer_state') {
+        _vPrev = _vCur; _vPrevT = _vCurT;
+        _vCur = msg; _vCurT = performance.now();
+    }
+    renderViewer();
+}
+function renderViewer() {
+    const app = $id('app');
+    if (!vD) { setHTML(app, `<div class="tv"><div class="tv-head"><div class="tv-title">Slipstream</div><div class="tv-sub">connecting…</div></div><div style="flex:1"></div></div>`); return; }
+    const d = vD, t = d.type;
+    if (t === 'viewer_lobby') {
+        setHTML(app, `<div class="tv" style="padding:0">${tvLobby({
+            roomCode: d.room || roomCode, joinUrl: joinURL(), players: d.players || [],
+            isTvHost: isTvHost, captainName: d.captain || null, title: 'SLIPSTREAM',
+            scanHint: 'Scan, then hold GAS', settings: TRACKS.length + ' tracks · one cup', accent: '#ffcc33' })}</div>`);
+        return;
+    }
+    if (t === 'viewer_podium') {
+        setHTML(app, `<div class="tv-verdict">
+            <div class="tv-title" style="font-size:5vmin">${esc2(d.champion || '')} takes the cup</div>
+            <div class="podium-big">${(d.cup || []).map((r, i) => `<div class="p"><span class="rk">${i + 1}</span>
+                <span style="font-size:2.4vmin">${esc2(r.avatar || '🙂')}</span>
+                <span class="nm">${esc2(r.name)}</span><span class="sc">${r.cupPoints}</span></div>`).join('')}</div>
+        </div>`);
+        return;
+    }
+    if (t === 'viewer_results') {
+        setHTML(app, `<div class="tv-verdict">
+            <div class="tv-title" style="font-size:4.4vmin">${esc2(d.track || '')}</div>
+            <div class="podium-big">${(d.rows || []).map(r => `<div class="p"><span class="rk">${r.place}</span>
+                <span style="font-size:2.4vmin">${esc2(r.avatar)}</span>
+                <span class="nm">${esc2(r.name)}</span><span class="sc">+${r.pts}</span></div>`).join('')}</div>
+            <div class="tv-sub">cup: ${(d.cup || []).map(r => esc2(r.name) + ' ' + r.cupPoints).join(' · ')}</div>
+        </div>`);
+        return;
+    }
+    // countdown + race: one canvas, redrawn on a frame loop
+    const secondsLeft = d.secondsLeft != null ? d.secondsLeft : RACE_SECS;
+    if (!document.getElementById('track-cv')) {
+        setHTML(app, `<div class="tv">
+            <div class="tv-head"><div class="tv-title">${esc2(d.track || '')}</div>
+                <div class="tv-sub">${t === 'viewer_countdown' ? 'get ready' : Math.max(0, secondsLeft) + 's'}</div></div>
+            <canvas id="track-cv"></canvas>
+            <div class="tv-rail" id="tv-rail"></div></div>`);
+    } else {
+        const sub = document.querySelector('.tv-sub');
+        if (sub && d.secondsLeft != null) sub.textContent = Math.max(0, d.secondsLeft) + 's';
+    }
+    drawTrackLoop();
+}
+function drawTrackLoop() {
+    cancelAnimationFrame(_raf);
+    const step = () => {
+        drawTrack();
+        _raf = requestAnimationFrame(step);
+    };
+    step();
+}
+function trackByCup() { return TRACKS[((vD && vD.race ? vD.race : 1) - 1) % TRACKS.length]; }
+function drawTrack() {
+    const cv = document.getElementById('track-cv');
+    if (!cv || !vD) return;
+    const wrap = cv.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = cv.clientWidth || wrap.width, h = cv.clientHeight || 400;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext('2d');
+    const track = trackByCup();
+    // world 1000×700 → canvas, letterboxed
+    const scale = Math.min(cv.width / 1080, cv.height / 780);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#22121a'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.save();
+    ctx.translate(cv.width / 2, cv.height / 2);
+    ctx.scale(scale, scale);
+    ctx.translate(-500, -340);
+
+    // asphalt
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = '#3a2b33'; ctx.lineWidth = track.halfW * 2 + 16;
+    strokeLoop(ctx, track, scale);
+    ctx.strokeStyle = '#5b4a52'; ctx.lineWidth = track.halfW * 2;
+    strokeLoop(ctx, track, scale);
+    // centre dashes
+    ctx.strokeStyle = 'rgba(255,204,51,.35)'; ctx.lineWidth = 5; ctx.setLineDash([26, 30]);
+    strokeLoop(ctx, track, scale);
+    ctx.setLineDash([]);
+    // start line
+    const p0 = track.points[0], p1 = track.points[1];
+    const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+    ctx.save();
+    ctx.translate(p0.x, p0.y); ctx.rotate(ang);
+    ctx.fillStyle = '#fff7ec';
+    ctx.fillRect(-6, -track.halfW, 12, track.halfW * 2);
+    ctx.restore();
+
+    // karts, interpolated between the last two snapshots
+    const now = performance.now();
+    const span = Math.max(1, _vCurT - _vPrevT);
+    const alpha = clamp((now - _vCurT) / (1000 / TICK_HZ), 0, 1);
+    const prevById = {};
+    ((_vPrev && _vPrev.karts) || []).forEach(k => { prevById[k.id] = k; });
+    (vD.karts || []).forEach(k => {
+        const p = prevById[k.id];
+        const x = p ? p.x + (k.x - p.x) * alpha : k.x;
+        const y = p ? p.y + (k.y - p.y) * alpha : k.y;
+        const bearing = p ? p.h + norm(k.h - p.h) * alpha : k.h;
+        ctx.save();
+        ctx.translate(x, y);
+        // motion smear behind a boosting kart
+        if (k.boost) {
+            ctx.globalAlpha = .35; ctx.fillStyle = '#ffcc33';
+            ctx.beginPath(); ctx.ellipse(-Math.cos(bearing) * 26, -Math.sin(bearing) * 26, 26, 12, bearing, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+        ctx.rotate(bearing + Math.PI / 2);
+        ctx.font = '44px system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(k.token || '🦊', 0, 0);
+        ctx.restore();
+        // place badge
+        if (k.place) {
+            ctx.save(); ctx.translate(x, y - 40);
+            ctx.fillStyle = '#ffcc33'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#160a12'; ctx.font = 'bold 20px system-ui, sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(String(k.place), 0, 1);
+            ctx.restore();
+        }
+    });
+    ctx.restore();
+
+    // countdown numeral over everything
+    if (vD.type === 'viewer_countdown') {
+        const left = Math.max(0, COUNTDOWN_MS - (Date.now() - (H.raceStart || Date.now())));
+        const n = Math.ceil(left / 1000) || 1;
+        ctx.fillStyle = 'rgba(22,10,18,.5)'; ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = '#ffcc33'; ctx.font = `900 ${Math.round(cv.height * 0.3)}px Archivo Black, system-ui`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(n), cv.width / 2, cv.height / 2);
+    }
+    const rail = document.getElementById('tv-rail');
+    if (rail) {
+        rail.innerHTML = (vD.karts || []).map(k => `<span class="rp"><span>${esc2(k.token || '🙂')}</span>
+            ${k.place ? '#' + k.place + ' ' : ''}lap ${Math.min(k.lap + 1, LAPS)}</span>`).join('');
+    }
+}
+function strokeLoop(ctx, track, scale) {
+    const pts = track.points;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        if (i === 1) ctx.lineTo(mx, my);
+        const c = pts[(i + 1) % pts.length];
+        ctx.quadraticCurveTo(b.x, b.y, (b.x + c.x) / 2, (b.y + c.y) / 2);
+    }
+    ctx.closePath();
+    ctx.stroke();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SIMULATION — bots drive, so a whole cup can be watched and tested
+// ═══════════════════════════════════════════════════════════════
+const SIM_NAMES = ['Doreen', 'Big Kev', 'Shazza', 'Gary', 'Tracey', 'Baz'];
+function startSimulation(nPlayers, mode) {
+    simMode = mode === 'drive' ? 'drive' : 'tv';
+    roomCode = 'DEMO';
+    H.players = []; guestConns = {}; viewerConns = {}; H.phase = 'lobby'; H.cup = 0;
+    if (simMode === 'drive') {
+        isHost = true; isTvHost = false; myName = 'You'; myId = '__you__'; myAvatar = AVATARS[0];
+        hostAddPlayer(myId, myName, myAvatar);
+        driveMode = true;
+        document.body.classList.add('viewer-mode');   // reuse the canvas TV view for the feel test
+        hostStartCup();
+        D = { type: 'race', track: TRACKS[0].name, race: 1, races: 3, laps: LAPS, seconds: RACE_SECS, countdown: 3 };
+        const cv = document.createElement('div'); cv.id = 'drive-root'; document.body.appendChild(cv);
+        keyboardDrive();
+        return;
+    }
+    isHost = true; isTvHost = true; myId = '__sim_host__';
+    document.body.classList.add('viewer-mode');
+    const n = Math.max(1, Math.min(nPlayers || 4, MAX_PLAYERS));
+    for (let i = 0; i < n; i++) {
+        const id = '__bot_' + i;
+        hostAddPlayer(id, SIM_NAMES[i % SIM_NAMES.length], AVATARS[(i + 1) % AVATARS.length]);
+        guestConns[id] = { peer: id, send() {} };
+    }
+    broadcastLobby(); render();
+    simTimer = setTimeout(() => { hostStartCup(); simDrive(); }, 1500);
+}
+function keyboardDrive() {
+    document.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+        if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+        if (e.key === 'ArrowUp' || e.key === 'w') keys.gas = true;
+        if (e.key === ' ') { keys.boost = true; setTimeout(() => { keys.boost = false; }, 60); }
+        syncDriveInput();
+    });
+    document.addEventListener('keyup', e => {
+        if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+        if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+        if (e.key === 'ArrowUp' || e.key === 'w') keys.gas = false;
+        syncDriveInput();
+    });
+}
+function syncDriveInput() {
+    const p = H.players[0];
+    if (p) hostInput(p, { steer: (keys.left ? -1 : 0) + (keys.right ? 1 : 0), gas: keys.gas, boost: keys.boost });
+}
+// bots: aim at a point a little way down the centreline, which is enough to be convincing
+function simBotInputs() {
+    const track = TRACKS[H.cup % TRACKS.length];
+    H.karts.forEach(k => {
+        const info = trackInfo(track, k.x, k.y);
+        const pts = track.points;
+        const ahead = pts[(info.i + 3) % pts.length];
+        const want = Math.atan2(ahead.y - k.y, ahead.x - k.x);
+        const diff = norm(want - k.h);
+        H.inputs[k.id] = { steer: clamp(diff * 2.2, -1, 1), gas: true, boost: k.drift >= DRIFT_CHARGE };
+    });
+}
+function simDrive() {
+    simTimer = setInterval(() => {
+        if (H.phase === 'race') { simBotInputs(); }
+        if (H.phase === 'results') { clearInterval(simTimer); setTimeout(() => { nextRace(); simDrive(); }, 200); }
+        if (H.phase === 'podium') { clearInterval(simTimer); setTimeout(() => { hostNewGame(); setTimeout(() => { hostStartCup(); simDrive(); }, 1200); }, 4000); }
+    }, 60);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// AUDIO + BOOT
+// ═══════════════════════════════════════════════════════════════
+const AMBIENT_CHORDS = [[110, 165, 220], [98, 147, 196], [123.47, 185, 247], [87.31, 131, 175]];
+let musicOn = localStorage.getItem('slip-music') !== '0';
+let sfxOn = localStorage.getItem('slip-sfx') !== '0';
+function playTone(f, dur, type, vol) { if (!sfxOn) return; try { tone(f, dur, type || 'sine', 0, vol == null ? .2 : vol); } catch (e) {} }
+function sGo() { [523, 659, 880].forEach((f, i) => setTimeout(() => playTone(f, .16, 'square', .16), i * 90)); }
+function sReveal() { [523, 659, 784].forEach((f, i) => setTimeout(() => playTone(f, .14, 'triangle', .16), i * 80)); }
+function sWin() { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, .2, 'sine', .18), i * 95)); }
+function unlockAudio() { try { ac(); if (musicOn) startPad(); } catch (e) {} }
+
+(function boot() {
+    const params = new URLSearchParams(location.search);
+    const mode = (params.get('mode') || '').toLowerCase();
+    const n = parseInt(params.get('players'), 10) || 4;
+    if (mode === 'drive') { startSimulation(1, 'drive'); return; }
+    if (mode === 'tvsimulation' || mode === 'simulation') { startSimulation(n, 'tv'); return; }
+    if (mode === 'playersimulation') { startSimulation(n, 'tv'); return; }
+    if (!fAvatar) fAvatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+    const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    if (room) fCode = room;
+    const back = typeof savedRoom === 'function' ? savedRoom() : null;
+    if (back && (!room || room === back.code)) {
+        if (back.role === 'viewer') { joinAsViewer(back.code); return; }
+        joinGame(back.code, (typeof savedName === 'function' && savedName()) || 'Driver');
+        return;
+    }
+    render();
+})();
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+</script>
+</body>
+</html>
