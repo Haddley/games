@@ -51,6 +51,12 @@ test('TV-first: phones drive, the TV draws, the race is classified', async ({ br
     // the TV is the screen, not a controller
     expect(await tv.locator('.pad .key').count(), 'the TV has no driving pad').toBe(0);
 
+    // the kart class is chosen on the PHONE and has to reach the host, because the host is the
+    // referee: a phone-side-only class would be a lie the simulation never sees
+    await phones[1].getByRole('button', { name: 'Heavy' }).click();
+    await expect.poll(() => tv.evaluate(() => (H.players.find(p => p.name === 'Bo') || {}).cls),
+        { timeout: 20_000 }).toBe('heavy');
+
     // the first phone in is captain, and only the captain can start
     await expect(phones[0].getByRole('button', { name: /Start the cup/ })).toBeVisible({ timeout: 20_000 });
     await phones[0].getByRole('button', { name: /Start the cup/ }).click();
@@ -99,9 +105,15 @@ test('TV-first: phones drive, the TV draws, the race is classified', async ({ br
     }, idBo);
     await phones[1].mouse.up();
     expect(moved.v, 'gas raised the speed on the host').toBeGreaterThan(before.v + 20);
-    // and the phone was told about it, not left guessing
+    // and the phone was told about it, not left guessing — in km/h, not pixels
     await expect.poll(() => phones[1].evaluate(() => (D && D.you && D.you.speed) || 0), { timeout: 20_000 })
         .toBeGreaterThan(0);
+    const hud = await phones[1].evaluate(() => ({ speed: D.you.speed, cls: D.you.cls }));
+    expect(hud.cls, 'the pad knows which kart you are driving').toBe('heavy');
+    expect(hud.speed, 'nothing on this track does 200 km/h').toBeLessThan(200);
+    // the class is the host's fact as well as the phone's — the kart on the track is heavy
+    expect(await tv.evaluate(n => (H.karts.find(k => k.name === n) || {}).cls, 'Bo'),
+        'the host built a heavy kart for the heavy pick').toBe('heavy');
 
     // the TV's own snapshot keeps arriving during the race (20 Hz push)
     const t1 = await tv.evaluate(() => ({ n: (vD && vD.karts || []).length, laps: LAPS }));

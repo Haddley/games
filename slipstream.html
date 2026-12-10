@@ -122,45 +122,127 @@ const CONFETTI_COLS = ['#ffcc33', '#7ee081', '#a8183c', '#fff7ec'];
 // penalties are arithmetic rather than vibes.
 // ═══════════════════════════════════════════════════════════════
 const STEP = 1 / 60;                  // fixed host step
-const MAX_V = 340, ACCEL = 2.1, BRAKE = 3.4, DRAG = 0.9;
+// The model is in METRES and SECONDS, drawn at PPM pixels per metre. SuperTuxKart's published
+// tuning tops out at 25 m/s, so 25 * 13.6 = 340 px/s = 90 km/h and the HUD can show a number that
+// means something instead of a pixel count wearing a "km/h" label.
+const PPM = 13.6;
+const MAX_V = 25 * PPM, ACCEL = 2.4, BRAKE = 3.4, DRAG = 0.9;
 const TURN = 3.1;                     // rad/s at full speed
 const OFFTRACK_GRIP = 0.42, OFFTRACK_TOP = 0.55;
-const BOOST_ADD = 150, BOOST_MAX = 520, BOOST_PUSH = 260;
+const BOOST_ADD = 150;
+// The ceiling for a boosting kart has to be further out than the biggest impulse, or the two boost
+// tiers measure identically and "hold the drift longer" is a promise the model does not keep.
+const BOOST_MAX = MAX_V * 1.62;
 const DRIFT_CHARGE = 1.35;            // seconds of hard cornering to earn a boost
+const NITRO_MAX = DRIFT_CHARGE * 2.4; // the bar keeps filling past "ready" for a bigger boost
+const BOOST_BIG_AT = DRIFT_CHARGE * 1.8;
 const LAPS = 3, RACE_SECS = 75, TICK_HZ = 20;
+
+// Three kart classes, using the light / medium / heavy split and its shape of trade-offs:
+// the light kart's engine is weaker but it turns in tighter, the heavy kart is faster and wider.
+// Class is picked in the lobby and never changes mid-cup.
+const CLASS_ORDER = ['light', 'medium', 'heavy'];
+const CLASSES = {
+    light:  { name: 'Light',  power: 0.80,  top: 0.95, turn: 1.18, mass: 0.60, boost: 0.90, draft: 0.90 },
+    medium: { name: 'Medium', power: 0.875, top: 1.00, turn: 1.00, mass: 0.75, boost: 1.00, draft: 1.00 },
+    heavy:  { name: 'Heavy',  power: 1.00,  top: 1.05, turn: 0.86, mass: 1.00, boost: 1.10, draft: 1.10 }
+};
+// Gear curve: pull is strong low down and flattens as you approach the ceiling, which is what makes
+// a kart feel like it is *getting somewhere* rather than sliding up to a top speed asymptote.
+const GEAR_INC = [2.5, 2.1, 1.7, 1.4, 1.2];
+const GEAR_EDGE = [0.18, 0.40, 0.64, 0.86];
+// SLIPSTREAM — the game is named after the mechanic. Sit in the pocket behind another kart and the
+// ceiling rises: 8 m long, 4 m wide, up to +3 m/s, fading out over two seconds once you leave it.
+const DRAFT_LEN = 8 * PPM, DRAFT_WID = 4 * PPM, DRAFT_TOP_ADD = 3 * PPM;
+const DRAFT_MAX = 2.5, DRAFT_FADE = 2.0, DRAFT_MIN_V = 8 * PPM;
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 function norm(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+function kmhOf(v) { return Math.round(v / PPM * 3.6); }
+function classOf(p, i) { return (p && CLASSES[p.cls]) ? p.cls : CLASS_ORDER[(i || 0) % 3]; }
+function gearOf(frac) {
+    const f = clamp(frac, 0, 1);
+    for (let g = 0; g < GEAR_EDGE.length; g++) if (f < GEAR_EDGE[g]) return g;
+    return GEAR_EDGE.length;
+}
+// how hard the engine pulls at this point in the speed range, normalised so first gear is 1.0
+function gearPull(frac) { return GEAR_INC[gearOf(frac)] / GEAR_INC[0]; }
+// A bigger charge buys a bigger boost: the same drift held past "ready" is worth more than one
+// fired the instant the bar fills, so a long corner and a scraped one are not the same thing.
+// A boost is two things: an impulse (the hit you feel) and a raised ceiling while it lasts (the
+// reason it carries you up a straight). Expressing the tail as a ceiling rather than a constant
+// force is what keeps the two tiers distinguishable instead of both saturating one cap.
+function boostFor(charge) {
+    const big = charge >= BOOST_BIG_AT;
+    return big
+        ? { add: BOOST_ADD * 1.6, top: MAX_V * 0.38, time: 1.15, big: true }
+        : { add: BOOST_ADD, top: MAX_V * 0.22, time: 0.85, big: false };
+}
+// 0…1, how deep in another kart's wake this kart is sitting. Being behind someone is worth something
+// only if you are actually behind them: forward distance along your own heading, not just proximity.
+function draftAhead(k, others) {
+    if (!others || !others.length) return 0;
+    const cx = Math.cos(k.h), cy = Math.sin(k.h);
+    let best = 0;
+    for (const o of others) {
+        if (!o || o === k) continue;
+        const dx = o.x - k.x, dy = o.y - k.y;
+        const along = dx * cx + dy * cy;              // metres ahead (in pixels)
+        if (along <= 0 || along > DRAFT_LEN) continue;
+        const side = Math.abs(dy * cx - dx * cy);     // lateral offset
+        if (side > DRAFT_WID / 2) continue;
+        if (Math.abs(norm(o.h - k.h)) > 0.6) continue;  // they must be going the same way round
+        if ((o.v || 0) < DRAFT_MIN_V) continue;
+        best = Math.max(best, 1 - along / DRAFT_LEN);
+    }
+    return best;
+}
 
 // One kart for one step. `input` is {steer:-1…1, gas:bool, boost:bool}, `onTrack` says whether the
 // wheels are on the asphalt. Off-track is a PENALTY, never a wall: a bad line should cost time, not
 // the race, because a family game where one mistake ends your night is a bad family game.
-function stepKart(k, input, dt, onTrack) {
+function stepKart(k, input, dt, onTrack, others) {
+    const cls = CLASSES[k.cls] || CLASSES.medium;
     const grip = onTrack ? 1 : OFFTRACK_GRIP;
-    const top = MAX_V * (onTrack ? 1 : OFFTRACK_TOP);
     const gas = !!input.gas;
     const steer = clamp(Number(input.steer) || 0, -1, 1);
 
-    if (gas) k.v += (top - k.v) * ACCEL * dt * grip;
+    // wake first: the draft raises the ceiling, so it has to be settled before the ceiling is used
+    const pocket = draftAhead(k, others);
+    // you have to be moving to use someone else's air: a parked kart in the racing line gets no tow
+    if (pocket > 0 && k.v >= DRAFT_MIN_V) k.draft = Math.min(DRAFT_MAX, (k.draft || 0) + dt * (0.6 + pocket));
+    else k.draft = Math.max(0, (k.draft || 0) - dt * (DRAFT_MAX / DRAFT_FADE));
+    const draftBonus = DRAFT_TOP_ADD * cls.draft * ((k.draft || 0) / DRAFT_MAX);
+
+    const boostTop = (k.boostT > 0) ? (k.boostTop || 0) : 0;
+    const top = MAX_V * cls.top * (onTrack ? 1 : OFFTRACK_TOP) + draftBonus + boostTop;
+
+    if (gas) k.v += (top - k.v) * ACCEL * cls.power * gearPull(k.v / (MAX_V * cls.top)) * dt * grip;
     else k.v -= k.v * BRAKE * dt * grip;
-    if (k.boostT > 0) { k.boostT -= dt; k.v += BOOST_PUSH * dt; }
+    if (k.boostT > 0) k.boostT -= dt;
 
     k.v = clamp(k.v, 0, Math.max(top, BOOST_MAX));
 
     // steering authority grows with speed but never disappears: a stationary kart can still turn,
     // which is what makes a spin recoverable
     const authority = 0.28 + 0.72 * clamp(k.v / MAX_V, 0, 1);
-    k.h = norm(k.h + steer * TURN * authority * grip * dt);
+    // grass costs speed and a little steering, but not the wheel: multiplying the turn rate by the
+    // same 0.42 as the grip made an off-track kart orbit the scenery instead of rejoining
+    k.h = norm(k.h + steer * TURN * cls.turn * authority * (0.6 + 0.4 * grip) * dt);
     k.x += Math.cos(k.h) * k.v * dt;
     k.y += Math.sin(k.h) * k.v * dt;
 
     // drift: cornering hard at speed charges a boost; releasing it spends the whole charge
     const cornering = Math.abs(steer) > 0.55 && k.v > MAX_V * 0.45 && onTrack;
-    if (cornering) k.drift = Math.min(DRIFT_CHARGE, k.drift + dt);
+    if (cornering) k.drift = Math.min(NITRO_MAX, k.drift + dt);
     // BOOST: an impulse when it fires (so it is felt immediately, which is the only reason a
-    // boost exists) plus a short push while it lasts, then drag takes it back
+    // boost exists) plus a short push while it lasts, then drag takes it back. The size of the
+    // impulse comes from how long the drift was actually held.
     if (input.boost && k.drift >= DRIFT_CHARGE) {
-        k.drift = 0; k.boostT = 0.85; k.v = Math.min(BOOST_MAX, k.v + BOOST_ADD);
+        const b = boostFor(k.drift);
+        k.drift = 0; k.boostT = b.time * cls.boost; k.boostTop = b.top * cls.boost;
+        k.v = Math.min(BOOST_MAX, k.v + b.add * cls.boost);
+        k.lastBoostBig = b.big;
     }
     // decay only when the charge is neither being earned nor spent, or a kart sitting exactly on
     // a full bar would fall a hair short of firing
@@ -226,10 +308,16 @@ function makeTrack(name, harmonics, halfW) {
     }
     return { name, points: pts, halfW, checkpoints: cps };
 }
+// Corner radius is a MEASURED property, not a taste: the tightest corner a kart can hold at full
+// speed is v/omega, which is 6.5 m for the light kart, 8.1 m for medium and 9.8 m for heavy. A track
+// with a 5.6 m hairpin therefore cannot be driven flat by two of the three classes, and the bots —
+// which never lift — simply left the road and orbited the field forever. These amplitudes keep the
+// tightest corner at 7.6 m or wider, so a corner is something you slow for rather than something you
+// cannot physically turn, and the three tracks still have visibly different shapes.
 const TRACKS = [
     makeTrack('The Yard', [[2, .16, 0], [3, .07, 1.1]], 58),
-    makeTrack('Back Straight', [[3, .20, .4], [5, .05, 2]], 52),
-    makeTrack('Cul-de-sac', [[2, .24, 1.9], [4, .09, .3]], 50)
+    makeTrack('Back Straight', [[3, .08, .4], [5, .02, 2]], 52),
+    makeTrack('Cul-de-sac', [[2, .144, 1.9], [4, .054, .3]], 50)
 ];
 
 const PFX = 'SLIP-';
@@ -296,9 +384,12 @@ function hostAddPlayer(id, name, avatar) {
     if (H.players.find(p => p.id === id) || H.players.length >= MAX_PLAYERS) return;
     const taken = new Set(H.players.map(p => p.avatar));
     const av = (avatar && !taken.has(avatar)) ? avatar : (AVATARS.find(a => !taken.has(a)) || '🙂');
-    H.players.push({ id, name: String(name).slice(0, 16), avatar: av, cupPoints: 0, best: null });
+    H.players.push({ id, name: String(name).slice(0, 16), avatar: av, cupPoints: 0, best: null,
+        cls: (id || '').includes('bot') || (id || '').includes('sim') ? CLASS_ORDER[H.players.length % 3] : 'medium' });
 }
-function railPlayers() { return H.players.map(p => ({ name: p.name, avatar: p.avatar, id: p.id, cupPoints: p.cupPoints })); }
+function railPlayers() {
+    return H.players.map(p => ({ name: p.name, avatar: p.avatar, id: p.id, cupPoints: p.cupPoints, cls: p.cls || 'medium' }));
+}
 function lobbyMsg() {
     return { type: 'lobby', room: roomCode, players: railPlayers(), max: MAX_PLAYERS,
         tracks: TRACKS.length, canStart: connectedPlayers().length >= MIN_PLAYERS, ...capt() };
@@ -358,6 +449,7 @@ function setupGuestConn(conn) {
                 break;
             }
             case 'input': if (player) hostInput(player, msg); break;
+            case 'kartclass': if (player) hostSetClass(player, String(msg.cls || '')); break;
             case 'ctl': if (isTvHost && player && player.id === capPlayer()?.id) hostCtl(msg.action); break;
         }
     });
@@ -370,6 +462,14 @@ function setupGuestConn(conn) {
     });
     conn.on('error', e => console.warn('conn err', e));
 }
+// A kart cannot change class once the cup has started — the whole point of the light/heavy trade-off
+// is that it is a decision you live with for three races.
+function hostSetClass(player, cls) {
+    if (!player || H.phase !== 'lobby' || !CLASSES[cls]) return;
+    player.cls = cls;
+    broadcastLobby();
+    hostSyncSelf(isTvHost ? null : phaseSnapshotFor(player));
+}
 function hostCtl(action) {
     if (action === 'start' && H.phase === 'lobby') hostStartCup();
     else if (action === 'next' && H.phase === 'results') { clearHostTimers(); nextRace(); }
@@ -378,6 +478,11 @@ function hostCtl(action) {
 function guestCtl(action) {
     if (isHost && !isTvHost) hostCtl(action);
     else if (hostConn) send(hostConn, { type: 'ctl', action });
+}
+function guestClass(cls) {
+    if (!CLASSES[cls]) return;
+    if (isHost && !isTvHost) { hostSetClass(playerBy(myId), cls); return; }
+    if (hostConn) send(hostConn, { type: 'kartclass', cls });
 }
 function makeRoom(onOpen) {
     if (typeof forgetRoom === 'function') forgetRoom();
@@ -469,9 +574,9 @@ function startRace() {
         const h = Math.atan2(a.y - start.y, a.x - start.x);
         const lane = (i - (active.length - 1) / 2) * 46;
         return {
-            id: p.id, token: p.avatar, name: p.name,
+            id: p.id, token: p.avatar, name: p.name, cls: classOf(p, i),
             x: start.x - Math.sin(h) * lane, y: start.y + Math.cos(h) * lane,
-            h, v: 0, drift: 0, boostT: 0, lap: 0, cp: 0, finished: false, place: 0
+            h, v: 0, drift: 0, draft: 0, boostT: 0, lap: 0, cp: 0, finished: false, place: 0
         };
     });
     H.inputs = {};
@@ -512,7 +617,7 @@ function simStep() {
         if (k.finished) return;
         const prev = { x: k.x, y: k.y };
         const inp = H.inputs[k.id] || { steer: 0, gas: false, boost: false };
-        stepKart(k, running ? inp : { steer: 0, gas: false }, STEP, onTrack(track, k.x, k.y));
+        stepKart(k, running ? inp : { steer: 0, gas: false }, STEP, onTrack(track, k.x, k.y), H.karts);
         advanceLap(k, track, prev);
         if (k.lap >= LAPS) { k.finished = true; assignPlaces(); }
     });
@@ -556,7 +661,9 @@ function broadcastTicks() {
         const k = H.karts.find(x => x.id === p.id);
         if (!k) return { type: 'tick', finished: true };
         return { type: 'tick', lap: k.lap, laps: LAPS, pos: k.place || 1, of: H.karts.length,
-            speed: Math.round(k.v), drift: Math.round(100 * k.drift / DRIFT_CHARGE),
+            speed: kmhOf(k.v), cls: k.cls,
+            drift: Math.min(100, Math.round(100 * k.drift / DRIFT_CHARGE)),
+            drafting: Math.round(100 * (k.draft || 0) / DRAFT_MAX),
             ready: k.drift >= DRIFT_CHARGE, finished: k.finished };
     });
 }
@@ -729,11 +836,22 @@ function renderLobbyH() {
         ${typeof shareRoomHTML === 'function' ? shareRoomHTML(roomCode, joinURL()) : ''}
         <button class="btn" onclick="hostStartCup()">Start the cup</button></div>`);
 }
+function clsChipHTML(key) {
+    const c = CLASSES[key];
+    const mine = (D && D.you && D.you.cls) === key ? ' style="outline:2px solid #ffcc33"' : '';
+    const blurb = key === 'light' ? 'turns tight, slower' : key === 'heavy' ? 'fast, wide turns' : 'balanced';
+    return `<button class="btn ghost sm"${mine} onclick="guestClass('${key}')" title="${blurb}">${c.name}</button>`;
+}
 function renderLobbyG() {
     const app = $id('app');
+    const me = (D && D.players || []).find(p => p.id === myId) || {};
     setHTML(app, `<div class="wrap">${hdrHTML('room ' + (D ? D.room : ''))}
         <div class="card"><div class="tag">On the grid</div>
-            ${(D && D.players || []).map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span></div>`).join('') || '<div class="wait">Waiting…</div>'}</div>
+            ${(D && D.players || []).map(p => `<div class="row"><span class="av">${esc2(p.avatar)}</span><span class="nm">${esc2(p.name)}</span>
+                <span class="tag">${esc2((CLASSES[p.cls] || CLASSES.medium).name)}</span></div>`).join('') || '<div class="wait">Waiting…</div>'}</div>
+        <div class="card"><div class="tag">Your kart${me.cls ? ' · ' + esc2((CLASSES[me.cls] || CLASSES.medium).name) : ''}</div>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${CLASS_ORDER.map(clsChipHTML).join('')}</div>
+            <p class="tag" style="margin:8px 0 0">Light turns in tightest, heavy is fastest in a straight line. Locked once the cup starts.</p></div>
         ${canDriveHere() ? `<button class="btn" onclick="guestCtl('start')">Start the cup</button>`
             : `<div class="wait">Waiting for the captain<span class="dots"></span></div>`}</div>`);
 }
@@ -745,7 +863,8 @@ function renderRacePad() {
             ? `<div class="card"><div class="count">${d.countdown || 3}</div><p class="wait" style="padding:0">hold GAS when it goes green</p></div>`
             : `<div class="hud"><span>LAP <b>${Math.min((you.lap || 0) + 1, d.laps || LAPS)}/${d.laps || LAPS}</b></span>
                 <span>POS <b>${you.pos || 1}</b>/${you.of || '—'}</span>
-                <span><b>${you.speed || 0}</b> km/h</span></div>`}
+                <span><b>${you.speed || 0}</b> km/h</span>
+                <span class="tag">${esc2((CLASSES[you.cls] || CLASSES.medium).name)}${(you.drafting || 0) > 20 ? ' · <b>DRAFT</b>' : ''}</span></div>`}
         <div class="boostbar"><i style="width:${you.drift || 0}%"></i></div>
         <div class="pad">
             <div class="key${keys.left ? ' down' : ''}" onpointerdown="setKey('left',true)" onpointerup="setKey('left',false)"
@@ -1006,13 +1125,31 @@ function syncDriveInput() {
 function simBotInputs() {
     const track = TRACKS[H.cup % TRACKS.length];
     H.karts.forEach(k => {
-        const info = trackInfo(track, k.x, k.y);
-        const pts = track.points;
-        const ahead = pts[(info.i + 3) % pts.length];
-        const want = Math.atan2(ahead.y - k.y, ahead.x - k.x);
-        const diff = norm(want - k.h);
-        H.inputs[k.id] = { steer: clamp(diff * 2.2, -1, 1), gas: true, boost: k.drift >= DRIFT_CHARGE };
+        if (k.finished) { H.inputs[k.id] = { steer: 0, gas: false, boost: false }; return; }
+        H.inputs[k.id] = botInput(track, k, H.karts);
     });
+}
+// A bot that aims at a fixed point three steps down the centreline drives into the scenery on the
+// tight track — and a heavy kart, which carries the most speed into a corner, does it worst. So the
+// lookahead shortens as the kart slows and as the heading error grows, and a bot that is already
+// off line aims at the nearest centreline point first. This is bot competence, not kart balancing:
+// a human drives a heavy round Back Straight perfectly well.
+function botInput(track, k, karts) {
+    const info = trackInfo(track, k.x, k.y);
+    const pts = track.points;
+    const look = clamp(Math.round(1 + k.v / (MAX_V * 0.45)), 1, 4);
+    const ahead = pts[(info.i + look) % pts.length];
+    const want = Math.atan2(ahead.y - k.y, ahead.x - k.x);
+    const diff = norm(want - k.h);
+    const anchor = Math.abs(diff) > 1.1 ? pts[info.i] : ahead;
+    const aim = Math.atan2(anchor.y - k.y, anchor.x - k.x);
+    const err = norm(aim - k.h);
+    // never boost into a corner, and never boost with a heavy kart's tail already out
+    const straight = Math.abs(err) < 0.35;
+    // a corner too tight to hold at this speed is a corner you lift for — the turn radius falls
+    // with speed, so the fix for a big heading error is less throttle, not more steering
+    const lift = Math.abs(err) < 1.15;
+    return { steer: clamp(err * 2.6, -1, 1), gas: lift, boost: straight && k.drift >= DRIFT_CHARGE };
 }
 function simDrive() {
     simTimer = setInterval(() => {
