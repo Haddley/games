@@ -2,79 +2,209 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Sky Kid</title>
     <style>
-        :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-        body { margin: 0; background: #131c31; color: #fff6dc; }
-        main { max-width: 58rem; margin: auto; padding: 1rem; }
-        a { color: #82d7ff; }
-        h1 { margin: .4rem 0; font-size: clamp(2rem, 6vw, 4rem); line-height: 1; }
-        p { margin: .65rem 0; }
-        form, #lobby, #results { padding: 1rem; background: #202e48; border-radius: .6rem; }
-        form { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; }
-        form[hidden] { display: none; }
-        label { display: grid; gap: .3rem; }
-        input, button { font: inherit; padding: .55rem .75rem; border-radius: .35rem; }
-        input { width: 10rem; border: 1px solid #8c9bb7; }
-        button { border: 0; background: #ffdc80; color: #1b2436; font-weight: 750; cursor: pointer; }
-        button:disabled { opacity: .5; cursor: default; }
-        canvas { display: block; width: 100%; border-radius: .5rem; background: #81cdf4; }
-        #controls { display: flex; justify-content: space-between; gap: .5rem; margin-top: .65rem; }
-        #controls[hidden] { display: none; }
-        #controls div { display: flex; flex-wrap: wrap; gap: .3rem; }
-        #controls button { touch-action: none; user-select: none; min-height: 2.9rem; }
-        #join-qr img { background: white; padding: .35rem; }
-        #players { font-variant-numeric: tabular-nums; }
+        :root {
+            color-scheme: dark; font-family: system-ui, sans-serif;
+            --sky: #83dcff; --ink: #111b2c; --panel: #1a2b42; --line: #3a5270;
+            --cream: #fff6dc; --gold: #ffdb75; --muted: #b8cbe2;
+        }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { margin: 0; background: #101929; color: var(--cream); }
+        main { width: min(100%, 67rem); margin: auto; padding: 0 clamp(.75rem, 3vw, 2rem) 1rem; }
+        header {
+            min-height: 3.7rem; display: flex; gap: .65rem; align-items: center; flex-wrap: wrap;
+            padding: .45rem 0;
+        }
+        header a { color: var(--sky); margin-right: auto; font-weight: 750; }
+        header #game-controls { position: static; flex-direction: row; gap: .35rem; }
+        .tv header #btn-fullscreen { display: none; }
+        button, input { font: inherit; }
+        button { cursor: pointer; font-weight: 800; }
+        button:focus-visible, input:focus-visible, a:focus-visible, #stick:focus-visible {
+            outline: 3px solid var(--sky); outline-offset: 3px;
+        }
+        button:disabled { opacity: .58; cursor: default; }
+        h1, h2, p { margin: 0; }
+        h1 { letter-spacing: -.055em; font-size: clamp(3.5rem, 11vw, 8.3rem); line-height: .9; color: var(--gold); }
+        h2 { font-size: clamp(1.4rem, 3.5vw, 2.5rem); line-height: 1.02; }
+        .small, .primary {
+            min-height: 2.75rem; border-radius: .45rem; padding: .5rem .86rem;
+        }
+        .small { border: 1px solid var(--line); color: var(--cream); background: var(--panel); }
+        .primary { border: 0; background: var(--gold); color: var(--ink); }
+        .panel {
+            padding: clamp(.9rem, 3vw, 2rem); border-radius: .7rem;
+            border: 1px solid var(--line); background: var(--panel);
+        }
+        .home {
+            overflow: hidden; min-height: min(35rem, 78dvh); display: grid; gap: clamp(1rem, 5vw, 3rem);
+            align-content: center; border: 1px solid var(--line); border-radius: .7rem;
+            padding: clamp(1rem, 6vw, 4rem);
+            background: linear-gradient(150deg, #21516d, #16263f 58%, #1e3047);
+        }
+        .subtitle { color: var(--muted); margin-top: 1rem; max-width: 41ch; }
+        form { display: grid; gap: .7rem; width: min(100%, 25rem); }
+        .choices, .actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+        label { display: grid; gap: .35rem; color: var(--muted); font-weight: 650; }
+        input {
+            width: 100%; min-height: 2.8rem; padding: .45rem .65rem; border: 1px solid #6584a5;
+            border-radius: .4rem; color: var(--cream); background: var(--ink);
+        }
+        #code { text-transform: uppercase; }
+        #notice { padding: .55rem 0; color: var(--gold); }
+        #notice:empty { display: none; }
+        #lobby { display: grid; gap: 1.15rem; }
+        #lobby-content { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(1rem, 5vw, 4rem); }
+        #join-qr { width: min(46vw, 12rem); background: white; border-radius: .5rem; padding: .5rem; }
+        #join-qr svg { display: block; width: 100%; shape-rendering: crispEdges; }
+        #room { color: var(--gold); font: 900 clamp(2.5rem, 7vw, 5.7rem)/1.15 monospace; letter-spacing: .09em; }
+        #roster, #lobby-hint { color: var(--muted); }
+        #lobby-hint { max-width: 38ch; }
+        #flight { display: grid; gap: .6rem; }
+        #sky {
+            display: block; width: min(100%, 79dvh * 576 / 448); height: auto; margin: 0 auto;
+            border: 1px solid var(--line); border-radius: .35rem;
+            image-rendering: pixelated; background: #43c9f7;
+        }
+        #flight-status {
+            display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem;
+            padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--panel);
+        }
+        #flight-status p { margin: 0; }
+        #players { color: var(--muted); font-variant-numeric: tabular-nums; }
+        #pad {
+            display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center;
+            justify-items: center; gap: .55rem; padding: .6rem 0;
+        }
+        #stick {
+            position: relative; width: min(100%, 10rem); aspect-ratio: 1; touch-action: none; user-select: none;
+            border: 2px solid #53728f; border-radius: 50%; color: var(--muted); background: #1b3046;
+        }
+        #stick span { position: absolute; font-size: 1rem; font-weight: 900; pointer-events: none; }
+        .dir-left { left: 7%; top: calc(50% - .65rem); }
+        .dir-right { right: 7%; top: calc(50% - .65rem); }
+        .dir-up { left: calc(50% - .4rem); top: 5%; }
+        .dir-down { left: calc(50% - .4rem); bottom: 5%; }
+        #thumb {
+            position: absolute; left: 50%; top: 50%; width: 47%; aspect-ratio: 1; border-radius: 50%;
+            transform: translate(-50%, -50%); border: 2px solid #839eb7; background: #3e5872;
+            box-shadow: 0 4px 0 #0f1b29; pointer-events: none;
+        }
+        .pad-buttons { width: 100%; display: grid; gap: .65rem; }
+        .pad-key {
+            width: 100%; min-height: 3.5rem; touch-action: none; user-select: none;
+            border: 2px solid transparent; border-radius: .75rem; background: #4d87b1; color: #071c2c;
+            font-size: clamp(.95rem, 3vw, 1.2rem); box-shadow: 0 4px 0 #213c54;
+        }
+        .pad-key[data-active] { transform: translateY(3px); box-shadow: 0 1px 0 #213c54; border-color: white; }
+        #loop { background: var(--gold); }
+        #loop[data-state="recover"] { background: #ff8575; }
+        #pad-hint { color: var(--muted); }
+        #results { display: grid; gap: .85rem; margin-top: .65rem; }
+        #scorecard { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .65rem; }
+        .report { border: 1px solid var(--line); border-radius: .45rem; padding: .75rem; }
+        .report strong { display: block; font-size: 1.25rem; }
+        .report p { color: var(--muted); margin-top: .3rem; }
+        .tv main { width: 100%; max-width: none; }
+        .tv #lobby {
+            min-height: 80dvh; align-content: center; justify-content: center;
+            font-size: clamp(1rem, 2.4vmin, 1.75rem);
+        }
+        .tv #join-qr { width: clamp(9rem, 36vmin, 25rem); }
+        .tv #flight-status { font-size: clamp(1rem, 2.45vmin, 1.6rem); }
+        .tv #results { width: min(100%, 62rem); margin-inline: auto; font-size: clamp(1rem, 2.65vmin, 1.7rem); }
+        .remote-pad #flight-status { font-size: clamp(.9rem, 3vw, 1.25rem); }
+        .remote-pad #pad { min-height: min(49dvh, 24rem); padding: 0; }
+        .remote-pad #stick { width: min(100%, 16rem, 43dvh); }
+        .remote-pad .pad-key { min-height: clamp(3rem, 16dvh, 7rem); font-size: clamp(1rem, 5vw, 1.65rem); }
+        @media (min-width: 50rem) { #pad { width: 24rem; margin-inline: auto; gap: 1.25rem; } }
+        @media (orientation: landscape) and (max-height: 35rem) {
+            .remote-pad header { min-height: 2.8rem; }
+            .remote-pad #pad { width: min(90vw, 37rem); margin-inline: auto; }
+            .remote-pad .pad-buttons { grid-template-columns: 1fr 1fr; }
+            .remote-pad .pad-key { min-height: 5.5rem; }
+        }
     </style>
     <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <script defer src="common.js?v=20261210-4b00673"></script>
     <script defer src="p2p.js?v=20261210-4b00673"></script>
-    <script defer src="skykid-flight.js"></script>
-    <script defer src="skykid.js"></script>
+    <script defer src="audio.js?v=20261210-4b00673"></script>
+    <script defer src="skykid-flight.js?v=2"></script>
+    <script defer src="skykid-screen.js?v=2"></script>
+    <script defer src="skykid-sound.js?v=2"></script>
+    <script defer src="skykid.js?v=2"></script>
 </head>
 <body>
     <main>
-        <a href="index.html">← Games</a>
-        <h1>Sky Kid</h1>
-        <p id="guide">Fly left, pick up the bomb, hit the target, and land on the runway.</p>
-        <form id="menu">
-            <label>Pilot name<input id="pilot" maxlength="16" autocomplete="nickname"></label>
-            <button type="button" id="solo">Play solo</button>
-            <button type="button" id="host">Host &amp; fly</button>
-            <button type="button" id="tv">Host on TV</button>
-            <label>Room code<input id="code" maxlength="4" autocapitalize="characters" autocomplete="off"></label>
-            <button type="submit">Join room</button>
-        </form>
+        <header>
+            <a href="index.html">← Games</a>
+            <button id="sound" class="small" type="button" aria-pressed="true">Sound on</button>
+            <button id="fullscreen" class="small" type="button" hidden>Full screen</button>
+            <div id="sound-togs"></div>
+        </header>
         <p id="notice" role="status"></p>
-        <section id="lobby" hidden>
-            <h2 id="room"></h2>
+        <section id="menu" class="home">
+            <div>
+                <h1>SKY KID</h1>
+                <p class="subtitle">Fly left, pick up a bomb, hit the target, and land at the far airfield.</p>
+            </div>
+            <form id="join">
+                <label>Pilot name<input id="pilot" maxlength="16" autocomplete="nickname" data-save-name></label>
+                <div id="choices" class="choices">
+                    <button id="solo" type="button" class="primary">Play solo</button>
+                    <button id="tv" type="button" class="small">Host on TV</button>
+                    <button id="host" type="button" class="small">Host &amp; fly</button>
+                </div>
+                <label>Room code<input id="code" maxlength="4" autocapitalize="characters" autocomplete="off"></label>
+                <button type="submit" class="small">Join room</button>
+            </form>
+        </section>
+        <section id="lobby" class="panel" hidden>
+            <h2>Join Sky Kid</h2>
+            <div id="lobby-content">
+                <div id="join-qr" hidden></div>
+                <div><div id="room-label">Room code</div><div id="room"></div></div>
+            </div>
             <p id="roster"></p>
-            <div id="join-qr"></div>
-            <button id="launch">Launch mission</button>
+            <p id="lobby-hint"></p>
+            <div class="actions">
+                <button id="launch" type="button" class="primary" disabled>Launch mission</button>
+                <button id="share" type="button" class="small" hidden>Copy join link</button>
+            </div>
         </section>
         <section id="flight" hidden>
-            <p id="players"></p>
-            <canvas id="sky" width="720" height="336" aria-label="Sky Kid mission"></canvas>
-            <div id="controls" hidden>
-                <div>
-                    <button data-key="ArrowLeft" aria-label="Fly left">←</button>
-                    <button data-key="ArrowUp" aria-label="Climb">↑</button>
-                    <button data-key="ArrowDown" aria-label="Descend">↓</button>
-                    <button data-key="ArrowRight" aria-label="Fly right">→</button>
-                </div>
-                <div>
-                    <button data-key="Space">Fire</button>
-                    <button data-key="KeyX">Loop / Bomb</button>
-                </div>
+            <div id="flight-status">
+                <p id="mission"></p>
+                <p id="players"></p>
             </div>
-            <p id="keys">Arrow keys to fly, Space to fire, X to loop or drop the bomb. Tap Loop repeatedly to recover from a spin.</p>
+            <canvas id="sky" width="576" height="448" aria-label="Sky Kid mission"></canvas>
+            <div id="controls" hidden>
+                <div id="pad">
+                    <div id="stick" aria-hidden="true">
+                        <span class="dir-up">↑</span><span class="dir-left">←</span>
+                        <span class="dir-right">→</span><span class="dir-down">↓</span>
+                        <div id="thumb"></div>
+                    </div>
+                    <div class="pad-buttons">
+                        <button id="fire" class="pad-key" type="button">FIRE</button>
+                        <button id="loop" class="pad-key" type="button">LOOP</button>
+                    </div>
+                </div>
+                <p id="pad-hint">Arrow keys or drag the stick to steer. Space to fire, X to loop or drop your bomb.</p>
+            </div>
         </section>
-        <section id="results" hidden>
-            <p id="result"></p>
-            <button id="next">Next mission</button>
-            <button id="again">Restart campaign</button>
+        <section id="results" class="panel" hidden>
+            <h2 id="result"></h2>
+            <div id="scorecard"></div>
+            <p id="result-hint" hidden>Waiting for the room captain…</p>
+            <div class="actions">
+                <button id="next" type="button" class="primary">Next mission</button>
+                <button id="again" type="button" class="small">New campaign</button>
+            </div>
         </section>
     </main>
 </body>

@@ -1,87 +1,206 @@
 (() => {
     const $ = id => document.getElementById(id);
-    const prefix = 'skykid-';
-    const pilotId = Math.random().toString(36).slice(2);
+    const prefix = 'skykid-v2-';
+    const pilotId = clientId() || Math.random().toString(36).slice(2);
     const pilots = new Map();
-    const inputs = new Map();
     const guests = new Map();
-    const held = new Map();
-    const canvas = $('sky');
-    const ctx = canvas.getContext('2d');
-    const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyX'];
+    const inputs = new Map();
+    const held = new Set();
+    const draw = SkyKidScreen.renderer($('sky'));
+    const directions = new Map([
+        ['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'],
+        ['ArrowUp', 'up'], ['KeyW', 'up'], ['ArrowDown', 'down'], ['KeyS', 'down']
+    ]);
     let mode = '';
     let code = '';
     let hostLink;
+    let joinAttempt = 0;
     let world;
     let state = { phase: 'menu' };
+    let previous;
+    let receivedAt = 0;
     let action = 0;
+    let firePointer = null;
+    let fireUntil = 0;
+    let stickPointer = null;
+    let stickX = 0;
+    let stickY = 0;
     let ticks = 0;
+    let sortie = 0;
+    let lastSound = 0;
+    let soundOn = true;
+    let soundChosen = false;
+    let top = 0;
+    try {
+        const preference = localStorage.getItem('skykid-sound');
+        soundChosen = preference !== null;
+        soundOn = preference !== 'off';
+        top = Number(localStorage.getItem('skykid-top')) || 0;
+    } catch (_) {}
+
+    function setSound(enabled) {
+        soundOn = enabled;
+        SkyKidSound.mute(!enabled);
+        $('sound').textContent = enabled ? 'Sound on' : 'Sound off';
+        $('sound').setAttribute('aria-pressed', String(enabled));
+    }
+
+    function note(id, value) {
+        const el = $(id);
+        if (el.textContent !== value) el.textContent = value;
+    }
 
     function pilotName() {
         return $('pilot').value.trim().slice(0, 16) || 'Pilot';
     }
 
-    function show(next) {
-        state = next;
-        const phase = next.phase;
-        const own = next.planes?.find(p => p.id === pilotId);
-        $('menu').hidden = phase !== 'menu';
-        $('lobby').hidden = phase !== 'lobby';
-        $('flight').hidden = phase !== 'flight' && phase !== 'results';
-        $('results').hidden = phase !== 'results';
-        $('controls').hidden = phase !== 'flight' || own?.state !== 'flying';
-        $('keys').hidden = $('controls').hidden;
-        if (phase === 'lobby') {
-            $('room').textContent = 'Room ' + code;
-            $('roster').textContent = next.pilots.map(p => p.name).join(' · ') || 'Waiting for pilots…';
-            $('launch').hidden = mode === 'guest';
-            $('launch').disabled = next.pilots.length === 0;
+    function captain() {
+        if (mode === 'tv') return [...pilots.keys()].find(id => guests.has(id)) || null;
+        return pilotId;
+    }
+
+    function displayScorecard(next) {
+        const cards = next.planes.map(p => {
+            const card = document.createElement('article');
+            card.className = 'report';
+            const heading = document.createElement('strong');
+            heading.textContent = p.name + ' · ' + p.score.toLocaleString();
+            const hits = document.createElement('p');
+            hits.textContent = p.air + ' air · ' + p.ground + ' ground · ' + (p.direct + p.partial) + ' bomb hits';
+            const bonus = document.createElement('p');
+            bonus.textContent = (p.state === 'landed' ? 'Landed' : 'Down') + ' · Bonus +' + p.bonus.toLocaleString();
+            card.append(heading, hits, bonus);
+            return card;
+        });
+        $('scorecard').replaceChildren(...cards);
+    }
+
+    function playEvents(next, old) {
+        if (!next.planes) return;
+        const newSortie = next.sortie !== old.sortie;
+        if (newSortie) {
+            lastSound = next.phase === 'briefing' ? 0 : next.serial;
+            if (next.phase === 'briefing') SkyKidSound.play('ready');
+        } else if (next.phase === 'briefing' && Math.ceil(next.countdown) !== Math.ceil(old.countdown)) {
+            SkyKidSound.play('ready');
         }
-        if (next.planes) {
-            $('players').textContent = next.route.name + ' · ' + next.planes.map(p => {
-                const condition = p.state === 'flying'
-                    ? p.spin > 0 ? 'RECOVER!' : p.bomb ? 'Bomb ready' : p.lives + ' lives'
-                    : p.state;
-                return p.name + '  ' + p.score + '  (' + condition + ')';
-            }).join('  ·  ');
-            if (phase === 'results') {
-                const landed = next.planes.some(p => p.state === 'landed');
-                const final = next.mission === SkyKid.missionCount;
-                $('result').textContent = landed ? final ? 'Campaign complete' : 'Mission complete' : 'No pilots reached the runway';
-                $('next').hidden = mode === 'guest' || !landed || final;
-                $('again').hidden = mode === 'guest';
+        for (const event of next.events) {
+            if (event.id <= lastSound) continue;
+            lastSound = event.id;
+            if (mode === 'guest' && next.tv) {
+                if (event.pilot === pilotId && ['hit', 'pickup', 'land', 'crash'].includes(event.type)) {
+                    navigator.vibrate?.(event.type === 'hit' ? [50, 35, 50] : 35);
+                    if (soundChosen && soundOn) SkyKidSound.play(event.type);
+                }
+            } else {
+                SkyKidSound.play(event.type);
             }
         }
     }
 
-    function publish() {
-        const snapshot = world || { phase: 'lobby', pilots: [...pilots.values()] };
-        show(snapshot);
-        for (const conn of guests.values()) {
-            if (conn.open) conn.send({ type: 'state', snapshot });
+    function show(next) {
+        const old = state;
+        previous = old.sortie === next.sortie && old.planes && old.phase === next.phase ? old : null;
+        receivedAt = performance.now();
+        state = next;
+        const phase = next.phase;
+        const own = next.planes?.find(p => p.id === pilotId);
+        const remotePad = mode === 'guest' && next.tv;
+        const canLead = mode !== 'guest' || next.captain === pilotId;
+        const flying = phase === 'flight' && own?.state === 'flying';
+        if (remotePad && !old.tv && !soundChosen) setSound(false);
+        document.body.classList.toggle('tv', mode === 'tv');
+        document.body.classList.toggle('remote-pad', Boolean(remotePad));
+        $('fullscreen').hidden = mode !== 'tv' || !document.fullscreenEnabled;
+        $('menu').hidden = phase !== 'menu';
+        $('lobby').hidden = phase !== 'lobby';
+        $('flight').hidden = !['briefing', 'flight'].includes(phase);
+        $('sky').hidden = Boolean(remotePad);
+        $('results').hidden = phase !== 'results';
+        if ($('controls').hidden === flying) {
+            $('controls').hidden = !flying;
+            if (!flying) releaseControls();
         }
+
+        if (phase === 'lobby') {
+            note('room', code);
+            note('roster', next.pilots.map(p => (p.slot + 1) + 'P ' + p.name).join('  ·  ') || 'Waiting for pilots…');
+            const lead = next.pilots.find(p => p.id === next.captain);
+            const hint = mode === 'tv'
+                ? lead ? lead.name + ' can launch from their phone.' : 'Scan with a phone. The first pilot to join launches the mission.'
+                : canLead ? 'Ready when you are.' : 'Waiting for ' + (lead?.name || 'the captain') + ' to launch.';
+            note('lobby-hint', hint);
+            $('launch').hidden = !canLead || mode === 'tv';
+            $('launch').disabled = !next.pilots.length;
+            $('share').hidden = mode !== 'tv' && mode !== 'host';
+        }
+        if (next.planes) {
+            const flyingStatus = own?.spin > 0 ? 'TAP LOOP · ' + own.recovery + '/4'
+                : own?.bomb ? 'Bomb ready' : own?.state === 'respawn' ? 'Returning to the fight'
+                : own?.state === 'landed' || own?.state === 'rolling' ? 'Landed'
+                : own?.state === 'lost' ? 'Out of planes' : '';
+            note('mission', phase === 'briefing' ? next.route.name + ' · ' + Math.max(1, Math.ceil(next.countdown - .001))
+                : remotePad && flyingStatus ? flyingStatus : next.route.name);
+            note('players', next.planes.map(p => p.name + ' ' + p.score.toLocaleString()
+                + (p.state === 'landed' ? ' · Landed' : p.state === 'lost' ? ' · Down' : ' · ×' + p.lives)).join('  /  '));
+            $('loop').dataset.state = own?.spin > 0 ? 'recover' : '';
+            note('loop', own?.spin > 0 ? 'RECOVER' : own?.bomb ? 'DROP BOMB' : 'LOOP');
+            note('pad-hint', remotePad ? 'Watch the TV. Drag the stick to steer.' : 'Arrow keys or stick to steer. Space fires. X loops or drops the bomb.');
+            if (phase === 'results' && (old.phase !== phase || old.captain !== next.captain)) {
+                const landed = next.planes.some(p => p.state === 'landed');
+                const final = next.mission === SkyKid.missionCount;
+                const survivors = next.planes.some(p => p.lives > 0);
+                note('result', landed ? (final ? 'Campaign clear' : 'Mission clear') : 'No pilots reached the runway');
+                displayScorecard(next);
+                $('next').hidden = !canLead || (landed ? final : !survivors);
+                note('next', landed ? 'Next mission' : 'Retry mission');
+                $('again').hidden = !canLead;
+                $('result-hint').hidden = canLead;
+                top = Math.max(top, ...next.planes.map(p => p.score));
+                try { localStorage.setItem('skykid-top', String(top)); } catch (_) {}
+            }
+        }
+        playEvents(next, old);
+    }
+
+    function publish() {
+        const snapshot = world
+            ? { ...world, enemies: world.enemies.filter(e => e.status === 'active'), tv: mode === 'tv', captain: captain() }
+            : { phase: 'lobby', pilots: [...pilots.values()], tv: mode === 'tv', captain: captain() };
+        const message = { type: 'state', snapshot };
+        for (const conn of guests.values()) {
+            if (conn.open) conn.send(message);
+        }
+        show(world ? JSON.parse(JSON.stringify(snapshot)) : snapshot);
+    }
+
+    function joinUrl() {
+        const url = new URL(location.href);
+        url.search = '';
+        url.hash = '';
+        url.searchParams.set('room', code);
+        return url.href;
     }
 
     function showQr() {
-        if (typeof qrcode !== 'function') return;
-        const url = new URL(location.href);
-        url.search = '';
-        url.searchParams.set('room', code);
-        const qr = qrcode(0, 'M');
-        qr.addData(url.href);
-        qr.make();
-        const img = new Image();
-        img.src = qr.createDataURL(4);
-        img.alt = 'Scan to join room ' + code;
-        $('join-qr').replaceChildren(img);
+        const svg = qrModulesSVG(joinUrl(), '#ffffff', '#112137');
+        $('join-qr').innerHTML = svg;
+        $('join-qr').setAttribute('aria-label', 'Scan to join room ' + code);
+        $('join-qr').hidden = !svg;
     }
 
     function reset(message) {
-        $('notice').textContent = message;
+        joinAttempt++;
+        note('notice', message);
         mode = '';
         hostLink = null;
-        held.clear();
+        releaseControls();
         show({ phase: 'menu' });
+    }
+
+    function assignPilot(id, name) {
+        const slot = [...pilots.values()].some(p => p.slot === 0) ? 1 : 0;
+        pilots.set(id, { id, name, slot });
     }
 
     function bindGuest(conn) {
@@ -96,15 +215,18 @@
                     return;
                 }
                 id = msg.id;
-                pilots.set(id, { id, name: String(msg.name || 'Pilot').trim().slice(0, 16) || 'Pilot' });
+                if (!known) assignPilot(id, String(msg.name || 'Pilot').trim().slice(0, 16) || 'Pilot');
                 guests.set(id, conn);
                 publish();
-            } else if (id && msg.type === 'input') {
+            } else if (id && msg.type === 'input' && world?.phase === 'flight') {
+                const axis = n => typeof n === 'number' && Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : 0;
                 inputs.set(id, {
-                    x: Math.sign(Number(msg.x)) || 0, y: Math.sign(Number(msg.y)) || 0,
-                    fire: msg.fire === true, action: Number.isSafeInteger(msg.action) ? msg.action : 0,
+                    x: axis(msg.x), y: axis(msg.y), fire: msg.fire === true,
+                    action: Number.isSafeInteger(msg.action) && msg.action >= 0 ? msg.action : undefined,
                     received: performance.now()
                 });
+            } else if (id && msg.type === 'command' && mode === 'tv' && id === captain()) {
+                command(msg.command);
             }
         });
         conn.on('close', () => {
@@ -119,18 +241,20 @@
     function openRoom(tv) {
         if (mode) return;
         if (typeof Peer !== 'function') {
-            $('notice').textContent = 'Online rooms are unavailable. You can still play solo.';
+            note('notice', 'Online rooms are unavailable. You can still play solo.');
             return;
         }
+        SkyKidSound.unlock();
         mode = 'opening';
         code = makeRoomCode();
-        $('notice').textContent = 'Opening room…';
+        note('notice', 'Opening room…');
         const peer = hostPeer(prefix + code, {
             onOpen() {
                 if (mode !== 'opening') return;
                 mode = tv ? 'tv' : 'host';
-                if (!tv) pilots.set(pilotId, { id: pilotId, name: pilotName() });
-                $('notice').textContent = '';
+                saveRole(tv ? 'tv' : 'phone');
+                if (!tv) assignPilot(pilotId, pilotName());
+                note('notice', '');
                 showQr();
                 publish();
             },
@@ -140,7 +264,7 @@
                     peer.destroy();
                     reset('Could not open the room.');
                 } else {
-                    $('notice').textContent = 'The room broker disconnected.';
+                    note('notice', 'The room broker disconnected.');
                 }
             }
         });
@@ -151,41 +275,49 @@
         if (mode) return;
         code = $('code').value.trim().toUpperCase();
         if (!/^[A-Z]{4}$/.test(code) || typeof Peer !== 'function') {
-            $('notice').textContent = typeof Peer === 'function' ? 'Enter a four-letter room code.' : 'Online rooms are unavailable.';
+            note('notice', typeof Peer === 'function' ? 'Enter a four-letter room code.' : 'Online rooms are unavailable.');
             return;
         }
+        SkyKidSound.unlock();
         mode = 'guest';
-        $('join-qr').replaceChildren();
-        $('notice').textContent = 'Joining room ' + code + '…';
+        saveRole('player');
+        setSound(soundChosen ? soundOn : true);
+        $('join-qr').hidden = true;
+        note('notice', 'Joining room ' + code + '…');
+        const attempt = ++joinAttempt;
         joinPeer({
             hostFullId: prefix + code,
             onReady(peer, id, conn, fail) {
+                if (attempt !== joinAttempt) {
+                    conn.on('open', () => peer.destroy());
+                    return;
+                }
                 hostLink = conn;
                 conn.on('open', () => conn.send({ type: 'join', id: pilotId, name: pilotName() }));
                 conn.on('error', fail);
                 conn.on('data', msg => {
+                    if (attempt !== joinAttempt || hostLink !== conn) return;
                     if (msg.type === 'error') {
                         reset(msg.message);
-                        return;
-                    }
-                    if (msg.type === 'state' && mode === 'guest' && hostLink === conn) {
-                        $('notice').textContent = '';
+                        peer.destroy();
+                    } else if (msg.type === 'state') {
+                        note('notice', '');
                         show(msg.snapshot);
                     }
                 });
             },
             onLost() {
-                held.clear();
+                if (attempt !== joinAttempt) return;
+                releaseControls();
                 hostLink = null;
             },
             onGiveUp() {
-                reset('Could not connect to room ' + code + '.');
+                if (attempt === joinAttempt) reset('Could not connect to room ' + code + '.');
             }
         });
     }
 
-    function start(mission, carryScores = false) {
-        if (mode === 'guest') return;
+    function start(mission, carry = false) {
         for (const id of pilots.keys()) {
             if (id !== pilotId && !guests.has(id)) pilots.delete(id);
         }
@@ -194,159 +326,206 @@
             publish();
             return;
         }
-        const previous = world;
-        const roster = [...pilots.values()].map(p => ({
-            ...p, score: carryScores ? previous.planes.find(plane => plane.id === p.id)?.score || 0 : 0
-        }));
-        world = SkyKid.create(roster, mission);
-        for (const plane of world.planes) plane.action = plane.id === pilotId ? action : inputs.get(plane.id)?.action || 0;
-        held.clear();
+        const roster = [...pilots.values()].sort((a, b) => a.slot - b.slot).map(p => {
+            const last = carry && world?.planes.find(plane => plane.id === p.id);
+            return { ...p, score: last?.score || 0, lives: last ? Math.max(1, last.lives) : 3 };
+        });
+        world = SkyKid.create(roster, mission, ++sortie);
+        for (const plane of world.planes) plane.action = plane.id === pilotId ? action : inputs.get(plane.id)?.action;
+        releaseControls();
         publish();
     }
 
-    function press(key, source) {
-        if (held.has(source)) return;
-        if (key === 'KeyX') action++;
-        held.set(source, key);
+    function command(value) {
+        SkyKidSound.unlock();
+        if (mode === 'guest') {
+            if (hostLink?.open) hostLink.send({ type: 'command', command: value });
+            return;
+        }
+        if (value === 'launch' && !world && pilots.size) start(1);
+        if (world?.phase !== 'results') return;
+        if (value === 'again') start(1);
+        if (value === 'next') {
+            const landed = world.planes.some(p => p.state === 'landed');
+            if (landed && world.mission < SkyKid.missionCount) start(world.mission + 1, true);
+            if (!landed && world.planes.some(p => p.lives > 0)) start(world.mission, true);
+        }
     }
 
-    $('menu').addEventListener('submit', join);
+    function readInput() {
+        const down = new Set([...held].map(key => directions.get(key)));
+        return {
+            x: stickX || Number(down.has('left')) - Number(down.has('right')),
+            y: stickY || Number(down.has('down')) - Number(down.has('up')),
+            fire: held.has('Space') || firePointer !== null || performance.now() < fireUntil,
+            action
+        };
+    }
+
+    function sendInput() {
+        if (mode === 'guest' && hostLink?.open && state.phase === 'flight') hostLink.send({ type: 'input', ...readInput() });
+    }
+
+    function clearStick() {
+        stickPointer = null;
+        stickX = stickY = 0;
+        $('thumb').style.transform = 'translate(-50%, -50%)';
+    }
+
+    function releaseControls() {
+        held.clear();
+        clearStick();
+        firePointer = null;
+        fireUntil = 0;
+        $('fire').removeAttribute('data-active');
+        $('loop').removeAttribute('data-active');
+        sendInput();
+    }
+
+    function updateStick(event) {
+        const box = $('stick').getBoundingClientRect();
+        const radius = box.width * .34 || 1;
+        const x = (event.clientX - (box.left + box.width / 2)) / radius;
+        const y = (event.clientY - (box.top + box.height / 2)) / radius;
+        const magnitude = Math.hypot(x, y);
+        const limit = Math.max(1, magnitude);
+        stickX = Math.abs(x) < .15 ? 0 : -x / limit;
+        stickY = Math.abs(y) < .15 ? 0 : y / limit;
+        $('thumb').style.transform = 'translate(-50%, -50%) translate(' + (-stickX * radius) + 'px,' + (stickY * radius) + 'px)';
+        sendInput();
+    }
+
+    $('join').addEventListener('submit', join);
+    $('pilot').value = savedName().slice(0, 16);
+    $('code').value = (new URLSearchParams(location.search).get('room') || '').slice(0, 4).toUpperCase();
+    $('choices').hidden = /^[A-Z]{4}$/.test($('code').value);
+    $('code').oninput = () => { if (!$('code').value) $('choices').hidden = false; };
     $('host').onclick = () => openRoom(false);
     $('tv').onclick = () => openRoom(true);
     $('solo').onclick = () => {
         if (mode) return;
+        SkyKidSound.unlock();
         mode = 'solo';
-        $('notice').textContent = '';
-        pilots.set(pilotId, { id: pilotId, name: pilotName() });
+        note('notice', '');
+        assignPilot(pilotId, pilotName());
         start(1);
     };
-    $('launch').onclick = () => start(1);
-    $('again').onclick = () => start(1);
-    $('next').onclick = () => {
-        if (world.mission < SkyKid.missionCount) start(world.mission + 1, true);
+    $('launch').onclick = () => command('launch');
+    $('next').onclick = () => command('next');
+    $('again').onclick = () => command('again');
+    $('sound').onclick = () => {
+        soundChosen = true;
+        setSound(!soundOn);
+        if (soundOn) SkyKidSound.unlock();
+        try { localStorage.setItem('skykid-sound', soundOn ? 'on' : 'off'); } catch (_) {}
     };
-    $('code').value = (new URLSearchParams(location.search).get('room') || '').slice(0, 4);
-    document.addEventListener('keydown', event => {
-        if ($('controls').hidden || !keys.includes(event.code) || event.target instanceof HTMLInputElement) return;
-        event.preventDefault();
-        if (!event.repeat) press(event.code, event.code);
-    });
-    document.addEventListener('keyup', event => held.delete(event.code));
-    window.addEventListener('blur', () => held.clear());
-    for (const button of $('controls').querySelectorAll('button')) {
-        button.onpointerdown = event => {
-            event.preventDefault();
-            button.setPointerCapture(event.pointerId);
-            press(button.dataset.key, event.pointerId);
-        };
-        button.onlostpointercapture = event => held.delete(event.pointerId);
+    setSound(soundOn);
+    $('fullscreen').onclick = () => {
+        SkyKidSound.unlock();
+        const operation = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        operation?.catch(() => {});
+    };
+    document.addEventListener('fullscreenchange', () => note('fullscreen', document.fullscreenElement ? 'Exit full screen' : 'Full screen'));
+    $('share').onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(joinUrl());
+            note('notice', 'Join link copied.');
+        } catch (_) {
+            note('notice', 'Share room code ' + code + '.');
+        }
+    };
+
+    function performLoop() {
+        action++;
+        sendInput();
     }
+
+    document.addEventListener('keydown', event => {
+        if ($('controls').hidden || event.target instanceof HTMLInputElement || !(directions.has(event.code) || ['KeyX', 'Space'].includes(event.code))) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        held.add(event.code);
+        if (event.code === 'KeyX') performLoop();
+        else {
+            if (event.code === 'Space') fireUntil = performance.now() + 85;
+            sendInput();
+        }
+    });
+    document.addEventListener('keyup', event => {
+        if (held.delete(event.code)) sendInput();
+    });
+    window.addEventListener('blur', releaseControls);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) releaseControls();
+    });
+    $('stick').onpointerdown = event => {
+        if (stickPointer !== null) return;
+        event.preventDefault();
+        stickPointer = event.pointerId;
+        $('stick').setPointerCapture(stickPointer);
+        updateStick(event);
+    };
+    $('stick').onpointermove = event => {
+        if (event.pointerId === stickPointer) updateStick(event);
+    };
+    $('stick').onlostpointercapture = event => {
+        if (event.pointerId !== stickPointer) return;
+        clearStick();
+        sendInput();
+    };
+    $('fire').onpointerdown = event => {
+        if (firePointer !== null) return;
+        event.preventDefault();
+        firePointer = event.pointerId;
+        fireUntil = performance.now() + 85;
+        $('fire').setPointerCapture(firePointer);
+        $('fire').dataset.active = '';
+        sendInput();
+    };
+    $('fire').onlostpointercapture = event => {
+        if (event.pointerId !== firePointer) return;
+        firePointer = null;
+        $('fire').removeAttribute('data-active');
+        sendInput();
+    };
+    $('fire').onclick = event => {
+        if (event.detail === 0) {
+            fireUntil = performance.now() + 85;
+            sendInput();
+        }
+    };
+    $('loop').onpointerdown = event => {
+        event.preventDefault();
+        $('loop').setPointerCapture(event.pointerId);
+        $('loop').dataset.active = '';
+        performLoop();
+    };
+    $('loop').onlostpointercapture = () => $('loop').removeAttribute('data-active');
+    $('loop').onclick = event => { if (event.detail === 0) performLoop(); };
 
     setInterval(() => {
-        const down = new Set(held.values());
-        const input = {
-            x: Number(down.has('ArrowLeft')) - Number(down.has('ArrowRight')),
-            y: Number(down.has('ArrowDown')) - Number(down.has('ArrowUp')),
-            fire: down.has('Space'), action
-        };
+        ticks++;
         if (mode === 'guest') {
-            if (hostLink?.open) hostLink.send({ type: 'input', ...input });
-        } else if (world?.phase === 'flight') {
-            inputs.set(pilotId, input);
+            if (ticks % 3 === 0) sendInput();
+        } else if (world && world.phase !== 'results') {
+            if (mode !== 'tv') inputs.set(pilotId, readInput());
             for (const [id, remote] of inputs) {
-                if (performance.now() - remote.received > 600) inputs.delete(id);
+                if (performance.now() - remote.received > 550) inputs.delete(id);
+            }
+            // Establish the remote button counter on its first packet in a new sortie.
+            for (const p of world.planes) {
+                if (p.action === undefined && inputs.has(p.id)) p.action = inputs.get(p.id).action ?? 0;
             }
             SkyKid.step(world, inputs);
-            if (++ticks % 2 === 0 || world.phase === 'results') publish();
+            if (ticks % 2 === 0 || world.phase === 'results') publish();
         }
-    }, 50);
+        SkyKidSound.update(!document.hidden && state.phase === 'flight' && !(mode === 'guest' && state.tv));
+    }, SkyKid.STEP * 1000);
 
-    function rect(x, y, width, height, color) {
-        ctx.fillStyle = color;
-        ctx.fillRect(x, y, width, height);
-    }
-
-    function text(value, x, y, color = '#142541') {
-        ctx.fillStyle = color;
-        ctx.font = 'bold 14px monospace';
-        ctx.fillText(value, x, y);
-    }
-
-    function plane(x, y, color, angle = 0, enemy = false) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(angle);
-        if (enemy) ctx.scale(-1, 1);
-        rect(-17, -3, 32, 9, color);
-        rect(-18, -13, 4, 26, '#273a58');
-        rect(-7, -11, 21, 4, color);
-        rect(-4, 7, 20, 4, color);
-        rect(4, -7, 4, 16, '#4d322e');
-        rect(13, -8, 6, 8, '#fff2c2');
-        rect(14, -3, 7, 3, color);
-        ctx.restore();
-    }
-
-    function draw(s) {
-        const ground = SkyKid.GROUND;
-        const at = x => 540 - (x - s.camera);
-        rect(0, 0, 720, 336, '#89d5ff');
-        for (let i = 0; i < 8; i++) {
-            const x = ((i * 115 + s.camera * .22) % 920) - 100;
-            rect(x, 43 + i % 3 * 29, 70, 12, '#e5f9ff');
-            rect(x + 15, 36 + i % 3 * 29, 29, 9, '#e5f9ff');
+    function frame(now) {
+        if (!$('sky').hidden && !$('flight').hidden && state.planes) {
+            draw(state, previous, Math.min(1, Math.max(0, (now - receivedAt) / 50)), top);
         }
-        ctx.fillStyle = '#80b997';
-        ctx.beginPath();
-        ctx.moveTo(0, ground);
-        for (let x = 0; x <= 720; x += 6) ctx.lineTo(x, 244 + 26 * Math.sin((x - s.camera * .4) / 47));
-        ctx.lineTo(720, ground);
-        ctx.fill();
-        rect(0, ground, 720, 40, s.route.terrain);
-        rect(0, ground, 720, 5, '#b9d673');
-        for (const strip of [-130, SkyKid.RUNWAY]) {
-            rect(at(strip + 400), ground - 2, 400, 13, '#3d4558');
-            for (let x = strip + 15; x < strip + 400; x += 37) rect(at(x), ground + 3, 20, 2, '#ffefc5');
-        }
-        text('LAND HERE ↓', at(SkyKid.RUNWAY + 245), ground - 30);
-        for (const item of s.pickups.filter(item => !item.taken)) {
-            rect(at(item.x) - 10, item.y - 6, 20, 12, '#ffce59');
-            text('BOMB', at(item.x) - 17, item.y - 13);
-        }
-        const targetX = at(s.target.x);
-        for (let part = 0; part < 3; part++) {
-            const height = part < s.target.health ? part === 1 ? 35 : 25 : 7;
-            rect(targetX - 81 + part * 54, ground - height, 52, height, part === 1 ? '#973b45' : '#645568');
-        }
-        if (s.target.health) text('TARGET ↓', targetX - 32, ground - 43);
-        for (const enemy of s.enemies.filter(e => e.alive)) {
-            if (enemy.ground) {
-                rect(at(enemy.x) - 13, enemy.y, 26, 12, '#485d56');
-                rect(at(enemy.x) - 4, enemy.y - 7, 14, 8, '#314642');
-            } else plane(at(enemy.x), enemy.y, '#574583', 0, true);
-        }
-        for (const shot of s.shots) rect(at(shot.x) - 3, shot.y - 2, 7, 4, shot.owner ? '#fff6ba' : '#993a50');
-        for (const bomb of s.bombs) rect(at(bomb.x) - 4, bomb.y - 4, 8, 8, '#202c4a');
-        for (const p of s.planes) {
-            if (p.state === 'lost') continue;
-            if (p.grace && Math.floor(s.time * 12) % 2) continue;
-            const angle = p.loop ? (1 - p.loop / .65) * Math.PI * 2 : p.spin ? s.time * 14 : 0;
-            plane(at(p.x), p.y, p.color, angle);
-            if (p.bomb) rect(at(p.x) - 6, p.y + 12, 12, 5, '#f8cb58');
-            text(p.name, at(p.x) - 20, p.y - 20);
-        }
-        for (const effect of s.bursts) {
-            ctx.globalAlpha = effect.time / .4;
-            ctx.fillStyle = effect.color;
-            ctx.beginPath();
-            ctx.arc(at(effect.x), effect.y, 6 + (.4 - effect.time) * 53, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 1;
-        }
-    }
-
-    function frame() {
-        if (state.planes) draw(state);
         requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
