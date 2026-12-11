@@ -11,9 +11,12 @@ const BouncingBabies = (() => {
     const DURATIONS = [1.52, 1.24, 1.12, .98];
     // Higher arcs than the original so every bounce reads clearly.
     const HEIGHTS = [34, 56, 48, 40];
-    const CATCH_GRACE = .24;
+    const CATCH_GRACE = .28;
     const FIRST_DELAY = 1.5;
-    const MIN_GAP = .4;
+    // The floor between catches in different lanes. It must stay well above
+    // the grace window, and above ~.4s a phone tap plus its network trip has
+    // time to land before the next catch needs the net elsewhere.
+    const MIN_GAP = .5;
     // Babies jump from one of three tower windows. A higher window means a
     // longer first fall (more time to get the net ready); a lower one means
     // the baby is on you sooner. LAUNCH_YS lines up with the tower's window
@@ -48,6 +51,9 @@ const BouncingBabies = (() => {
     }
 
     function gapFor(wave) {
+        // Wave 5 is the first full-intensity wave after the wave-4 breather —
+        // give it one gentler step before the true floor.
+        if (wave === 5) return .55;
         return Math.max(MIN_GAP, .78 - (wave - 1) * .095);
     }
 
