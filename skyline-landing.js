@@ -40,6 +40,8 @@ let sfxGain;
     let localWorld = null;      // phone-side deterministic copy of the round
     let localKey = '';          // stage + roster/self key the copy was built from
     let phoneLink = true;       // false while the phone's data link is down (the host freezes the flight then anyway)
+    let hostClock = { t: 0, at: 0 };   // phone-side estimate of the host's sim clock
+    let syncEcho = null;        // host-side: the last phone clock-sync to echo back
     let nextBeat = 0;
     let beat = 0;
 
@@ -221,6 +223,24 @@ let sfxGain;
                         })
                     }];
                 }
+                // A phone builds its copy the moment the first view arrives, so it
+                // starts behind the host by the network latency. Fast-forward the
+                // copy to the host's published clock in small deterministic steps —
+                // same seed, same inputs, so it lands exactly where the host is.
+                const anchor = team
+                    ? Math.max(...state.rows.map(r => r.time ?? 0))
+                    : state.rows.find(r => r.id === state.self)?.time ?? 0;
+                const games = localWorld.map(p => p.game);
+                let remain = Math.max(0, anchor - (games[0]?.time ?? 0));
+                while (remain > .02) {
+                    const hop = Math.min(remain, .1);
+                    if (team) CityBomber.stepTeam(games, hop);
+                    else CityBomber.step(games[0], hop);
+                    remain -= hop;
+                }
+                // Measure the clock offset right away, so the fast-forward is
+                // refined by a true round-trip measurement on the next view.
+                room.send({ type: 'sync', at: performance.now() });
             }
             for (const bomb of state.bombs || []) {
                 if (!team && bomb.id !== state.self) continue;
@@ -269,7 +289,9 @@ let sfxGain;
         // Spectator TVs mirror the sims the same way.
         const state = { phase, roster, rows, paused, captain: room.captain(), stage: round?.stage, settings: round, best,
             bombs: entries.flatMap(p => p.game.bomb ? [{ id: p.id, x: p.game.bomb.x, y: p.game.bomb.y }] : []),
-            sims: entries.map(p => ({ id: p.id, slot: p.slot, name: p.name, forfeit: p.forfeit, game: p.game })) };
+            sims: entries.map(p => ({ id: p.id, slot: p.slot, name: p.name, forfeit: p.forfeit, game: p.game })),
+            sync: syncEcho };
+        syncEcho = null;
         show(state);
         if (room.mode === 'tv' || room.mode === 'host') room.publish(state);
     }
@@ -287,6 +309,15 @@ let sfxGain;
         accepting: () => phase !== 'playing', notice: message => note('notice', message),
         onRoster: bindRoster, onInput: command,
         onView(state) {
+            // The host echoed a clock sync: its sim time was `hostT` when our
+            // ping was processed, which was roughly half the round-trip ago.
+            if (state.sync && state.sync.id === state.self) {
+                hostClock = { t: state.sync.hostT + (performance.now() - state.sync.at) / 2000, at: performance.now() };
+            } else if (state.phase === 'playing' && hostClock.at === 0) {
+                // First playing view: anchor to this pilot's row time (lobby
+                // views carry no clock worth extrapolating).
+                hostClock = { t: state.rows?.find(r => r.id === state.self)?.time ?? 0, at: performance.now() };
+            }
             show(state);
             // A spectator TV mirrors every pilot's deterministic world and steps it
             // locally between publishes, exactly like the phones do.
@@ -332,6 +363,16 @@ let sfxGain;
     }
 
     function command(id, msg, captain) {
+        if (msg.type === 'sync') {
+            // A phone is measuring the clock offset: echo its timestamp back
+            // with this host's sim time, in the very next publish.
+            const pilot = entries.find(p => p.id === id);
+            if (pilot && phase === 'playing') {
+                syncEcho = { id, at: msg.at, hostT: team ? Math.max(...entries.map(p => p.game.time)) : pilot.game.time };
+                publish();
+            }
+            return;
+        }
         if (msg.type === 'drop' && phase === 'playing' && !snapshot.paused) {
             const pilot = entries.find(p => p.id === id && active(p));
             if (pilot && CityBomber.drop(pilot.game)) {
@@ -470,6 +511,9 @@ let sfxGain;
     }
     renderMenu();
     window.addEventListener('dsh-role', () => { if (!room.mode && !solo) renderMenu(); });
+    // Keep the phone's sim clock honest: re-measure the offset every couple of
+    // seconds, so drift from throttled frames or network changes never builds up.
+    setInterval(() => { if (room.mode === 'phone') room.send({ type: 'sync', at: performance.now() }); }, 2000);
 
     $('qr-library').addEventListener('load', () => { if (room.mode === 'tv') room.qr($('qr')); });
     $('setup').onsubmit = event => {
@@ -640,9 +684,22 @@ let sfxGain;
             // froze the pilot's game while the phone was away, so stepping resumes
             // when the link is back and the last view says the flight is still on.
             const selfRow = snapshot.rows?.find(p => p.id === snapshot.self);
+            const games = localWorld.map(p => p.game);
             if (phoneLink && !snapshot.paused && (team || selfRow?.status === 'flying')) {
-                if (team) CityBomber.stepTeam(localWorld.map(p => p.game), dt);
-                else CityBomber.step(localWorld[0].game, dt);
+                // Track the host's sim clock: the last synced anchor plus the
+                // wall time since it was measured. A phone that has drifted
+                // behind catches up in small deterministic steps; one that ran
+                // ahead simply waits a beat for the host to pass it — the sim
+                // can only step forward, never rewind.
+                const hostTime = hostClock.t + Math.max(0, performance.now() - hostClock.at) / 1000;
+                if (hostTime - games[0].time > .05) {
+                    const hop = Math.min(.1, hostTime - games[0].time);
+                    if (team) CityBomber.stepTeam(games, hop);
+                    else CityBomber.step(games[0], hop);
+                } else if (games[0].time - hostTime <= .1) {
+                    if (team) CityBomber.stepTeam(games, dt);
+                    else CityBomber.step(games[0], dt);
+                }
             }
             draw(localCtx, team ? sharedView(localWorld) : localWorld[0].game);
         }
