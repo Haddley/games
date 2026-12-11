@@ -146,7 +146,7 @@ let sfxGain;
         $('remote-start').hidden = !(remote || hostplay) || !lobby;
         $('start').hidden = !captain;
         $('game').hidden = !playing;
-        $('field').hidden = !(solo || hostplay);
+        $('field').hidden = !(solo || hostplay || remote);
         $('boards').hidden = !tv;
         $('pad').hidden = !catching;
         $('keys').hidden = tv;
@@ -161,7 +161,7 @@ let sfxGain;
             text('roster', names || 'Waiting for players…');
             text('brief-roster', names);
             text('lobby-hint', lead ? lead.name + ' starts the rescue from their phone.' : 'Scan to join. Up to four players can rescue together — extra TVs can watch by entering the code.');
-            text('start-hint', captain ? (hostplay ? 'Your playfield is on this screen. Tap ← or → to move your net.'
+            text('start-hint', captain ? (hostplay || remote ? 'Your playfield is on this screen. Tap ← or → to move your net.'
                 : 'Watch your playfield on the TV. Tap ← or → to move your net.')
                 : 'Waiting for ' + (lead?.name || 'the captain') + ' to start.');
         }
@@ -170,8 +170,8 @@ let sfxGain;
             text('scoreline', self ? 'Wave ' + self.wave + ' · Saved ' + self.saved + ' · Chances ' + self.chances
                 + ' · Net ' + ['left', 'middle', 'right'][self.lane] : '');
             text('keys', !catching ? 'Rescue over. Waiting for the round to finish.'
-                : hostplay ? 'Tap ← or → to move the net.'
-                : remote ? 'Watch your playfield on the TV. Tap ← or → to move the net.' : 'Press ← → to move the net, or 1, 2, 3 to jump to a position.');
+                : hostplay || remote ? 'Tap ← or → to move the net.'
+                : 'Press ← → to move the net, or 1, 2, 3 to jump to a position.');
         }
         if (over) {
             const winner = !solo && state.rows.length && state.rows[0].status !== 'forfeit' ? state.rows[0] : null;
@@ -219,18 +219,23 @@ let sfxGain;
         },
         onView(state) {
             show(state);
-            // A spectator TV mirrors every pilot's simulation and steps it
-            // locally between publishes, so the worlds move smoothly on its
-            // own screens.
-            if (room.mode === 'viewer') {
+            // Controllers and spectator TVs mirror the pilot's simulation and
+            // step it locally between publishes, so the world moves smoothly on
+            // their own screens: phones keep just their own playfield, TVs keep
+            // every board.
+            if (room.mode === 'viewer' || room.mode === 'phone') {
                 phase = state.phase;
                 if (state.syncs) {
-                    const mine = state.syncs.find(s => s.id === room.selfId);
+                    const mine = state.syncs.find(s => s.id === (room.mode === 'viewer' ? room.selfId : state.self));
                     if (mine) hostClock = { t: mine.hostT + (performance.now() - mine.at) / 2000, at: performance.now() };
                 } else if (state.sims && hostClock.at === 0) {
-                    hostClock = { t: Math.max(...state.sims.map(s => s.game.time)), at: performance.now() };
+                    const self = room.mode === 'viewer' ? state.sims[0] : state.sims.find(s => s.id === state.self);
+                    hostClock = { t: self?.game.time ?? 0, at: performance.now() };
                 }
-                if (state.sims) entries = state.sims.map(sim => ({ ...sim, online: true }));
+                if (state.sims) {
+                    const mine = room.mode === 'viewer' ? state.sims : state.sims.filter(s => s.id === state.self);
+                    entries = mine.map(sim => ({ ...sim, online: true }));
+                }
                 top = Math.max(top, state.top ?? 0);
             }
         }
@@ -260,6 +265,16 @@ let sfxGain;
     }
 
     function command(id, msg, captain) {
+        if (msg.type === 'sync' && phase === 'playing') {
+            // A controller phone is measuring the clock offset: echo its
+            // timestamp back with this host's sim time in the next publish.
+            const pilot = entries.find(p => p.id === id);
+            if (pilot) {
+                syncs.push({ id, at: msg.at, hostT: Math.max(...entries.map(p => p.game.time)) });
+                publish();
+            }
+            return;
+        }
         if (msg.type === 'lane' && phase === 'playing') {
             const pilot = entries.find(p => p.id === id && active(p));
             if (pilot && BouncingBabies.move(pilot.game, msg.lane)) publish();
@@ -398,9 +413,13 @@ let sfxGain;
     // Tapping a role chip commits it — from then on the page behaves like a
     // normal open (the remembered role drives promotion and inert states).
     window.addEventListener('dsh-role', () => { if (!room.mode && !solo) { qrSilent = false; renderMenu(); } });
-    // Spectator TVs keep their mirrored sims honest: re-measure the clock offset
-    // every couple of seconds, so drift between publishes never builds up.
-    setInterval(() => { if (room.mode === 'viewer') room.send({ type: 'sync', id: room.selfId, at: performance.now() }); }, 2000);
+    // Spectator TVs and controller phones keep their mirrored sims honest:
+    // re-measure the clock offset every couple of seconds, so drift between
+    // publishes never builds up.
+    setInterval(() => {
+        if (room.mode === 'viewer') room.send({ type: 'sync', id: room.selfId, at: performance.now() });
+        else if (room.mode === 'phone') room.send({ type: 'sync', at: performance.now() });
+    }, 2000);
     if (tvSim) start();
     else if (playerSim) { solo = true; start(); }
 
@@ -520,10 +539,10 @@ let sfxGain;
         rect(x - 12, NET + (bounce ? 3 : 1), 24, 1, white);
         for (const baby of babies) {
             const p = BouncingBabies.pointFor(baby, time);
-            // ~1.25 spins a second, from each baby's own launch — frozen upright
-            // under prefers-reduced-motion like the other decorative motion.
-            const frame = reduced ? spinFrames[0]
-                : spinFrames[Math.floor((time - (baby.born ?? baby.start)) * 5) % 4];
+            // ~1.25 spins a second, from each baby's own launch. The tumble is
+            // core game animation, so it always spins (reduced-motion only
+            // calms the decorative splat effects).
+            const frame = spinFrames[Math.floor((time - (baby.born ?? baby.start)) * 5) % 4];
             sprite(frame, p.x - Math.round(frame[0].length / 2), p.y - Math.round(frame.length / 2));
         }
         for (const effect of effects) {
@@ -572,16 +591,16 @@ let sfxGain;
     function frame(now) {
         const dt = Math.min(.04, (now - (previousFrame || now)) / 1000);
         previousFrame = now;
-        if ((phase === 'playing' || room.mode === 'viewer') && entries.length) {
-            const seats = room.mode === 'viewer' ? [] : room.roster();
+        if ((phase === 'playing' || room.mode === 'viewer' || room.mode === 'phone') && entries.length) {
+            const seats = (room.mode === 'viewer' || room.mode === 'phone') ? [] : room.roster();
             const sounds = new Set();
             let changed = false;
             for (const pilot of entries) {
                 const seat = seats.find(p => p.id === pilot.id);
-                pilot.online = solo || simulation || room.mode === 'viewer' || Boolean(seat?.online);
+                pilot.online = solo || simulation || room.mode === 'viewer' || room.mode === 'phone' || Boolean(seat?.online);
                 if (!active(pilot)) continue;
                 if (pilot.online) {
-                    if (room.mode === 'viewer') {
+                    if (room.mode === 'viewer' || room.mode === 'phone') {
                         // Track the host's sim clock: the last synced anchor plus
                         // the wall time since it was measured. A mirror that has
                         // drifted behind catches up in small deterministic steps;
@@ -636,17 +655,18 @@ let sfxGain;
                 : !entries.some(active);
             if (roundOver && !solo && !playerSim) sounds.add('win');
             sounds.forEach(beep);
-            if (room.mode !== 'viewer' && roundOver) {
+            if (room.mode !== 'viewer' && room.mode !== 'phone' && roundOver) {
                 phase = 'results';
                 room.prune();
                 changed = true;
                 if (tvSim) setTimeout(() => { if (phase === 'results') start(); }, 4500);
             }
-            if (room.mode !== 'viewer' && (changed || [...sounds].some(event => ['save', 'miss', 'wave', 'over'].includes(event)))) publish();
+            if (room.mode !== 'viewer' && room.mode !== 'phone' && (changed || [...sounds].some(event => ['save', 'miss', 'wave', 'over'].includes(event)))) publish();
             if (solo || room.mode === 'host') {
                 const mine = entries.find(p => p.id === (solo ? 'solo' : room.selfId)) || entries[0];
                 draw(localCtx, mine.game);
-            } else renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(rowFor(pilot)), draw);
+            } else if (room.mode === 'phone') draw(localCtx, entries[0].game);
+            else renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(rowFor(pilot)), draw);
         }
         requestAnimationFrame(frame);
     }
