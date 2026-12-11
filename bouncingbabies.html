@@ -32,6 +32,12 @@
         #home-cards .slbl { font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
         #home-cards .tag { font-size: .72rem; font-weight: 800; color: var(--pink); }
         #home-cards .card.highlight { outline: 2px solid var(--cyan); outline-offset: -2px; }
+        .logo-row { display: flex; flex-wrap: wrap; gap: .35rem; }
+        .logo { min-height: 0; padding: .25rem .4rem; font-size: 1.25rem; line-height: 1; border-radius: .38rem; }
+        .logo.on { border-color: transparent; background: var(--cyan); }
+        #intro-ui { display: flex; gap: .6rem; align-items: center; justify-content: center; flex-wrap: wrap; margin-block: .35rem; }
+        .intro-always { display: flex; gap: .35rem; align-items: center; color: var(--muted); }
+        .intro-always input { width: auto; min-height: 0; }
         #home-cards hr { border: 0; border-top: 1px solid var(--edge); margin: .9rem 0 .55rem; width: 100%; }
         #home-cards label { width: 100%; }
         #home-cards input { width: 100%; }
@@ -83,9 +89,9 @@
     <script defer src="common.js?v=20261210-4b00673"></script>
     <script defer src="p2p.js?v=20261210-4b00673"></script>
     <script defer src="audio.js?v=20261210-4b00673"></script>
-    <script defer src="retro-rooms.js?v=4"></script>
+    <script defer src="retro-rooms.js?v=5"></script>
     <script defer src="bouncingbabies-play.js?v=9"></script>
-    <script defer src="bouncingbabies.js?v=22"></script>
+    <script defer src="bouncingbabies.js?v=23"></script>
 </head>
 <body>
     <main>
@@ -125,8 +131,12 @@
                 <button class="move" data-delta="-1" type="button"><span>←</span>Left</button>
                 <button class="move" data-delta="1" type="button"><span>→</span>Right</button>
             </div>
-            <p id="keys" class="help">Press ← → to move the net, or 1, 2, 3 to jump to a position.</p>
+            <p id="keys" class="help">Press ← → to move the net.</p>
         </section>
+        <div id="intro-ui" hidden>
+            <button type="button" id="intro-skip">Skip ⏭</button>
+            <label class="intro-always"><input type="checkbox" id="intro-always"> Always skip</label>
+        </div>
         <section id="results" class="card" hidden>
             <h2>Rescue over</h2>
             <p id="result-score"></p>

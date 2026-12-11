@@ -6,7 +6,7 @@ let sfxGain;
     const $ = id => document.getElementById(id);
     const { WIDTH, HEIGHT, NET, POSITIONS } = BouncingBabies;
     const localCtx = $('field').getContext('2d');
-    const renderBoards = RetroRooms.makeBoards($('boards'), WIDTH, HEIGHT);
+    const renderBoards = RetroRooms.makeBoards($('boards'), WIDTH, HEIGHT, pilot => (pilot.logo ? pilot.logo + ' ' : '') + pilot.name);
     const pads = [...$('pad').querySelectorAll('button')];
     const magenta = '#ff55ef';
     const cyan = '#55f5ff';
@@ -58,10 +58,20 @@ let sfxGain;
     let previousFrame = 0;
     let hostClock = { t: 0, at: 0 };   // spectator-side estimate of the host's sim clock
     let syncs = [];                     // host-side: clock-sync pings awaiting their echo
+    // The skippable pre-round tutorial and the per-player logos.
+    let introGame = null;
+    let introAt = 0;
+    let alwaysSkip = false;
+    let hostSkipIntro = false;   // the captain's always-skip pref, for TV-hosted rooms
+    const LOGOS = ['🦊', '🐻', '🐸', '🦁', '🐼', '🐯', '🦄', '🐷'];
+    let myLogo = '';
 
     try {
         voiceOn = localStorage.getItem('bouncingbabies-voice') !== 'off';
+        alwaysSkip = localStorage.getItem('bouncingbabies-intro') === 'off';
+        myLogo = localStorage.getItem('bouncingbabies-logo') || '';
     } catch (_) {}
+    if (!LOGOS.includes(myLogo)) myLogo = LOGOS[Math.floor(Math.random() * LOGOS.length)];
 
     // Attract/demo modes, like the launcher's TV sim / Player sim buttons open
     // for the other games: bots play the game locally — no room, no network.
@@ -123,7 +133,7 @@ let sfxGain;
 
     function rowFor(pilot) {
         return {
-            id: pilot.id, slot: pilot.slot, name: pilot.name, lane: pilot.game.lane, saved: pilot.game.saved,
+            id: pilot.id, slot: pilot.slot, name: pilot.name, logo: pilot.logo || '', lane: pilot.game.lane, saved: pilot.game.saved,
             wave: pilot.game.wave, chances: pilot.game.chances, time: pilot.game.time,
             status: pilot.forfeit ? 'forfeit' : pilot.game.phase
         };
@@ -141,6 +151,7 @@ let sfxGain;
         const tv = room.mode === 'tv' || room.mode === 'viewer' || tvSim;
         const remote = room.mode === 'phone';
         const playing = state.phase === 'playing';
+        const intro = state.phase === 'intro';
         const over = state.phase === 'results';
         const lobby = state.phase === 'lobby';
         const self = state.rows?.find(p => p.id === (solo ? 'solo' : hostplay ? room.selfId : state.self));
@@ -156,19 +167,25 @@ let sfxGain;
         $('lobby').hidden = !(tv || hostplay) || !lobby;
         $('remote-start').hidden = !(remote || hostplay) || !lobby;
         $('start').hidden = !captain;
-        $('game').hidden = !playing;
-        $('field').hidden = !(solo || hostplay || remote);
-        $('boards').hidden = !tv;
+        $('game').hidden = !(playing || (intro && room.mode !== 'viewer'));
+        $('field').hidden = !(solo || hostplay || (remote && playing) || (intro && room.mode === 'tv'));
+        $('boards').hidden = !tv || intro;
         $('pad').hidden = !catching;
         $('keys').hidden = tv;
-        $('controller-name').hidden = !remote || !self;
+        $('controller-name').hidden = !(remote || hostplay) || !self;
         $('results').hidden = !over;
         $('again').hidden = tv || !captain;
         $('result-hint').hidden = solo || simulation;
         $('standings').hidden = solo;
+        // The skippable tutorial: on the display (or the captain's phone) while
+        // it plays, and on the captain's device in the lobby to set Always skip.
+        $('intro-ui').hidden = !((intro && (solo || hostplay || tv || (remote && captain)))
+            || (lobby && (hostplay || (remote && captain))));
+        $('intro-skip').hidden = !intro;
+        $('intro-always').checked = alwaysSkip;
         if (lobby) {
             $('join-info').hidden = room.mode === 'viewer';
-            const names = state.roster.map(p => (p.slot + 1) + 'P ' + p.name).join('  ·  ');
+            const names = state.roster.map(p => (p.logo ? p.logo + ' ' : '') + p.name).join('  ·  ');
             text('roster', names || 'Waiting for players…');
             text('brief-roster', names);
             text('lobby-hint', lead ? lead.name + ' starts the rescue from their phone.' : 'Scan to join. Up to four players can rescue together — extra TVs can watch by entering the code.');
@@ -178,21 +195,22 @@ let sfxGain;
         }
         if (playing) {
             if (before !== 'playing') spokenWave = 0;
-            text('controller-name', self ? (self.slot + 1) + 'P ' + self.name : '');
+            text('controller-name', self ? (self.logo ? self.logo + ' ' : '') + self.name : '');
             text('scoreline', self ? 'Wave ' + self.wave + ' · Saved ' + self.saved + ' · Chances ' + self.chances
                 + ' · Net ' + ['left', 'middle', 'right'][self.lane] : '');
             text('keys', !catching ? 'Rescue over. Waiting for the round to finish.'
                 : hostplay || remote ? 'Tap ← or → to move the net.'
-                : 'Press ← → to move the net, or 1, 2, 3 to jump to a position.');
+                : 'Press ← → to move the net.');
         }
+        if (intro) text('scoreline', '');
         if (over) {
             const winner = !solo && state.rows.length && state.rows[0].status !== 'forfeit' ? state.rows[0] : null;
             text('result-score', solo ? self.saved + ' rescued · Wave ' + self.wave + ' · Best ' + state.top
-                : winner ? '👑 ' + winner.name + ' wins — ' + winner.saved + ' rescued · Wave ' + winner.wave : 'Rescue scores');
+                : winner ? '👑 ' + (winner.logo ? winner.logo + ' ' : '') + winner.name + ' wins — ' + winner.saved + ' rescued · Wave ' + winner.wave : 'Rescue scores');
             text('result-hint', tv || !captain ? (lead ? lead.name + ' can start another rescue.'
                 : 'Join room ' + room.code + ' to play again.') : '');
             if (!solo) RetroRooms.scorecard($('standings'),
-                state.rows.map(row => winner && row.id === winner.id ? { ...row, name: '👑 ' + row.name } : row), label);
+                state.rows.map(row => ({ ...row, name: (winner && row.id === winner.id ? '👑 ' : '') + (row.logo ? row.logo + ' ' : '') + row.name })), label);
             if (speaking && voiceOn && speechOK && !spokenOver) {
                 spokenOver = true;
                 if (solo) say('Rescue over — ' + (self?.saved ?? 0) + ' rescued.');
@@ -209,7 +227,7 @@ let sfxGain;
         if (phase === 'results') rows.sort((a, b) =>
             Number(a.status === 'forfeit') - Number(b.status === 'forfeit') || b.saved - a.saved || b.wave - a.wave || b.time - a.time);
         const state = { phase, roster, rows, top, captain: room.captain(),
-            sims: entries.map(p => ({ id: p.id, slot: p.slot, name: p.name, forfeit: p.forfeit, game: p.game })),
+            sims: entries.map(p => ({ id: p.id, slot: p.slot, name: p.name, logo: p.logo || '', forfeit: p.forfeit, game: p.game })),
             syncs };
         syncs = [];
         show(state);
@@ -286,6 +304,7 @@ let sfxGain;
                 pilots.push({
                     id: playerSim && slot === 0 ? 'solo' : 'bot-' + slot,
                     name: playerSim && slot === 0 ? 'You' : (['Aster', 'Cleo', 'Finn', 'Rory'][slot] || 'Bot'),
+                    logo: playerSim && slot === 0 ? myLogo : LOGOS[slot % LOGOS.length],
                     slot, bot: !(playerSim && slot === 0)
                 });
             }
@@ -296,7 +315,29 @@ let sfxGain;
         const seed = Math.floor(Math.random() * 2 ** 32);
         room.prune();
         entries = pilots.map(p => ({ ...p, online: true, forfeit: false, game: BouncingBabies.create(seed) }));
+        // The skippable tutorial plays just before the round, unless this
+        // device (or the captain) has switched it off.
+        if (simulation || (solo || room.mode === 'host' ? alwaysSkip : hostSkipIntro)) {
+            phase = 'playing';
+            publish();
+        } else {
+            beginIntro();
+        }
+    }
+
+    function beginIntro() {
+        phase = 'intro';
+        introAt = performance.now();
+        introGame = BouncingBabies.create(Math.floor(Math.random() * 2 ** 32));
+        introGame.quota = 3;
+        BouncingBabies.planWave(introGame);
+        publish();
+    }
+
+    function endIntro() {
+        if (phase !== 'intro') return;
         phase = 'playing';
+        introGame = null;
         publish();
     }
 
@@ -311,10 +352,15 @@ let sfxGain;
             }
             return;
         }
+        if (msg.type === 'skip_intro' && captain && phase === 'intro') {
+            endIntro();
+            return;
+        }
         if (msg.type === 'lane' && phase === 'playing') {
             const pilot = entries.find(p => p.id === id && active(p));
             if (pilot && BouncingBabies.move(pilot.game, msg.lane)) publish();
         } else if (msg.type === 'start' && captain && ['lobby', 'results'].includes(phase)) {
+            hostSkipIntro = msg.skipIntro === true;
             start();
         }
     }
@@ -407,7 +453,7 @@ let sfxGain;
             text('notice', 'Enter your name and the room code.');
             return;
         }
-        if (!solo && !room.mode) room.join(ui.code, name);
+        if (!solo && !room.mode) room.join(ui.code, name, 'player', myLogo);
     }
 
     window.bbJoin = joinRoom;
@@ -438,6 +484,7 @@ let sfxGain;
                 <input id="pilot" type="text" maxlength="16" placeholder="Enter name" data-save-name value="${escAttr(ui.name)}"
                     autocomplete="nickname" style="text-transform:none" oninput="bb.name=this.value">
             </label>
+            <div class="logo-row">${LOGOS.map(l => `<button type="button" class="logo${l === myLogo ? ' on' : ''}" data-logo="${l}">${l}</button>`).join('')}</div>
         </div>`;
         const joinCard = `
         <div class="card${fromQR && qrSilent ? ' highlight' : ''}">
@@ -472,9 +519,16 @@ let sfxGain;
             if (solo || room.mode) return;
             if (!ui.name.trim()) { text('notice', 'Enter your name.'); return; }
             unlock();
-            room.hostAndPlay(ui.name);
+            room.hostAndPlay(ui.name, myLogo);
         };
         $('solo-btn').onclick = playSolo;
+        for (const button of $('home-cards').querySelectorAll('.logo')) {
+            button.onclick = () => {
+                myLogo = button.dataset.logo;
+                try { localStorage.setItem('bouncingbabies-logo', myLogo); } catch (_) {}
+                for (const other of $('home-cards').querySelectorAll('.logo')) other.classList.toggle('on', other === button);
+            };
+        }
         if (fromQR) $('pilot').focus();
         text('notice', '');
     }
@@ -493,7 +547,7 @@ let sfxGain;
     else if (playerSim) { solo = true; start(); }
 
     $('qr-library').addEventListener('load', () => { if (room.mode === 'tv') room.qr($('qr')); });
-    $('start').onclick = $('again').onclick = () => send({ type: 'start' });
+    $('start').onclick = $('again').onclick = () => send({ type: 'start', skipIntro: alwaysSkip });
     $('sound').onclick = () => {
         sound = !sound;
         if (sfxGain) sfxGain.gain.value = sound ? .43 : 0;
@@ -510,6 +564,14 @@ let sfxGain;
         updateVoiceLabel();
     };
     updateVoiceLabel();
+    $('intro-skip').onclick = () => {
+        if (room.mode === 'phone') send({ type: 'skip_intro' });
+        else endIntro();
+    };
+    $('intro-always').onchange = event => {
+        alwaysSkip = event.target.checked;
+        try { localStorage.setItem('bouncingbabies-intro', alwaysSkip ? 'off' : 'on'); } catch (_) {}
+    };
 
     function nudge(delta) {
         const self = view.rows?.find(p => p.id === (solo ? 'solo' : room.mode === 'host' ? room.selfId : view.self));
@@ -610,7 +672,6 @@ let sfxGain;
             const x = POSITIONS[i + 1].x;
             const active = i === lane;
             rect(x - 16, floor + 1, 32, 1, active ? cyan : '#63345d');
-            caption(String(i + 1), x, 199, active ? cyan : '#c898c3', 8, 'center');
         }
         const x = POSITIONS[lane + 1].x;
         sprite(firefighter, x - 28, 177);
@@ -667,6 +728,13 @@ let sfxGain;
         }
         if (game.phase === 'over') caption('RESCUE OVER', WIDTH / 2, 83, magenta, 16, 'center');
         else if (game.launched === 0) caption(wave === 1 ? 'READY' : 'WAVE ' + wave + (game.breather ? ' · BREATHER' : ''), WIDTH / 2, 83, cyan, 14, 'center');
+    }
+
+    function fieldCaption(label, x, y, color, size) {
+        localCtx.font = 'bold ' + size + 'px monospace';
+        localCtx.textAlign = 'center';
+        localCtx.fillStyle = color;
+        localCtx.fillText(label, x, y);
     }
 
     function frame(now) {
@@ -758,6 +826,31 @@ let sfxGain;
                 draw(localCtx, mine.game);
             } else if (room.mode === 'phone') draw(localCtx, entries[0].game);
             else renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(rowFor(pilot)), draw);
+        }
+        if (phase === 'intro' && introGame && (solo || room.mode === 'host' || room.mode === 'tv')) {
+            // The skippable tutorial plays itself: a bot catches every baby
+            // while staged captions explain the game.
+            const events = BouncingBabies.step(introGame, dt);
+            const next = introGame.babies.filter(b => b.leg < 3)
+                .sort((a, b) => (a.start + a.legMs[a.leg]) - (b.start + b.legMs[b.leg]))[0];
+            if (next && introGame.time >= next.start + next.legMs[next.leg] - .5) {
+                BouncingBabies.move(introGame, next.leg);
+            }
+            events.forEach(event => beep(event));
+            draw(localCtx, introGame);
+            const stage = introGame.saved > 0 ? 2 : (introGame.babies[0]?.leg >= 1 ? 1 : 0);
+            if (stage === 0) {
+                fieldCaption('MOVE THE NET', WIDTH / 2, 28, cyan, 12);
+                fieldCaption('TO CATCH THE BABY', WIDTH / 2, 42, white, 9);
+            } else if (stage === 1) {
+                fieldCaption('BOUNCE IT!', WIDTH / 2, 28, cyan, 12);
+                fieldCaption('ONE NET, THREE BOUNCES', WIDTH / 2, 42, white, 9);
+            } else {
+                fieldCaption('SAVED — INTO THE AMBULANCE!', WIDTH / 2, 28, cyan, 12);
+                fieldCaption('TAP SKIP TO START', WIDTH / 2, 42, white, 9);
+            }
+            fieldCaption('← → MOVE THE NET', WIDTH / 2, 191, magenta, 8);
+            if (performance.now() - introAt > 11000) endIntro();
         }
         requestAnimationFrame(frame);
     }

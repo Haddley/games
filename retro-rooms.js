@@ -4,6 +4,7 @@ const RetroRooms = (() => {
     const AWAY_LIMIT = 15000;
 
     function connect(prefix, options) {
+        const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : LIMIT;
         const seats = new Map();
         const viewerConns = new Set();
         const identity = clientId() || Math.random().toString(36).slice(2);
@@ -18,7 +19,7 @@ const RetroRooms = (() => {
         const online = seat => seat.local || Boolean(seat.conn?.open);
 
         const roster = () => [...seats.values()].sort((a, b) => a.slot - b.slot).map(seat => ({
-            id: seat.id, name: seat.name, slot: seat.slot, online: online(seat), awaySince: seat.awaySince
+            id: seat.id, name: seat.name, slot: seat.slot, logo: seat.logo || '', online: online(seat), awaySince: seat.awaySince
         }));
         const captain = () => [...seats.values()].filter(online).sort((a, b) => a.order - b.order)[0]?.id || null;
         const trimName = value => (typeof value === 'string' ? value.trim().slice(0, 16) : '') || 'Pilot';
@@ -59,7 +60,7 @@ const RetroRooms = (() => {
                 }
                 if (msg.type === 'join_viewer') {
                     // A spectator TV displays every player's world but takes no seat,
-                    // never counts toward the four-player limit, and may join or leave
+                    // never counts toward the player limit, and may join or leave
                     // at any moment — even mid-round.
                     viewer = true;
                     viewerConns.add(conn);
@@ -74,13 +75,13 @@ const RetroRooms = (() => {
                     conn.send({ type: 'rejected', reason: 'That pilot is already connected.' });
                     return;
                 }
-                if (!reserved && (!options.accepting() || seats.size >= LIMIT)) {
-                    conn.send({ type: 'rejected', reason: options.accepting() ? 'All four seats are taken.' : 'A round is in progress. Join after it ends.' });
+                if (!reserved && (!options.accepting() || seats.size >= limit)) {
+                    conn.send({ type: 'rejected', reason: options.accepting() ? `All ${limit} seats are taken.` : 'A round is in progress. Join after it ends.' });
                     return;
                 }
-                const slot = reserved?.slot ?? Array.from({ length: LIMIT }, (_, i) => i)
+                const slot = reserved?.slot ?? Array.from({ length: limit }, (_, i) => i)
                     .find(i => ![...seats.values()].some(player => player.slot === i));
-                seat = { id: msg.id, name: reserved?.name || trimName(msg.name), slot, order: reserved?.order ?? ++order, conn, awaySince: null };
+                seat = { id: msg.id, name: reserved?.name || trimName(msg.name), logo: reserved?.logo || (msg.logo || ''), slot, order: reserved?.order ?? ++order, conn, awaySince: null };
                 seats.set(seat.id, seat);
                 options.onRoster();
             });
@@ -113,7 +114,7 @@ const RetroRooms = (() => {
                 onOpen() {
                     if (mode !== 'opening') return;
                     mode = play ? 'host' : 'tv';
-                    if (play) seats.set(identity, { id: identity, name, slot: 0, order: ++order, conn: null, awaySince: null, local: true });
+                    if (play) seats.set(identity, { id: identity, name, logo, slot: 0, order: ++order, conn: null, awaySince: null, local: true });
                     options.notice('');
                     options.onRoster();
                 },
@@ -134,9 +135,10 @@ const RetroRooms = (() => {
             open(false);
         }
 
-        function hostAndPlay(pilotName) {
+        function hostAndPlay(pilotName, pilotLogo = '') {
             if (mode) return;
             name = trimName(pilotName);
+            logo = String(pilotLogo || '').slice(0, 8);
             open(true);
         }
 
@@ -148,7 +150,7 @@ const RetroRooms = (() => {
             options.notice(message);
         }
 
-        function join(code, pilotName, role = 'player') {
+        function join(code, pilotName, role = 'player', pilotLogo = '') {
             if (mode) return;
             room = code.trim().toUpperCase();
             if (typeof Peer !== 'function' || !/^[A-Z]{4}$/.test(room)) {
@@ -156,6 +158,7 @@ const RetroRooms = (() => {
                 return;
             }
             name = trimName(pilotName);
+            logo = String(pilotLogo || '').slice(0, 8);
             if (role === 'viewer') {
                 mode = 'viewer';
             } else {
@@ -181,7 +184,7 @@ const RetroRooms = (() => {
                     let opened = false;
                     conn.on('open', () => {
                         opened = true;
-                        conn.send({ type: mode === 'viewer' ? 'join_viewer' : 'join', id: identity, name });
+                        conn.send({ type: mode === 'viewer' ? 'join_viewer' : 'join', id: identity, name, logo });
                     });
                     conn.on('error', fail);
                     conn.on('close', () => {
@@ -232,7 +235,7 @@ const RetroRooms = (() => {
         };
     }
 
-    function makeBoards(container, width, height) {
+    function makeBoards(container, width, height, titleFor) {
         const boards = new Map();
         let order = '';
         return function render(pilots, label, draw) {
@@ -246,7 +249,7 @@ const RetroRooms = (() => {
                     const title = document.createElement('p');
                     const status = document.createElement('span');
                     const name = document.createElement('strong');
-                    name.textContent = (pilot.slot + 1) + 'P ' + pilot.name;
+                    name.textContent = titleFor ? titleFor(pilot) : (pilot.slot + 1) + 'P ' + pilot.name;
                     title.append(name, status);
                     const canvas = document.createElement('canvas');
                     canvas.width = width;
