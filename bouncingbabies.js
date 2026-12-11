@@ -651,7 +651,6 @@ let sfxGain;
                 if (burning) sprite(fire, 5 + Math.floor(time * 8 + y) % 5, y + 1, Math.floor(time * 5 + y) % 2 === 0);
             }
             sprite(fire, 5 + Math.floor(time * 7) % 5, 16, Math.floor(time * 4) % 2 === 0);
-            if (Math.floor(time * 6) % 2 === 0) rect(18, 61, 5, 3, cyan);
         }
 
         function ambulance(time) {
