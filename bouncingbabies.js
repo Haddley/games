@@ -234,7 +234,24 @@ let sfxGain;
                 }
                 if (state.sims) {
                     const mine = room.mode === 'viewer' ? state.sims : state.sims.filter(s => s.id === state.self);
-                    entries = mine.map(sim => ({ ...sim, online: true }));
+                    const incoming = mine.map(sim => ({ ...sim, online: true }));
+                    // A fresh snapshot is older than this mirror by the network
+                    // transit. Swapping it in directly would make the world
+                    // visibly jump BACKWARD on every publish — fast-forward the
+                    // incoming copy to the mirror's own clock instead (same seed,
+                    // same inputs, so it lands exactly where the mirror is).
+                    const ahead = entries[0]?.game?.time ?? 0;
+                    if (ahead > 0 && incoming[0] && incoming[0].game.time < ahead) {
+                        for (const pilot of incoming) {
+                            let remain = ahead - pilot.game.time;
+                            while (remain > .02) {
+                                const hop = Math.min(remain, .1);
+                                BouncingBabies.step(pilot.game, hop);
+                                remain -= hop;
+                            }
+                        }
+                    }
+                    entries = incoming;
                 }
                 top = Math.max(top, state.top ?? 0);
             }
@@ -605,18 +622,15 @@ let sfxGain;
                 if (!active(pilot)) continue;
                 if (pilot.online) {
                     if (room.mode === 'viewer' || room.mode === 'phone') {
-                        // Track the host's sim clock: the last synced anchor plus
-                        // the wall time since it was measured. A mirror that has
-                        // drifted behind catches up in small deterministic steps;
-                        // one that ran ahead waits a beat for the host to pass it.
+                        // Smooth clock tracking: always step so the motion never
+                        // stalls, but ease the step size up or down toward the
+                        // host's clock. No pause/hop stutters, and time never runs
+                        // backward, so the tumble never reverses either.
                         const hostTime = hostClock.t + Math.max(0, performance.now() - hostClock.at) / 1000;
-                        if (hostTime - pilot.game.time > .05) {
-                            const events = BouncingBabies.step(pilot.game, Math.min(.1, hostTime - pilot.game.time));
-                            for (const event of events) sounds.add(event);
-                        } else if (pilot.game.time - hostTime <= .1) {
-                            const events = BouncingBabies.step(pilot.game, dt);
-                            for (const event of events) sounds.add(event);
-                        }
+                        const lag = hostTime - pilot.game.time;
+                        const eased = dt * Math.max(.8, Math.min(1.2, 1 + lag * 1.5));
+                        const events = BouncingBabies.step(pilot.game, eased);
+                        for (const event of events) sounds.add(event);
                     } else {
                         const events = BouncingBabies.step(pilot.game, dt);
                         for (const event of events) sounds.add(event);
