@@ -94,6 +94,7 @@ let sfxGain;
         save: [[645, .14, 812, .17], [816, .20, 650, .15]],
         miss: [[205, .22, 70, .21]],
         wave: [[523, .10, 0, .15], [659, .10, 0, .15], [784, .2, 0, .15]],
+        win: [[523, .11, 0, .16], [659, .11, 0, .16], [784, .11, 0, .16], [1047, .16, 0, .16], [784, .24, 0, .18]],
         over: [[392, .13, 0, .13], [294, .13, 0, .13], [196, .29, 0, .13]]
     };
 
@@ -171,10 +172,13 @@ let sfxGain;
                 : remote ? 'Watch your playfield on the TV. Tap ← or → to move the net.' : 'Press ← → to move the net, or 1, 2, 3 to jump to a position.');
         }
         if (over) {
-            text('result-score', solo ? self.saved + ' rescued · Wave ' + self.wave + ' · Best ' + state.top : 'Rescue scores');
+            const winner = !solo && state.rows.length && state.rows[0].status !== 'forfeit' ? state.rows[0] : null;
+            text('result-score', solo ? self.saved + ' rescued · Wave ' + self.wave + ' · Best ' + state.top
+                : winner ? '👑 ' + winner.name + ' wins — ' + winner.saved + ' rescued · Wave ' + winner.wave : 'Rescue scores');
             text('result-hint', tv || !captain ? (lead ? lead.name + ' can start another rescue.'
                 : 'Join room ' + room.code + ' to play again.') : '');
-            if (!solo) RetroRooms.scorecard($('standings'), state.rows, label);
+            if (!solo) RetroRooms.scorecard($('standings'),
+                state.rows.map(row => winner && row.id === winner.id ? { ...row, name: '👑 ' + row.name } : row), label);
         }
     }
 
@@ -552,13 +556,14 @@ let sfxGain;
                     try { localStorage.setItem('bouncingbabies-best', String(top)); } catch (_) {}
                 }
             }
-            sounds.forEach(beep);
             // TV sim ends its round the moment any bot runs out of chances,
             // then restarts a fresh flight after a short scorecard pause.
             // Player sim ends when the human player is out.
             const roundOver = simulation
                 ? (tvSim ? entries.some(p => !active(p)) : playerSim && !entries.some(p => !p.bot && active(p)))
                 : !entries.some(active);
+            if (roundOver && !solo && !playerSim) sounds.add('win');
+            sounds.forEach(beep);
             if (room.mode !== 'viewer' && roundOver) {
                 phase = 'results';
                 room.prune();
