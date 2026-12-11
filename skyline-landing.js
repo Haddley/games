@@ -414,6 +414,7 @@ let sfxGain;
     // ── the standardised home screen (the same four cards as bouncingbabies) ──
     const ui = { name: savedName().slice(0, 16), code: (params.get('room') || '').slice(0, 4).toUpperCase(), vcode: '' };
     const fromQR = /^[A-Z]{4}$/.test(ui.code);
+    let qrSilent = fromQR;   // true until a role chip is tapped on a ?room= page
     window.sl = ui;
 
     function escAttr(value) {
@@ -468,7 +469,7 @@ let sfxGain;
             </label>
         </div>`;
         const joinCard = `
-        <div class="card">
+        <div class="card${fromQR && qrSilent ? ' highlight' : ''}">
             <div class="slbl">Join a game</div>
             <label>Room code
                 ${codeField({ role: 'player', id: 'menu-code', value: ui.code, setter: 'sl.code', onEnter: 'slJoin()' })}
@@ -485,10 +486,13 @@ let sfxGain;
             <p class="hint">${team ? 'One shared city, three bot pilots, on this screen — no network at all.'
                 : 'One pilot, one skyline, on this screen — no network at all.'}</p>
         </div>`;
+        // Ordering, promotion and the inert states come from common.js's homeCardsHTML.
+        // On a ?room= link the page opens with "Join games" selected (display-only —
+        // nothing is written until a chip is tapped), and the join card highlighted.
         $('home-cards').innerHTML =
-            (typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : '') +
+            (typeof roleSwitchHTML === 'function' ? roleSwitchHTML(qrSilent ? { current: 'player' } : {}) : '') +
             (typeof homeCardsHTML === 'function'
-                ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR })
+                ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: qrSilent })
                 : tvCard + youCard + joinCard + hostCard);
         $('host-tv').onclick = () => { if (!solo && !room.mode) { unlockSound(); room.host(); } };
         $('watch-tv').onclick = window.slWatch;
@@ -510,7 +514,9 @@ let sfxGain;
         note('notice', '');
     }
     renderMenu();
-    window.addEventListener('dsh-role', () => { if (!room.mode && !solo) renderMenu(); });
+    // Tapping a role chip commits it — from then on the page behaves like a
+    // normal open (the remembered role drives promotion and inert states).
+    window.addEventListener('dsh-role', () => { if (!room.mode && !solo) { qrSilent = false; renderMenu(); } });
     // Keep the phone's sim clock honest: re-measure the offset every couple of
     // seconds, so drift from throttled frames or network changes never builds up.
     setInterval(() => { if (room.mode === 'phone') room.send({ type: 'sync', at: performance.now() }); }, 2000);

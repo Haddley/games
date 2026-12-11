@@ -29,6 +29,7 @@ button:disabled { opacity: .65; cursor: default; }
 #home-cards { display: grid; gap: .85rem; }
 #home-cards .slbl { font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 #home-cards .tag { font-size: .72rem; font-weight: 800; color: var(--accent); }
+#home-cards .card.highlight { outline: 2px solid var(--accent); outline-offset: -2px; }
 #home-cards hr { border: 0; border-top: 1px solid var(--line); margin: .9rem 0 .55rem; width: 100%; }
 #home-cards label { width: 100%; }
 #home-cards input { width: 100%; }

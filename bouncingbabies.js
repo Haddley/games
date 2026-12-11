@@ -299,6 +299,7 @@ let sfxGain;
         vcode: ''
     };
     const fromQR = /^[A-Z]{4}$/.test(ui.code);
+    let qrSilent = fromQR;   // true until a role chip is tapped on a ?room= page
     window.bb = ui;
 
     function escAttr(value) {
@@ -355,7 +356,7 @@ let sfxGain;
             </label>
         </div>`;
         const joinCard = `
-        <div class="card">
+        <div class="card${fromQR && qrSilent ? ' highlight' : ''}">
             <div class="slbl">Join a game</div>
             <label>Room code
                 ${codeField({ role: 'player', id: 'menu-code', value: ui.code, setter: 'bb.code', onEnter: 'bbJoin()' })}
@@ -373,10 +374,12 @@ let sfxGain;
         </div>`;
         // Ordering, promotion and the inert states come from common.js's homeCardsHTML,
         // exactly as in letterstorm/bigmouth; the role switch re-renders on 'dsh-role'.
+        // On a ?room= link the page opens with "Join games" selected (display-only —
+        // nothing is written until a chip is tapped), and the join card highlighted.
         $('home-cards').innerHTML =
-            (typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : '') +
+            (typeof roleSwitchHTML === 'function' ? roleSwitchHTML(qrSilent ? { current: 'player' } : {}) : '') +
             (typeof homeCardsHTML === 'function'
-                ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR })
+                ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: qrSilent })
                 : tvCard + youCard + joinCard + hostCard);
         $('host-tv').onclick = () => { if (!solo && !room.mode) { unlock(); room.host(); } };
         $('watch-tv').onclick = window.bbWatch;
@@ -392,7 +395,9 @@ let sfxGain;
         text('notice', '');
     }
     renderMenu();
-    window.addEventListener('dsh-role', () => { if (!room.mode && !solo) renderMenu(); });
+    // Tapping a role chip commits it — from then on the page behaves like a
+    // normal open (the remembered role drives promotion and inert states).
+    window.addEventListener('dsh-role', () => { if (!room.mode && !solo) { qrSilent = false; renderMenu(); } });
     // Spectator TVs keep their mirrored sims honest: re-measure the clock offset
     // every couple of seconds, so drift between publishes never builds up.
     setInterval(() => { if (room.mode === 'viewer') room.send({ type: 'sync', id: room.selfId, at: performance.now() }); }, 2000);
