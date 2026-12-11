@@ -39,6 +39,9 @@ let sfxGain;
     let lastFrame = 0;
     let nextPreview = 0;
     let preview = null;
+    let localWorld = null;      // phone-side deterministic copy of the team round
+    let localKey = '';          // stage + roster key the copy was built from
+    let phoneLink = true;       // false while the phone's data link is down (the host freezes the flight then anyway)
     let nextBeat = 0;
     let beat = 0;
 
@@ -132,6 +135,7 @@ let sfxGain;
         const previous = snapshot;
         const before = previous.phase;
         snapshot = state;
+        phoneLink = true;   // receiving any view means the link is live again
         const tv = tvSim || room.mode === 'tv';
         const remote = room.mode === 'phone';
         const self = state.rows?.find(p => p.id === (remote ? state.self : 'solo'));
@@ -189,6 +193,39 @@ let sfxGain;
                 : remote ? 'Press and release to drop a bomb.' : 'Space or press and release the button.');
             note('bomb', self?.busy ? 'Bomb in air' : 'Drop bomb');
         }
+        if (playing && remote && team) {
+            // Event-driven local prediction: rebuild the deterministic world once per
+            // round (or on rejoin into a fresh round), then only bomb launches and
+            // status changes cross the wire, inside this same change-driven view.
+            const key = state.stage + '|' + state.rows.map(p => p.slot + ':' + p.id).join(',');
+            if (!localWorld || before !== 'playing' || localKey !== key) {
+                localKey = key;
+                let buildings;
+                localWorld = state.rows.map(row => {
+                    const game = CityBomber.create({
+                        difficulty: state.settings.difficulty, fast: state.settings.fast,
+                        seed: state.settings.seed, stage: state.settings.stage,
+                        buildings, slot: row.slot, crewSize: state.rows.length, team: true
+                    });
+                    if (team) buildings = game.buildings;
+                    return { id: row.id, slot: row.slot, game };
+                });
+            }
+            for (const bomb of state.bombs || []) {
+                const pilot = localWorld.find(p => p.id === bomb.id);
+                if (pilot?.game.phase === 'flying' && !pilot.game.bomb) pilot.game.bomb = { x: bomb.x, y: bomb.y };
+            }
+            for (const row of state.rows) {
+                const game = localWorld.find(p => p.id === row.id)?.game;
+                if (game && row.status !== 'forfeit' && game.phase !== row.status) {
+                    game.phase = row.status;
+                    if (row.status === 'landed') game.y = GROUND - 4;
+                }
+            }
+        } else if (remote) {
+            localWorld = null;
+            localKey = '';
+        }
         if (over) {
             const landed = team ? state.rows.every(p => p.status === 'landed') : state.rows.some(p => (!playerSim || p.id === 'solo') && p.status === 'landed');
             note('result-title', team ? (landed ? 'Everyone landed safely' : 'Team flight failed')
@@ -211,11 +248,15 @@ let sfxGain;
             || Number(a.status === 'forfeit') - Number(b.status === 'forfeit') || b.score - a.score || a.time - b.time);
         const paused = team && room.mode === 'tv' && phase === 'playing'
             && entries.some(p => active(p) && !roster.some(seat => seat.id === p.id));
-        const state = { phase, roster, rows, paused, captain: room.captain(), stage: round?.stage, settings: round, best };
+        // In team mode phones run the same deterministic simulation, so in-round
+        // traffic is only what changed: each bomb launch rides this snapshot in
+        // `bombs`, and every hit/land/crash already triggers one of these publishes.
+        // No 50 ms positional stream — the phone knows where every plane is going.
+        const state = { phase, roster, rows, paused, captain: room.captain(), stage: round?.stage, settings: round, best,
+            bombs: team ? entries.flatMap(p => p.game.bomb ? [{ id: p.id, x: p.game.bomb.x, y: p.game.bomb.y }] : []) : undefined };
         show(state);
         if (room.mode === 'tv') {
-            const shared = phase === 'playing' && team && entries.length ? sharedView() : null;
-            room.publish(state, phase === 'playing' ? id => shared || entries.find(p => p.id === id)?.game : undefined);
+            room.publish(state, phase === 'playing' && !team ? id => entries.find(p => p.id === id)?.game : undefined);
         }
     }
 
@@ -231,6 +272,7 @@ let sfxGain;
     const room = RetroRooms.connect(team ? 'skyline-team-' : 'citybomber-v2-', {
         accepting: () => phase !== 'playing', notice: message => note('notice', message),
         onRoster: bindRoster, onInput: command, onView: show,
+        onLink(up) { phoneLink = up; },
         onFrame(game) {
             if (snapshot.phase !== 'playing') return;
             const previous = preview?.game;
@@ -437,9 +479,9 @@ let sfxGain;
         }
     }
 
-    function sharedView() {
-        const { buildings, time } = entries[0].game;
-        return { buildings, time, planes: entries.map(({ slot, game }) => ({
+    function sharedView(list) {
+        const { buildings, time } = list[0].game;
+        return { buildings, time, planes: list.map(({ slot, game }) => ({
             slot, x: game.x, y: game.y, direction: game.direction, phase: game.phase,
             bomb: game.bomb, blast: game.blast
         })) };
@@ -485,12 +527,7 @@ let sfxGain;
             }
             if (changed || sounds.size) publish();
             if (team) {
-                const shared = sharedView();
-                draw(localCtx, shared);
-                if (room.mode === 'tv' && phase === 'playing' && now >= nextPreview) {
-                    nextPreview = now + 50;
-                    for (const pilot of entries) room.sendFrame(pilot.id, shared);
-                }
+                draw(localCtx, sharedView(entries));
             } else if (solo) draw(localCtx, entries[0].game);
             else {
                 renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(stateFor(pilot)), draw);
@@ -499,10 +536,16 @@ let sfxGain;
                     for (const pilot of entries) room.sendFrame(pilot.id, pilot.game);
                 }
             }
+        } else if (room.mode === 'phone' && team) {
+            // The phone advances its own deterministic copy of the round; the host
+            // froze the flight while a pilot was away, so stepping resumes when the
+            // link is back and the last view says the flight is unpaused.
+            if (localWorld && phoneLink && !snapshot.paused) CityBomber.stepTeam(localWorld.map(p => p.game), dt);
+            if (localWorld) draw(localCtx, sharedView(localWorld));
         } else if (room.mode === 'phone' && preview) {
             const elapsed = Math.max(0, Math.min(.05, (now - preview.at) / 1000));
             const x = Math.max(12, Math.min(WIDTH - 12, preview.game.x + elapsed * preview.vx));
-            draw(localCtx, team ? preview.game : { ...preview.game, x });
+            draw(localCtx, { ...preview.game, x });
         }
         music();
         requestAnimationFrame(frame);

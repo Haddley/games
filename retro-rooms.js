@@ -142,6 +142,7 @@ const RetroRooms = (() => {
                         if (!opened || attempt !== joinAttempt || link !== conn) return;
                         link = null;
                         peer.destroy();
+                        options.onLink?.(false);
                         options.notice('Reconnecting to room ' + room + '…');
                         setTimeout(() => { if (attempt === joinAttempt) dial(attempt, true); }, 600);
                     });
