@@ -741,7 +741,9 @@ let sfxGain;
                     spokenWave = mine.wave;
                     say('Wave ' + mine.wave + (mine.breather ? ' — breather' : ''));
                 }
-                if ([...sounds].filter(event => event === 'bounce').length >= 2) say('Double bounce!');
+                const bounces = [...sounds].filter(event => event === 'bounce').length;
+                if (bounces >= 3) say('Triple bounce!');
+                else if (bounces >= 2) say('Double bounce!');
                 else if (sounds.has('miss')) say('Chance lost — ' + mine.chances + ' left');
             }
             if (room.mode !== 'viewer' && room.mode !== 'phone' && roundOver) {

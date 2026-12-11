@@ -57,20 +57,20 @@ const BouncingBabies = (() => {
         return Math.max(MIN_GAP, .78 - (wave - 1) * .095);
     }
 
-    // Exact launch composition per wave: how many of the quota are chases,
-    // strides, twin pairs and serial breathers. The ramp is deliberate: wave 1
-    // is a short gentle introduction, wave 2 introduces the first chases, wave
-    // 3 adds a twin pair (two babies bouncing from the same hold) and chains
-    // the chases, and from wave 4 the chases absorb all the quota growth — a
-    // later wave is never padded out with more idle time.
+    // Exact launch composition per wave: chases, strides, stacks (2-3 babies
+    // that bounce from the same hold) and serial breathers. The ramp is
+    // deliberate: wave 1 is a short gentle introduction, wave 2 introduces
+    // the first chases, wave 3 adds a stacked pair, and from wave 5 the
+    // stacks absorb the quota growth — more babies airborne at once, at the
+    // same fall speed, is the late-game challenge. Triples appear from wave 5.
     function compositionFor(wave, quota) {
-        if (wave <= 1) return { chases: 0, strides: 0, twins: 0, serials: quota, chain: 0 };
-        if (wave === 2) return { chases: 3, strides: 2, twins: 0, serials: quota - 5, chain: 2 };
-        if (wave === 3) return { chases: 5, strides: 2, twins: 1, serials: quota - 9, chain: 3 };
-        // From wave 4 the twin pairs absorb the quota growth — a later wave
-        // gets more double-bounces, never more idle time.
-        const twins = Math.min(5, 2 + Math.floor((wave - 5) / 2));
-        return { chases: quota - 2 * twins - 7, strides: 3, twins, serials: 4, chain: 4 };
+        if (wave <= 1) return { chases: 0, strides: 0, stacks: 0, chain: 0 };
+        if (wave === 2) return { chases: 3, strides: 2, stacks: 0, chain: 2 };
+        if (wave === 3) return { chases: 5, strides: 2, stacks: 1, chain: 3 };
+        return {
+            chases: 0, strides: 3,
+            stacks: Math.min(4, 2 + Math.floor((wave - 5) / 2)), chain: 4
+        };
     }
 
     // A catch at one net position and a catch at a different one can never be
@@ -142,9 +142,17 @@ const BouncingBabies = (() => {
         game.catchOffsets = [game.legMs[0], game.legMs[0] + game.legMs[1], game.legMs[0] + game.legMs[1] + game.legMs[2]];
         game.gap = game.breather ? Math.max(.5, .6 - (game.wave - 4) * .015) : gapFor(game.wave);
         const mix = game.breather
-            ? { chases: 2, strides: 2, twins: 0, serials: game.quota - 4, chain: 2 }
+            ? { chases: 2, strides: 2, stacks: 0, chain: 2 }
             : compositionFor(game.wave, game.quota);
-        const { chases, strides, twins } = mix;
+        let { chases, strides, stacks, chain } = mix;
+        // Stack sizes first, so the RNG stream stays deterministic. A stack is
+        // a pair or (from wave 5) a triple of babies that bounce together.
+        const stackSizes = [];
+        for (let i = 0; i < stacks; i++) stackSizes.push(game.wave >= 5 && nextRandom(game) < .3 ? 3 : 2);
+        const stackLaunches = stackSizes.reduce((a, b) => a + b, 0);
+        // The chases absorb whatever launches the stacks didn't use.
+        if (game.wave >= 4 && !game.breather) chases = Math.max(3, game.quota - 6 - stackLaunches);
+        const serials = game.quota - chases - strides - stackLaunches;
         // Early waves breathe (jitter keeps the rhythm organic); by wave 12
         // the rhythm is exact. Breather waves keep more of the organic
         // jitter, but each breather settles a little closer to a set rhythm
@@ -155,13 +163,13 @@ const BouncingBabies = (() => {
         const items = [];
         let left = chases;
         while (left > 0) {
-            const run = Math.min(left, 1 + Math.floor(nextRandom(game) * mix.chain));
+            const run = Math.min(left, 1 + Math.floor(nextRandom(game) * chain));
             items.push({ kind: 'chase', run });
             left -= run;
         }
         for (let i = 0; i < strides; i++) items.push({ kind: 'stride', run: 1 });
-        for (let i = 0; i < twins; i++) items.push({ kind: 'twin', run: 1 });
-        for (let i = chases + strides + 2 * twins; i < game.quota; i++) items.push({ kind: 'serial', run: 1 });
+        for (const size of stackSizes) items.push({ kind: 'stack', run: 1, size });
+        for (let i = 0; i < serials; i++) items.push({ kind: 'serial', run: 1 });
         for (let i = items.length - 1; i > 0; i--) {
             const j = Math.floor(nextRandom(game) * (i + 1));
             [items[i], items[j]] = [items[j], items[i]];
@@ -182,20 +190,33 @@ const BouncingBabies = (() => {
         };
         for (const item of items) {
             for (let run = 0; run < item.run; run++) {
-                if (item.kind === 'twin') {
-                    // Two babies, one bounce: either a same-window pair a beat
-                    // apart that a single hold of the net catches, or a
-                    // high-then-low pair whose falls converge exactly on every
-                    // net — both babies bounce together at each position.
-                    const variant = nextRandom(game);
-                    const high = variant < .4 ? 1 : 2;
-                    const low = 0;
-                    const dt = variant < .4 ? .3 : leg0For(game, high) - leg0For(game, low);
-                    emit(high);
-                    t += dt;
-                    emit(low);
+                if (item.kind === 'stack') {
+                    // A stack of babies whose catches coincide at every net, so
+                    // one hold of the net bounces them all together: launch the
+                    // high/middle/low windows with offsets equal to their
+                    // first-fall differences — or a same-window pair a beat
+                    // apart, which a single hold catches too.
+                    let members;
+                    if (item.size === 3) {
+                        members = [
+                            { h: 2, dt: 0 },
+                            { h: 1, dt: leg0For(game, 2) - leg0For(game, 1) },
+                            { h: 0, dt: leg0For(game, 1) - leg0For(game, 0) }
+                        ];
+                    } else if (nextRandom(game) < .5) {
+                        members = [{ h: 1, dt: 0 }, { h: 1, dt: .3 }];
+                    } else {
+                        const hi = nextRandom(game) < .5 ? 2 : 1;
+                        members = [{ h: hi, dt: 0 }, { h: 0, dt: leg0For(game, hi) - leg0For(game, 0) }];
+                    }
+                    let fresh = true;
+                    for (const m of members) {
+                        if (!fresh) t += m.dt;
+                        fresh = false;
+                        emit(m.h);
+                    }
                     t += game.legMs[1] + game.gap * (1.05 + nextRandom(game) * .2 * fade);
-                    prevH = low;
+                    prevH = members[members.length - 1].h;
                     opening = false;
                     continue;
                 }
