@@ -505,17 +505,21 @@ let sfxGain;
         }
 
         function ambulance(time) {
+            // A proper ambulance: white box body, cab window, a medical cross
+            // on the patient area, and a flashing roof light bar — no pole
+            // beacon, so it stops reading as a fire truck.
             rect(281, 157, 39, 25, white);
             rect(294, 178, 26, 6, magenta);
             rect(285, 162, 12, 13, '#140d17');
             rect(285, 176, 36, 1, magenta);
-            rect(301, 163, 12, 3, magenta);
-            rect(305, 159, 3, 11, magenta);
-            rect(309, 152, 7, 4, Math.floor(time * 5) % 2 ? cyan : magenta);
+            rect(307, 152, 9, 3, Math.floor(time * 5) % 2 ? cyan : white);
+            rect(304, 155, 15, 1, magenta);
             rect(301, 180, 17, 9, magenta);
             rect(299, 182, 21, 5, magenta);
             rect(303, 182, 13, 5, '#000');
             rect(307, 183, 5, 3, white);
+            rect(308, 163, 7, 3, magenta);
+            rect(310, 161, 3, 7, magenta);
         }
         const { time, lane, babies, effects, wave, saved, chances } = game;
         rect(0, 0, WIDTH, HEIGHT, '#000');
