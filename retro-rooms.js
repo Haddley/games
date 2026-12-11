@@ -51,7 +51,12 @@ const RetroRooms = (() => {
                     options.onInput(seat.id, msg, seat.id === captain());
                     return;
                 }
-                if (viewer) return;
+                if (viewer) {
+                    // Viewers normally only receive; games that need a channel
+                    // back (a clock-sync ping, for example) get it here.
+                    options.onViewerInput?.(msg);
+                    return;
+                }
                 if (msg.type === 'join_viewer') {
                     // A spectator TV displays every player's world but takes no seat,
                     // never counts toward the four-player limit, and may join or leave
@@ -221,7 +226,7 @@ const RetroRooms = (() => {
         return {
             get mode() { return mode; },
             get code() { return room; },
-            get selfId() { return mode === 'host' ? identity : null; },
+            get selfId() { return (mode === 'host' || mode === 'viewer') ? identity : null; },
             host, hostAndPlay, join, roster, captain, publish, sendFrame, prune, qr,
             send(msg) { if (link?.open) link.send(msg); }
         };

@@ -52,6 +52,8 @@ let sfxGain;
     let top = 0;
     let sound = true;
     let previousFrame = 0;
+    let hostClock = { t: 0, at: 0 };   // spectator-side estimate of the host's sim clock
+    let syncs = [];                     // host-side: clock-sync pings awaiting their echo
 
     // Attract/demo modes, like the launcher's TV sim / Player sim buttons open
     // for the other games: bots play the game locally — no room, no network.
@@ -188,7 +190,9 @@ let sfxGain;
         if (phase === 'results') rows.sort((a, b) =>
             Number(a.status === 'forfeit') - Number(b.status === 'forfeit') || b.saved - a.saved || b.wave - a.wave || b.time - a.time);
         const state = { phase, roster, rows, top, captain: room.captain(),
-            sims: entries.map(p => ({ id: p.id, slot: p.slot, name: p.name, forfeit: p.forfeit, game: p.game })) };
+            sims: entries.map(p => ({ id: p.id, slot: p.slot, name: p.name, forfeit: p.forfeit, game: p.game })),
+            syncs };
+        syncs = [];
         show(state);
         if (room.mode === 'tv' || room.mode === 'host') room.publish(state);
     }
@@ -205,6 +209,14 @@ let sfxGain;
     const room = RetroRooms.connect('bouncingbabies-v2-', {
         accepting: () => phase !== 'playing', notice: message => text('notice', message),
         onRoster: bindRoster, onInput: command,
+        // A spectator TV pings the host to measure the clock offset; echo its
+        // timestamp back with this host's sim time in the very next publish.
+        onViewerInput: msg => {
+            if (msg.type === 'sync' && phase === 'playing' && entries.length) {
+                syncs.push({ id: msg.id, at: msg.at, hostT: Math.max(...entries.map(p => p.game.time)) });
+                publish();
+            }
+        },
         onView(state) {
             show(state);
             // A spectator TV mirrors every pilot's simulation and steps it
@@ -212,6 +224,12 @@ let sfxGain;
             // own screens.
             if (room.mode === 'viewer') {
                 phase = state.phase;
+                if (state.syncs) {
+                    const mine = state.syncs.find(s => s.id === room.selfId);
+                    if (mine) hostClock = { t: mine.hostT + (performance.now() - mine.at) / 2000, at: performance.now() };
+                } else if (state.sims && hostClock.at === 0) {
+                    hostClock = { t: Math.max(...state.sims.map(s => s.game.time)), at: performance.now() };
+                }
                 if (state.sims) entries = state.sims.map(sim => ({ ...sim, online: true }));
                 top = Math.max(top, state.top ?? 0);
             }
@@ -375,6 +393,9 @@ let sfxGain;
     }
     renderMenu();
     window.addEventListener('dsh-role', () => { if (!room.mode && !solo) renderMenu(); });
+    // Spectator TVs keep their mirrored sims honest: re-measure the clock offset
+    // every couple of seconds, so drift between publishes never builds up.
+    setInterval(() => { if (room.mode === 'viewer') room.send({ type: 'sync', id: room.selfId, at: performance.now() }); }, 2000);
     if (tvSim) start();
     else if (playerSim) { solo = true; start(); }
 
@@ -524,8 +545,23 @@ let sfxGain;
                 pilot.online = solo || simulation || room.mode === 'viewer' || Boolean(seat?.online);
                 if (!active(pilot)) continue;
                 if (pilot.online) {
-                    const events = BouncingBabies.step(pilot.game, dt);
-                    for (const event of events) sounds.add(event);
+                    if (room.mode === 'viewer') {
+                        // Track the host's sim clock: the last synced anchor plus
+                        // the wall time since it was measured. A mirror that has
+                        // drifted behind catches up in small deterministic steps;
+                        // one that ran ahead waits a beat for the host to pass it.
+                        const hostTime = hostClock.t + Math.max(0, performance.now() - hostClock.at) / 1000;
+                        if (hostTime - pilot.game.time > .05) {
+                            const events = BouncingBabies.step(pilot.game, Math.min(.1, hostTime - pilot.game.time));
+                            for (const event of events) sounds.add(event);
+                        } else if (pilot.game.time - hostTime <= .1) {
+                            const events = BouncingBabies.step(pilot.game, dt);
+                            for (const event of events) sounds.add(event);
+                        }
+                    } else {
+                        const events = BouncingBabies.step(pilot.game, dt);
+                        for (const event of events) sounds.add(event);
+                    }
                 } else if (seat?.awaySince != null && now - seat.awaySince >= RetroRooms.AWAY_LIMIT) {
                     pilot.forfeit = true;
                     changed = true;
