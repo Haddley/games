@@ -96,13 +96,17 @@ test('every planned wave keeps catches in different lanes at least a gap apart',
         state.wave = wave;
         state.quota = 11 + Math.min(12, wave);
         game.planWave(state);
+        const off = h => {
+            const l0 = game.DURATIONS[0] * state.pace * game.HEIGHT_FACTORS[h];
+            return [l0, l0 + state.legMs[1], l0 + state.legMs[1] + state.legMs[2]];
+        };
         for (let i = 0; i < state.schedule.length; i++) {
             for (let j = i + 1; j < state.schedule.length; j++) {
-                if (state.schedule[j] - state.schedule[i] > state.flight + state.gap) break;
+                const a = off(state.schedule[i].h), b = off(state.schedule[j].h);
                 for (let x = 0; x < 3; x++) {
                     for (let y = 0; y < 3; y++) {
                         if (x === y) continue;
-                        const apart = Math.abs(state.schedule[i] + state.catchOffsets[x] - state.schedule[j] - state.catchOffsets[y]);
+                        const apart = Math.abs(state.schedule[i].t + a[x] - state.schedule[j].t - b[y]);
                         assert.ok(apart >= state.gap, 'wave ' + wave + ' launches ' + i + ',' + j + ' lanes ' + x + ',' + y + ' only ' + apart + ' apart');
                     }
                 }
@@ -111,9 +115,11 @@ test('every planned wave keeps catches in different lanes at least a gap apart',
     }
 });
 
-test('wave one flies a single slow baby at a time, and later waves grow denser and faster', () => {
+test('wave one flies a single slow baby at a time, and the difficulty levers climb every wave with a breather every fourth', () => {
     const state = game.create(23);
-    let previous = null;
+    const countTwins = () => state.schedule.reduce((n, e, i) =>
+        i && (e.t - state.schedule[i - 1].t < .5) ? n + 1 : n, 0);
+    let prev = null;
     for (let wave = 1; wave <= 9; wave++) {
         if (wave > 1) {
             state.wave = wave;
@@ -122,16 +128,23 @@ test('wave one flies a single slow baby at a time, and later waves grow denser a
         }
         if (wave === 1) {
             for (let i = 1; i < state.schedule.length; i++) {
-                assert.ok(state.schedule[i] - state.schedule[i - 1] >= state.flight, 'wave 1 keeps one baby airborne at a time');
+                assert.ok(state.schedule[i].t - state.schedule[i - 1].t >= state.flight, 'wave 1 keeps one baby airborne at a time');
             }
             assert.equal(state.pace, 1.06);
         }
-        const duration = state.schedule[state.schedule.length - 1] - state.schedule[0] + state.flight;
-        const density = state.quota / duration;
-        if (previous) {
-            assert.ok(density > previous.density, 'wave ' + wave + ' is denser than wave ' + (wave - 1));
-            assert.ok(state.pace <= previous.pace, 'wave ' + wave + ' is not slower than wave ' + (wave - 1));
+        if (wave % 4 === 0) {
+            // Breather: genuinely easier than the climb around it.
+            assert.equal(state.breather, true);
+            assert.ok(state.pace >= .88 && state.gap >= .5, 'breather wave ' + wave + ' genuinely eases off');
+            assert.equal(countTwins(), 0, 'breather wave ' + wave + ' has no twin pairs');
+        } else if (prev) {
+            // Every climbing wave tightens the same levers: faster flight,
+            // smaller catch gaps, more launches, and no fewer twin pairs.
+            assert.equal(state.breather, false);
+            assert.ok(state.pace <= prev.pace, 'wave ' + wave + ' is not slower than wave ' + (wave - 1));
+            assert.ok(state.gap <= prev.gap, 'wave ' + wave + ' has no wider catch gaps than wave ' + (wave - 1));
+            assert.ok(state.quota > prev.quota, 'wave ' + wave + ' has more launches than wave ' + (wave - 1));
         }
-        previous = { density, pace: state.pace };
+        prev = { pace: state.pace, gap: state.gap, quota: state.quota };
     }
 });

@@ -561,7 +561,7 @@ let sfxGain;
             }
         }
         if (game.phase === 'over') caption('RESCUE OVER', WIDTH / 2, 83, magenta, 16, 'center');
-        else if (game.launched === 0) caption(wave === 1 ? 'READY' : 'WAVE ' + wave, WIDTH / 2, 83, cyan, 14, 'center');
+        else if (game.launched === 0) caption(wave === 1 ? 'READY' : 'WAVE ' + wave + (game.breather ? ' · BREATHER' : ''), WIDTH / 2, 83, cyan, 14, 'center');
     }
 
     function frame(now) {

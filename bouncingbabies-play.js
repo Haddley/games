@@ -14,6 +14,12 @@ const BouncingBabies = (() => {
     const CATCH_GRACE = .24;
     const FIRST_DELAY = 1.5;
     const MIN_GAP = .4;
+    // Babies jump from one of three tower windows. A higher window means a
+    // longer first fall (more time to get the net ready); a lower one means
+    // the baby is on you sooner. LAUNCH_YS lines up with the tower's window
+    // bands in the renderer.
+    const HEIGHT_FACTORS = [.85, 1, 1.22];   // low, middle, high — first-leg length
+    const LAUNCH_YS = [96, 73, 50];
 
     function create(seed = Math.floor(Math.random() * 2 ** 32)) {
         const game = {
@@ -46,55 +52,100 @@ const BouncingBabies = (() => {
     }
 
     // Exact launch composition per wave: how many of the quota are chases,
-    // strides and serial breathers. The ramp is deliberate: wave 1 is a short
-    // gentle introduction, wave 2 introduces the first chases, wave 3 chains
-    // them, and from wave 4 the chases absorb all the quota growth — a later
-    // wave is never padded out with more idle time.
+    // strides, twin pairs and serial breathers. The ramp is deliberate: wave 1
+    // is a short gentle introduction, wave 2 introduces the first chases, wave
+    // 3 adds a twin pair (two babies bouncing from the same hold) and chains
+    // the chases, and from wave 4 the chases absorb all the quota growth — a
+    // later wave is never padded out with more idle time.
     function compositionFor(wave, quota) {
-        if (wave <= 1) return { chases: 0, strides: 0, serials: quota, chain: 0 };
-        if (wave === 2) return { chases: 3, strides: 2, serials: quota - 5, chain: 2 };
-        if (wave === 3) return { chases: 6, strides: 3, serials: quota - 9, chain: 3 };
-        return { chases: quota - 9, strides: 4, serials: 5, chain: 4 };
+        if (wave <= 1) return { chases: 0, strides: 0, twins: 0, serials: quota, chain: 0 };
+        if (wave === 2) return { chases: 3, strides: 2, twins: 0, serials: quota - 5, chain: 2 };
+        if (wave === 3) return { chases: 5, strides: 2, twins: 1, serials: quota - 9, chain: 3 };
+        // From wave 4 the twin pairs absorb the quota growth — a later wave
+        // gets more double-bounces, never more idle time.
+        const twins = Math.min(5, 2 + Math.floor((wave - 5) / 2));
+        return { chases: quota - 2 * twins - 7, strides: 3, twins, serials: 4, chain: 4 };
     }
 
     // A catch at one net position and a catch at a different one can never be
     // closer than `gap` — one net cannot be in two places at once. Same-lane
     // overlaps are fine (and fun): one net bounces both babies together.
-    function conflictAt(game, candidate, schedule) {
-        for (const start of schedule) {
+    // Each launch carries its own window height, so its own first-leg length
+    // and therefore its own catch times.
+    function conflictAt(game, candidate, height, schedule) {
+        const mine = offsetsFor(game, height);
+        for (const launch of schedule) {
+            const theirs = offsetsFor(game, launch.h);
             for (let i = 0; i < 3; i++) {
                 for (let j = 0; j < 3; j++) {
-                    if (i !== j && Math.abs(candidate + game.catchOffsets[i] - start - game.catchOffsets[j]) < game.gap) return true;
+                    if (i !== j && Math.abs(candidate + mine[i] - launch.t - theirs[j]) < game.gap) return true;
                 }
             }
         }
         return false;
     }
 
-    // Plan the whole wave up front: a seeded sequence of launch times whose
-    // difficulty comes from the rhythm, not just raw speed. Wave 1 is pure
-    // serial (one slow baby at a time). Later waves have an exact composition
-    // — a guaranteed share of:
+    function leg0For(game, h) {
+        return DURATIONS[0] * game.pace * HEIGHT_FACTORS[h];
+    }
+
+    function flightFor(game, h) {
+        return leg0For(game, h) + game.legMs[1] + game.legMs[2] + game.legMs[3];
+    }
+
+    function offsetsFor(game, h) {
+        const l0 = leg0For(game, h);
+        return [l0, l0 + game.legMs[1], l0 + game.legMs[1] + game.legMs[2]];
+    }
+
+    // Which window the next baby jumps from. Early waves stick to the middle
+    // window; later waves mix in low windows (the baby arrives sooner — real
+    // pressure) and high ones (a longer, lulling fall). Breather waves favour
+    // the high, gentle windows.
+    function heightFor(game) {
+        if (game.breather) return nextRandom(game) < .35 ? 2 : 1;
+        if (game.wave <= 1) return 1;
+        const low = Math.min(.4, (game.wave - 1) * .13);
+        const high = game.wave >= 3 ? Math.min(.18, (game.wave - 2) * .05) : 0;
+        const roll = nextRandom(game);
+        return roll < low ? 0 : roll < low + high ? 2 : 1;
+    }
+
+    // Plan the whole wave up front: a seeded sequence of launch times and
+    // window heights whose difficulty comes from the rhythm, not just raw
+    // speed. Wave 1 is pure serial (one slow baby at a time, middle window).
+    // Later waves have an exact composition — a guaranteed share of:
     //   chase  — a new baby launches while the last one is mid-flight, so the
     //            net ping-pongs back and forth without a rest,
     //   stride — a relaxed chase with one beat to spare,
     //   serial — a breather: nothing until the previous baby is safe.
     // Chases are grouped into runs (shorter on early waves, longer later) and
     // the whole arrangement is shuffled, so every wave has its share of
-    // tension but a different shape. Flight gets faster and catch gaps get
-    // tighter with each wave — but every schedule still leaves a full beat
-    // between catches in different lanes.
+    // tension but a different shape. Flight gets faster, catch gaps get
+    // tighter, and the window mix spreads with each wave — but every schedule
+    // still leaves a full beat between catches in different lanes. Every
+    // fourth wave is a BREATHER: slower flight, wider gaps, fewer chases, and
+    // high gentle windows — a rest bite before the climb resumes.
     function planWave(game) {
-        game.pace = paceFor(game.wave);
+        game.breather = game.wave % 4 === 0;
+        // Breathers ease off the climb but still scale a little with the wave,
+        // so each breather is a touch busier than the one four waves back.
+        game.pace = game.breather ? Math.max(.88, .95 - (game.wave - 4) * .012) : paceFor(game.wave);
         game.legMs = DURATIONS.map(d => d * game.pace);
         game.flight = game.legMs.reduce((sum, d) => sum + d, 0);
         game.catchOffsets = [game.legMs[0], game.legMs[0] + game.legMs[1], game.legMs[0] + game.legMs[1] + game.legMs[2]];
-        game.gap = gapFor(game.wave);
-        const mix = compositionFor(game.wave, game.quota);
-        const { chases, strides } = mix;
-        // Early waves breathe (jitter keeps the rhythm organic); by wave 10
-        // the rhythm is exact, so each wave is strictly tighter than the last.
-        const fade = Math.max(0, 1.1 - game.wave * .12);
+        game.gap = game.breather ? Math.max(.5, .6 - (game.wave - 4) * .015) : gapFor(game.wave);
+        const mix = game.breather
+            ? { chases: 2, strides: 2, twins: 0, serials: game.quota - 4, chain: 2 }
+            : compositionFor(game.wave, game.quota);
+        const { chases, strides, twins } = mix;
+        // Early waves breathe (jitter keeps the rhythm organic); by wave 12
+        // the rhythm is exact. Breather waves keep more of the organic
+        // jitter, but each breather settles a little closer to a set rhythm
+        // than the one before.
+        const fade = game.breather
+            ? Math.max(.4, 1 - (game.wave - 4) * .1)
+            : Math.max(0, 1.1 - game.wave * .12);
         const items = [];
         let left = chases;
         while (left > 0) {
@@ -103,7 +154,8 @@ const BouncingBabies = (() => {
             left -= run;
         }
         for (let i = 0; i < strides; i++) items.push({ kind: 'stride', run: 1 });
-        for (let i = chases + strides; i < game.quota; i++) items.push({ kind: 'serial', run: 1 });
+        for (let i = 0; i < twins; i++) items.push({ kind: 'twin', run: 1 });
+        for (let i = chases + strides + 2 * twins; i < game.quota; i++) items.push({ kind: 'serial', run: 1 });
         for (let i = items.length - 1; i > 0; i--) {
             const j = Math.floor(nextRandom(game) * (i + 1));
             [items[i], items[j]] = [items[j], items[i]];
@@ -116,27 +168,55 @@ const BouncingBabies = (() => {
         }
         const schedule = [];
         let t = game.time + FIRST_DELAY;
+        let prevH = 1;
+        let opening = true;
+        const emit = h => {
+            while (conflictAt(game, t, h, schedule)) t += game.gap;
+            schedule.push({ t, h });
+        };
         for (const item of items) {
             for (let run = 0; run < item.run; run++) {
+                if (item.kind === 'twin') {
+                    // Two babies, one bounce: either a same-window pair a beat
+                    // apart that a single hold of the net catches, or a
+                    // high-then-low pair whose falls converge exactly on every
+                    // net — both babies bounce together at each position.
+                    const variant = nextRandom(game);
+                    const high = variant < .4 ? 1 : 2;
+                    const low = 0;
+                    const dt = variant < .4 ? .3 : leg0For(game, high) - leg0For(game, low);
+                    emit(high);
+                    t += dt;
+                    emit(low);
+                    t += game.legMs[1] + game.gap * (1.05 + nextRandom(game) * .2 * fade);
+                    prevH = low;
+                    opening = false;
+                    continue;
+                }
+                const h = opening ? 1 : heightFor(game);
+                opening = false;
                 let step;
-                if (item.kind === 'chase') step = game.legMs[1] + game.gap * (1.05 + nextRandom(game) * .2 * fade);
-                else if (item.kind === 'stride') step = game.legMs[1] + game.legMs[2] + game.gap * (1.1 + nextRandom(game) * .2 * fade);
-                else step = game.flight + game.gap * (1.2 + nextRandom(game) * (game.wave === 1 ? 1.2 : .5) * fade);
-                while (conflictAt(game, t, schedule)) t += game.gap;
-                schedule.push(t);
+                if (item.kind === 'chase') step = game.legMs[1] + game.gap * (1.05 + nextRandom(game) * .2 * fade)
+                    + leg0For(game, prevH) - leg0For(game, h);
+                else if (item.kind === 'stride') step = game.legMs[1] + game.legMs[2] + game.gap * (1.1 + nextRandom(game) * .2 * fade)
+                    + leg0For(game, prevH) - leg0For(game, h);
+                else step = flightFor(game, prevH) + game.gap * (1.2 + nextRandom(game) * (game.wave === 1 ? 1.2 : .5) * fade);
+                emit(h);
                 t += step;
+                prevH = h;
             }
         }
         game.schedule = schedule;
         game.nextIndex = 0;
-        game.waveEnd = schedule[schedule.length - 1] + game.flight;
+        game.waveEnd = schedule[schedule.length - 1].t + flightFor(game, schedule[schedule.length - 1].h);
     }
 
     function pointFor(baby, now) {
         const { leg, start, departed = start, legMs } = baby;
         const duration = start + legMs[leg] - departed;
         const t = Math.max(0, Math.min(1, (now - departed) / duration));
-        const from = POSITIONS[leg], to = POSITIONS[leg + 1];
+        const from = leg === 0 ? { x: POSITIONS[0].x, y: baby.launchY ?? POSITIONS[0].y } : POSITIONS[leg];
+        const to = POSITIONS[leg + 1];
         return {
             x: from.x + (to.x - from.x) * t,
             y: from.y + (to.y - from.y) * t - HEIGHTS[leg] * 4 * t * (1 - t)
@@ -148,9 +228,13 @@ const BouncingBabies = (() => {
         if (game.phase !== 'playing') return events;
         game.time += dt;
         game.effects = game.effects.filter(effect => game.time - effect.at < .56);
-        while (game.nextIndex < game.schedule.length && game.time >= game.schedule[game.nextIndex]) {
-            game.launches.push(game.schedule[game.nextIndex]);
-            game.babies.push({ leg: 0, start: game.schedule[game.nextIndex], born: game.schedule[game.nextIndex], legMs: game.legMs });
+        while (game.nextIndex < game.schedule.length && game.time >= game.schedule[game.nextIndex].t) {
+            const launch = game.schedule[game.nextIndex];
+            game.launches.push(launch.t);
+            game.babies.push({
+                leg: 0, start: launch.t, born: launch.t, launchY: LAUNCH_YS[launch.h],
+                legMs: [leg0For(game, launch.h), game.legMs[1], game.legMs[2], game.legMs[3]]
+            });
             game.nextIndex++;
             game.launched++;
             events.push('jump');
@@ -196,6 +280,6 @@ const BouncingBabies = (() => {
         return events;
     }
 
-    return { create, move, step, pointFor, planWave, WIDTH, HEIGHT, NET, POSITIONS, DURATIONS, CATCH_GRACE, HEIGHTS };
+    return { create, move, step, pointFor, planWave, WIDTH, HEIGHT, NET, POSITIONS, DURATIONS, CATCH_GRACE, HEIGHTS, LAUNCH_YS, HEIGHT_FACTORS, flightFor };
 })();
 if (typeof module !== 'undefined') module.exports = BouncingBabies;
