@@ -33,8 +33,6 @@ screen into a shared scoreboard.
 Run the seeded Skyline Team balance checks with `node sim/skyline-team.js 200`. The optional second argument changes the seed offset. The three simulated skills differ in drop timing, missed opportunities, and whether they wait for a teammate's bomb.
 | 🚒 Bouncing Babies | [bouncingbabies.html](https://haddley.github.io/games/bouncingbabies.html) | 1–4 — move the net between three positions and bounce each baby into the ambulance. Solo or TV split-screen with QR-joined phone controllers |
 
-The [SuperTuxKart page](https://haddley.github.io/games/supertuxkart/index.html) embeds the [experimental WebAssembly build](https://github.com/supertuxkart/stk-code/pull/5106) of the original game. The page uses a service worker scoped to its own directory to enable browser isolation. The low-texture build downloads about 120 MiB.
-
 ## Connections
 
 No servers, no accounts: phones talk straight to the screen over WebRTC (PeerJS makes
