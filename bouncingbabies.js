@@ -53,8 +53,12 @@ let sfxGain;
     let sound = true;
     let voiceOn = true;      // spoken commentary for the device that drives the game
     let speechOK = false;    // primed inside a user gesture (iOS needs the grant)
-    let spokenWave = 0;
     let spokenOver = false;
+    let spokenSeq = 0;       // last comment the captain's device spoke
+    let captainWave = 0;     // host-side: the captain's current wave, for wave calls
+    let soloWave = 0;        // solo: this device's current wave
+    let comment = null;      // host-side: the latest room commentary line
+    let commentSeq = 0;
     let previousFrame = 0;
     let hostClock = { t: 0, at: 0 };   // spectator-side estimate of the host's sim clock
     let syncs = [];                     // host-side: clock-sync pings awaiting their echo
@@ -193,8 +197,12 @@ let sfxGain;
                 : 'Watch your playfield on the TV. Tap ← or → to move your net.')
                 : 'Waiting for ' + (lead?.name || 'the captain') + ' to start.');
         }
-        if (playing) {
-            if (before !== 'playing') spokenWave = 0;
+        // The captain's device speaks the room's commentary lines — whoever
+        // they are about.
+        if (speaking && voiceOn && speechOK && state.comment && state.commentSeq > spokenSeq) {
+            spokenSeq = state.commentSeq;
+            say(state.comment);
+        }        if (playing) {
             text('controller-name', self ? (self.logo ? self.logo + ' ' : '') + self.name : '');
             text('scoreline', self ? 'Wave ' + self.wave + ' · Saved ' + self.saved + ' · Chances ' + self.chances
                 + ' · Net ' + ['left', 'middle', 'right'][self.lane] : '');
@@ -226,7 +234,7 @@ let sfxGain;
         const rows = entries.map(rowFor);
         if (phase === 'results') rows.sort((a, b) =>
             Number(a.status === 'forfeit') - Number(b.status === 'forfeit') || b.saved - a.saved || b.wave - a.wave || b.time - a.time);
-        const state = { phase, roster, rows, top, captain: room.captain(),
+        const state = { phase, roster, rows, top, captain: room.captain(), comment, commentSeq,
             sims: entries.map(p => ({ id: p.id, slot: p.slot, name: p.name, logo: p.logo || '', forfeit: p.forfeit, game: p.game })),
             syncs };
         syncs = [];
@@ -315,6 +323,9 @@ let sfxGain;
         const seed = Math.floor(Math.random() * 2 ** 32);
         room.prune();
         entries = pilots.map(p => ({ ...p, online: true, forfeit: false, game: BouncingBabies.create(seed) }));
+        captainWave = 0;
+        soloWave = 0;
+        comment = null;
         // The skippable tutorial plays just before the round, unless this
         // device (or the captain) has switched it off.
         if (simulation || (solo || room.mode === 'host' ? alwaysSkip : hostSkipIntro)) {
@@ -762,6 +773,28 @@ let sfxGain;
                     } else {
                         const events = BouncingBabies.step(pilot.game, dt);
                         for (const event of events) sounds.add(event);
+                        // The room's commentary: the authoritative device turns
+                        // whoever's notable moments into one spoken line.
+                        if (solo || room.mode === 'tv' || room.mode === 'host') {
+                            const label = (solo ? '' : (pilot.logo ? pilot.logo + ' ' : '')) + pilot.name;
+                            const bounces = events.filter(event => event === 'bounce').length;
+                            let line = null;
+                            if (events.includes('over')) line = label + ' is out — ' + pilot.game.saved + ' rescued';
+                            else if (bounces >= 3) line = label + ' triple-bounced!';
+                            else if (bounces >= 2) line = label + ' double-bounced!';
+                            else if (events.includes('miss')) line = label + ' lost a chance — ' + pilot.game.chances + ' left';
+                            if (solo && pilot.game.wave !== soloWave) {
+                                soloWave = pilot.game.wave;
+                                line = 'Wave ' + pilot.game.wave + (pilot.game.breather ? ' — breather' : '');
+                            } else if (!solo && pilot.id === room.captain() && pilot.game.wave !== captainWave) {
+                                captainWave = pilot.game.wave;
+                                line = 'Wave ' + pilot.game.wave + (pilot.game.breather ? ' — breather' : '');
+                            }
+                            if (line && line !== comment) {
+                                comment = line;
+                                commentSeq++;
+                            }
+                        }
                     }
                 } else if (seat?.awaySince != null && now - seat.awaySince >= RetroRooms.AWAY_LIMIT) {
                     pilot.forfeit = true;
@@ -801,19 +834,6 @@ let sfxGain;
                 : !entries.some(active);
             if (roundOver && !solo && !playerSim) sounds.add('win');
             sounds.forEach(beep);
-            // Captain commentary, spoken on the device that drives the game:
-            // wave calls, breathers, double bounces and lost chances.
-            if ((solo || room.mode === 'host' || room.mode === 'phone') && voiceOn && speechOK && !document.hidden && entries[0]) {
-                const mine = entries[0].game;
-                if (mine.wave !== spokenWave) {
-                    spokenWave = mine.wave;
-                    say('Wave ' + mine.wave + (mine.breather ? ' — breather' : ''));
-                }
-                const bounces = [...sounds].filter(event => event === 'bounce').length;
-                if (bounces >= 3) say('Triple bounce!');
-                else if (bounces >= 2) say('Double bounce!');
-                else if (sounds.has('miss')) say('Chance lost — ' + mine.chances + ' left');
-            }
             if (room.mode !== 'viewer' && room.mode !== 'phone' && roundOver) {
                 phase = 'results';
                 room.prune();
