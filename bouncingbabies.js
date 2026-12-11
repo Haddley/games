@@ -51,9 +51,17 @@ let sfxGain;
     let view = { phase: 'menu' };
     let top = 0;
     let sound = true;
+    let voiceOn = true;      // spoken commentary for the device that drives the game
+    let speechOK = false;    // primed inside a user gesture (iOS needs the grant)
+    let spokenWave = 0;
+    let spokenOver = false;
     let previousFrame = 0;
     let hostClock = { t: 0, at: 0 };   // spectator-side estimate of the host's sim clock
     let syncs = [];                     // host-side: clock-sync pings awaiting their echo
+
+    try {
+        voiceOn = localStorage.getItem('bouncingbabies-voice') !== 'off';
+    } catch (_) {}
 
     // Attract/demo modes, like the launcher's TV sim / Player sim buttons open
     // for the other games: bots play the game locally — no room, no network.
@@ -127,6 +135,7 @@ let sfxGain;
     }
 
     function show(state) {
+        const before = view.phase;
         view = state;
         const hostplay = room.mode === 'host';
         const tv = room.mode === 'tv' || room.mode === 'viewer' || tvSim;
@@ -136,12 +145,14 @@ let sfxGain;
         const lobby = state.phase === 'lobby';
         const self = state.rows?.find(p => p.id === (solo ? 'solo' : hostplay ? room.selfId : state.self));
         const captain = remote ? state.self === state.captain : room.mode !== 'viewer';
+        const speaking = solo || room.mode === 'host' || (remote && state.self === state.captain);
         const catching = playing && self?.status === 'playing';
         const lead = state.roster?.find(p => p.id === state.captain);
         document.body.classList.toggle('tv', tv);
         document.body.classList.toggle('controller', remote || hostplay);
         $('menu').hidden = state.phase !== 'menu';
         $('sound').hidden = remote;
+        $('voice').hidden = room.mode === 'viewer' || (remote && state.self !== state.captain);
         $('lobby').hidden = !(tv || hostplay) || !lobby;
         $('remote-start').hidden = !(remote || hostplay) || !lobby;
         $('start').hidden = !captain;
@@ -166,6 +177,7 @@ let sfxGain;
                 : 'Waiting for ' + (lead?.name || 'the captain') + ' to start.');
         }
         if (playing) {
+            if (before !== 'playing') spokenWave = 0;
             text('controller-name', self ? (self.slot + 1) + 'P ' + self.name : '');
             text('scoreline', self ? 'Wave ' + self.wave + ' · Saved ' + self.saved + ' · Chances ' + self.chances
                 + ' · Net ' + ['left', 'middle', 'right'][self.lane] : '');
@@ -181,6 +193,13 @@ let sfxGain;
                 : 'Join room ' + room.code + ' to play again.') : '');
             if (!solo) RetroRooms.scorecard($('standings'),
                 state.rows.map(row => winner && row.id === winner.id ? { ...row, name: '👑 ' + row.name } : row), label);
+            if (speaking && voiceOn && speechOK && !spokenOver) {
+                spokenOver = true;
+                if (solo) say('Rescue over — ' + (self?.saved ?? 0) + ' rescued.');
+                else if (winner) say(winner.id === (room.mode === 'host' ? room.selfId : state.self)
+                    ? 'You win — ' + winner.saved + ' rescued!'
+                    : winner.name + ' wins with ' + winner.saved + ' rescued!');
+            }
         }
     }
 
@@ -301,6 +320,7 @@ let sfxGain;
     }
 
     function send(msg) {
+        primeSpeech();
         if (room.mode === 'phone') room.send(msg);
         else if (solo) {
             unlock();
@@ -315,6 +335,38 @@ let sfxGain;
     function updateSoundLabel() {
         text('sound', sound ? 'Sound on' : 'Sound off');
         $('sound').setAttribute('aria-pressed', String(sound));
+    }
+
+    // ── captain commentary, spoken by the device that drives the game ──
+    function updateVoiceLabel() {
+        text('voice', voiceOn ? 'Voice on' : 'Voice off');
+        $('voice').setAttribute('aria-pressed', String(voiceOn));
+    }
+
+    function say(text) {
+        if (!voiceOn || !speechOK || typeof speechSynthesis === 'undefined' || document.hidden) return;
+        try {
+            speechSynthesis.cancel();
+            // Never cancel and speak in the same tick — that wedges Chrome.
+            setTimeout(() => {
+                try {
+                    const u = new SpeechSynthesisUtterance(text);
+                    u.rate = 1; u.pitch = 1;
+                    speechSynthesis.speak(u);
+                } catch (_) { /* speech stays silent; the game carries on */ }
+            }, 0);
+        } catch (_) {}
+    }
+
+    // iOS grants permission to speak ONCE, only inside a user gesture. Call
+    // this from every input path; the first tap anywhere spends one silent
+    // utterance on it.
+    function primeSpeech() {
+        if (speechOK || typeof speechSynthesis === 'undefined') return;
+        try {
+            speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+            speechOK = true;
+        } catch (_) { /* speech stays off — say() guards anyway */ }
     }
 
     function playSolo() {
@@ -450,6 +502,14 @@ let sfxGain;
         updateSoundLabel();
     };
     updateSoundLabel();
+    $('voice').onclick = () => {
+        voiceOn = !voiceOn;
+        primeSpeech();
+        if (voiceOn) say('Commentary on');
+        try { localStorage.setItem('bouncingbabies-voice', voiceOn ? 'on' : 'off'); } catch (_) {}
+        updateVoiceLabel();
+    };
+    updateVoiceLabel();
 
     function nudge(delta) {
         const self = view.rows?.find(p => p.id === (solo ? 'solo' : room.mode === 'host' ? room.selfId : view.self));
@@ -673,6 +733,17 @@ let sfxGain;
                 : !entries.some(active);
             if (roundOver && !solo && !playerSim) sounds.add('win');
             sounds.forEach(beep);
+            // Captain commentary, spoken on the device that drives the game:
+            // wave calls, breathers, double bounces and lost chances.
+            if ((solo || room.mode === 'host' || room.mode === 'phone') && voiceOn && speechOK && !document.hidden && entries[0]) {
+                const mine = entries[0].game;
+                if (mine.wave !== spokenWave) {
+                    spokenWave = mine.wave;
+                    say('Wave ' + mine.wave + (mine.breather ? ' — breather' : ''));
+                }
+                if ([...sounds].filter(event => event === 'bounce').length >= 2) say('Double bounce!');
+                else if (sounds.has('miss')) say('Chance lost — ' + mine.chances + ' left');
+            }
             if (room.mode !== 'viewer' && room.mode !== 'phone' && roundOver) {
                 phase = 'results';
                 room.prune();
