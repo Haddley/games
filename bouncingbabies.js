@@ -523,8 +523,39 @@ let sfxGain;
         }
         for (const effect of effects) {
             const cx = POSITIONS[effect.lane + 1].x;
-            if (effect.kind === 'miss') caption('MISS', cx, 166, magenta, 9, 'center');
-            else if (time - effect.at < .20) {
+            if (effect.kind === 'miss') {
+                caption('MISS', cx, 158, magenta, 9, 'center');
+                // Cartoon splat: the baby tumbles off the net, flattens with a
+                // dust puff, and sits dazed under orbiting dizzy stars.
+                const age = time - effect.at;
+                if (age < .15) {
+                    const f = age / .15;
+                    const y = NET - 7 + (floor - 7 - (NET - 7)) * f * f;
+                    sprite(spinFrames[Math.floor(age * 26) % 4], cx - 6, Math.round(y));
+                } else if (age < .26) {
+                    const flat = ['..wwwwwwwwww..', 'wwwwwwwwwwwwww', 'wwwwwwwwwwwwww'];
+                    sprite(flat, cx - 7, floor - 9);
+                    for (const [dx, dy] of [[-10, -1], [10, -1], [-7, 1], [7, 1]]) {
+                        rect(cx + dx, floor - 8 + dy, 2, 2, '#cfc3d8');
+                    }
+                } else if (!reduced) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, 1 - (age - .26) / .3);
+                    const flat = ['..wwwwwwwwww..', 'wwwwwwwwwwwwww', 'wwwwwwwwwwwwww'];
+                    sprite(flat, cx - 7, floor - 9);
+                    for (let s = 0; s < 3; s++) {
+                        const ang = age * 9 + s * 2.1;
+                        const sx = cx + Math.round(Math.cos(ang) * 9);
+                        const sy = floor - 14 + Math.round(Math.sin(ang) * 4);
+                        rect(sx, sy - 1, 1, 3, s % 2 ? magenta : cyan);
+                        rect(sx - 1, sy, 3, 1, s % 2 ? magenta : cyan);
+                    }
+                    ctx.restore();
+                } else {
+                    const flat = ['..wwwwwwwwww..', 'wwwwwwwwwwwwww', 'wwwwwwwwwwwwww'];
+                    sprite(flat, cx - 7, floor - 9);
+                }
+            } else if (time - effect.at < .20) {
                 rect(cx - 9, NET - 4, 2, 2, cyan);
                 rect(cx + 8, NET - 5, 2, 2, white);
             }
