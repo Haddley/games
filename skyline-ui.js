@@ -6,20 +6,12 @@ document.body.innerHTML = `
             <div id="sound-togs"></div>
         </header>
         <p id="notice" role="status"></p>
-        <section id="menu" class="panel">
+        <section id="menu">
             <div class="identity">
                 <h1 id="game-title"></h1>
                 <p class="hint" id="intro"></p>
             </div>
-            <div id="choices" class="row">
-                <button id="solo" class="primary" type="button">Play solo</button>
-                <button id="host" type="button">Host on TV</button>
-            </div>
-            <form id="join" class="row">
-                <label>Pilot name<input id="pilot" maxlength="16" autocomplete="nickname" data-save-name></label>
-                <label>Room code<input id="code" maxlength="4" autocapitalize="characters" autocomplete="off"></label>
-                <button type="submit">Join as controller</button>
-            </form>
+            <div id="home-cards"></div>
         </section>
         <section id="lobby" class="panel" hidden>
             <h2 id="join-title"></h2>

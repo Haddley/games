@@ -59,7 +59,6 @@ let sfxGain;
         ? 'Clear one city and land every pilot safely. Larger crews face taller buildings and a quicker descent. Once the city is clear, the whole crew starts its landing approach.'
         : 'Your plane drops lower on every pass. Clear the skyline before you run out of room to land.');
     if (team) {
-        note('solo', 'Practice with bots');
         $('team-setup-hint').hidden = false;
     }
 
@@ -134,37 +133,39 @@ let sfxGain;
         const before = previous.phase;
         snapshot = state;
         phoneLink = true;   // receiving any view means the link is live again
-        const tv = tvSim || room.mode === 'tv';
+        const hostplay = room.mode === 'host';
+        const tv = tvSim || room.mode === 'tv' || room.mode === 'viewer';
         const remote = room.mode === 'phone';
-        const self = state.rows?.find(p => p.id === (remote ? state.self : 'solo'));
+        const self = state.rows?.find(p => p.id === (hostplay ? room.selfId : remote ? state.self : 'solo'));
         if (self && before === 'playing' && previous.stage === state.stage && navigator.maxTouchPoints > 0 && !document.hidden) {
             const old = previous.rows.find(p => p.id === self.id);
             if (old && self.remaining < old.remaining) navigator.vibrate?.([40, 35, 50]);
             else if (old && !old.busy && self.busy) navigator.vibrate?.(20);
         }
-        const captain = !remote || state.self === state.captain;
+        const captain = remote ? state.self === state.captain : room.mode !== 'viewer';
         const playing = state.phase === 'playing';
         const over = state.phase === 'results';
         const setup = state.phase === 'lobby';
         const flying = playing && self?.status === 'flying' && !state.paused;
         document.body.classList.toggle('tv', tv);
-        document.body.classList.toggle('controller', remote);
+        document.body.classList.toggle('controller', remote || hostplay);
         $('menu').hidden = state.phase !== 'menu';
-        $('lobby').hidden = !tv || !setup;
+        $('lobby').hidden = !(tv || hostplay) || !setup;
         $('brief').hidden = !setup || tv;
         $('setup').hidden = !captain;
         $('run').hidden = !playing;
-        $('screen-wrap').hidden = !solo && !(remote && self) && !(tv && team);
+        $('screen-wrap').hidden = !solo && !((remote || hostplay) && self) && !(tv && team);
         $('boards').hidden = !tv || team;
         $('sound').hidden = remote;
         $('bomb').hidden = !flying;
         $('bomb').toggleAttribute('data-busy', Boolean(self?.busy));
-        $('controller-name').hidden = !remote || !self;
+        $('controller-name').hidden = !(remote || hostplay) || !self;
         $('result').hidden = !over;
         $('standings').hidden = solo && !playerSim && !team;
         if (!flying) release();
 
         if (setup) {
+            $('join-info').hidden = room.mode === 'viewer';
             const roster = state.roster || [];
             const names = roster.map(p => (p.slot + 1) + 'P ' + p.name).join('  ·  ');
             const lead = roster.find(p => p.id === state.captain);
@@ -259,16 +260,18 @@ let sfxGain;
         if (phase === 'results' && !team) rows.sort((a, b) =>
             Number(b.status === 'landed') - Number(a.status === 'landed')
             || Number(a.status === 'forfeit') - Number(b.status === 'forfeit') || b.score - a.score || a.time - b.time);
-        const paused = team && room.mode === 'tv' && phase === 'playing'
+        const paused = team && (room.mode === 'tv' || room.mode === 'host') && phase === 'playing'
             && entries.some(p => active(p) && !roster.some(seat => seat.id === p.id));
         // Phones run the same deterministic simulation, so in-round traffic is only
         // what changed: each bomb launch rides this snapshot in `bombs`, and every
         // hit/land/crash already triggers one of these publishes. No 50 ms
         // positional stream — the phone knows where its plane is going to be.
+        // Spectator TVs mirror the sims the same way.
         const state = { phase, roster, rows, paused, captain: room.captain(), stage: round?.stage, settings: round, best,
-            bombs: entries.flatMap(p => p.game.bomb ? [{ id: p.id, x: p.game.bomb.x, y: p.game.bomb.y }] : []) };
+            bombs: entries.flatMap(p => p.game.bomb ? [{ id: p.id, x: p.game.bomb.x, y: p.game.bomb.y }] : []),
+            sims: entries.map(p => ({ id: p.id, slot: p.slot, name: p.name, forfeit: p.forfeit, game: p.game })) };
         show(state);
-        if (room.mode === 'tv') room.publish(state);
+        if (room.mode === 'tv' || room.mode === 'host') room.publish(state);
     }
 
     function bindRoster() {
@@ -282,7 +285,16 @@ let sfxGain;
 
     const room = RetroRooms.connect(team ? 'skyline-team-' : 'citybomber-v2-', {
         accepting: () => phase !== 'playing', notice: message => note('notice', message),
-        onRoster: bindRoster, onInput: command, onView: show,
+        onRoster: bindRoster, onInput: command,
+        onView(state) {
+            show(state);
+            // A spectator TV mirrors every pilot's deterministic world and steps it
+            // locally between publishes, exactly like the phones do.
+            if (room.mode === 'viewer') {
+                phase = state.phase;
+                if (state.sims) entries = state.sims.map(sim => ({ ...sim, online: true }));
+            }
+        },
         onLink(up) { phoneLink = up; }
     });
 
@@ -341,11 +353,14 @@ let sfxGain;
         else if (solo) {
             unlockSound();
             command('solo', msg, true);
+        } else if (room.mode === 'host') {
+            // The host plays from its own device: its inputs are applied locally.
+            command(room.selfId, msg, true);
         }
     }
 
     function drop() {
-        const self = snapshot.rows?.find(p => p.id === (solo ? 'solo' : snapshot.self));
+        const self = snapshot.rows?.find(p => p.id === (solo ? 'solo' : room.mode === 'host' ? room.selfId : snapshot.self));
         if (snapshot.phase === 'playing' && self?.status === 'flying') send({ type: 'drop' });
     }
 
@@ -355,29 +370,114 @@ let sfxGain;
         $('bomb').removeAttribute('data-held');
     }
 
-    $('solo').onclick = () => {
-        if (solo || room.mode) return;
-        solo = true;
-        unlockSound();
-        phase = 'lobby';
-        publish();
+    // ── the standardised home screen (the same four cards as bouncingbabies) ──
+    const ui = { name: savedName().slice(0, 16), code: (params.get('room') || '').slice(0, 4).toUpperCase(), vcode: '' };
+    const fromQR = /^[A-Z]{4}$/.test(ui.code);
+    window.sl = ui;
+
+    function escAttr(value) {
+        return String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    }
+
+    function codeField(o) {
+        if (typeof roomCodeInputHTML === 'function') return roomCodeInputHTML(o);
+        return `<input id="${o.id}" type="text" maxlength="4" placeholder="4-letter code" data-room-code="${o.role}"` +
+            ` value="${escAttr(o.value)}" autocapitalize="characters" autocomplete="off" spellcheck="false"` +
+            ` style="text-transform:uppercase; letter-spacing:.3em"` +
+            ` oninput="${o.setter}=this.value=this.value.toUpperCase()"` +
+            (o.onEnter ? ` onkeydown="if(event.key==='Enter'){${o.onEnter}}"` : '') + `>`;
+    }
+
+    function joinRoom() {
+        const name = ui.name.trim();
+        if (!name || !/^[A-Z]{4}$/.test(ui.code)) {
+            note('notice', 'Enter your name and the room code.');
+            return;
+        }
+        if (!solo && !room.mode) room.join(ui.code, name);
+    }
+
+    window.slJoin = joinRoom;
+    window.slWatch = () => {
+        if (!/^[A-Z]{4}$/.test(ui.vcode)) {
+            note('notice', 'Enter a room code.');
+            return;
+        }
+        if (!solo) { unlockSound(); room.join(ui.vcode, ui.name || 'TV', 'viewer'); }
     };
-    $('host').onclick = () => { if (!solo) { unlockSound(); room.host(); } };
+
+    function renderMenu() {
+        const tvCard = `
+        <div class="card">
+            <div class="slbl">TV / Big Screen</div>
+            <button type="button" id="host-tv" class="primary">📺 Host the party on this TV</button>
+            <p class="hint" style="text-align:center; margin:0">Shows a big QR code to join — the first player’s phone gets the start button</p>
+            <hr>
+            <label>…or show the scoreboard for an existing room
+                ${codeField({ role: 'viewer', id: 'menu-vcode', value: ui.vcode, setter: 'sl.vcode', onEnter: 'slWatch()' })}
+            </label>
+            <button type="button" id="watch-tv">📺 Open TV screen</button>
+        </div>`;
+        const youCard = `
+        <div class="card">
+            <div class="slbl">Who are you?</div>
+            <label>Pilot name
+                <input id="pilot" type="text" maxlength="16" placeholder="Enter name" data-save-name value="${escAttr(ui.name)}"
+                    autocomplete="nickname" style="text-transform:none" oninput="sl.name=this.value">
+            </label>
+        </div>`;
+        const joinCard = `
+        <div class="card">
+            <div class="slbl">Join a game</div>
+            <label>Room code
+                ${codeField({ role: 'player', id: 'menu-code', value: ui.code, setter: 'sl.code', onEnter: 'slJoin()' })}
+            </label>
+            <button type="button" id="join-btn">📱 Join with your phone</button>
+        </div>`;
+        const hostCard = `
+        <div class="card">
+            <div class="slbl">Start a game</div>
+            <button type="button" id="host-play-btn" class="primary">🗣️ Host &amp; play on this phone</button>
+            <p class="hint">No TV handy? This phone hosts the game and joins in as a player.</p>
+            <hr>
+            <button type="button" id="solo-btn">${team ? '🎮 Practice with bots' : '🎮 Play solo on this device'}</button>
+            <p class="hint">${team ? 'One shared city, three bot pilots, on this screen — no network at all.'
+                : 'One pilot, one skyline, on this screen — no network at all.'}</p>
+        </div>`;
+        $('home-cards').innerHTML =
+            (typeof roleSwitchHTML === 'function' ? roleSwitchHTML({ hidden: fromQR }) : '') +
+            (typeof homeCardsHTML === 'function'
+                ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: fromQR })
+                : tvCard + youCard + joinCard + hostCard);
+        $('host-tv').onclick = () => { if (!solo && !room.mode) { unlockSound(); room.host(); } };
+        $('watch-tv').onclick = window.slWatch;
+        $('join-btn').onclick = joinRoom;
+        $('host-play-btn').onclick = () => {
+            if (solo || room.mode) return;
+            if (!ui.name.trim()) { note('notice', 'Enter your name.'); return; }
+            unlockSound();
+            room.hostAndPlay(ui.name);
+        };
+        $('solo-btn').onclick = () => {
+            if (solo || room.mode) return;
+            solo = true;
+            unlockSound();
+            phase = 'lobby';
+            publish();
+        };
+        if (fromQR) $('pilot').focus();
+        note('notice', '');
+    }
+    renderMenu();
+    window.addEventListener('dsh-role', () => { if (!room.mode && !solo) renderMenu(); });
+
     $('qr-library').addEventListener('load', () => { if (room.mode === 'tv') room.qr($('qr')); });
-    $('join').onsubmit = event => {
-        event.preventDefault();
-        if (!solo) room.join($('code').value, $('pilot').value);
-    };
     $('setup').onsubmit = event => {
         event.preventDefault();
         send({ type: 'start', difficulty: Number($('difficulty').value), fast: $('speed').value === 'fast' });
     };
     $('next').onclick = () => send({ type: 'continue' });
     $('settings').onclick = () => send({ type: 'settings' });
-    $('pilot').value = savedName().slice(0, 16);
-    $('code').value = (new URLSearchParams(location.search).get('room') || '').slice(0, 4).toUpperCase();
-    $('choices').hidden = /^[A-Z]{4}$/.test($('code').value);
-    $('code').oninput = () => { if (!$('code').value) $('choices').hidden = false; };
     $('sound').onclick = () => {
         soundOn = !soundOn;
         if (sfxGain) sfxGain.gain.value = soundOn ? .46 : 0;
@@ -493,13 +593,13 @@ let sfxGain;
     function frame(now) {
         const dt = Math.min(.04, (now - (lastFrame || now)) / 1000);
         lastFrame = now;
-        if (phase === 'playing' && entries.length) {
-            const seats = room.roster();
+        if ((phase === 'playing' || room.mode === 'viewer') && entries.length) {
+            const seats = room.mode === 'viewer' ? [] : room.roster();
             const sounds = new Set();
             let changed = false;
             for (const pilot of entries) {
                 const seat = seats.find(p => p.id === pilot.id);
-                pilot.online = pilot.bot || solo || Boolean(seat?.online);
+                pilot.online = pilot.bot || solo || room.mode === 'viewer' || Boolean(seat?.online);
                 if (!active(pilot)) continue;
                 if (pilot.online && !snapshot.paused) {
                     if (pilot.bot && pilot.game.buildings.some(b => b.floors && (pilot.game.precisionBombs
@@ -522,16 +622,16 @@ let sfxGain;
             }
             if (team && !snapshot.paused) CityBomber.stepTeam(entries.map(p => p.game), dt).forEach(event => sounds.add(event));
             sounds.forEach(sound);
-            if (!entries.some(active) || (team && entries.some(p => p.forfeit || p.game.phase === 'crash'))) {
+            if (room.mode !== 'viewer' && (!entries.some(active) || (team && entries.some(p => p.forfeit || p.game.phase === 'crash')))) {
                 phase = 'results';
                 room.prune();
                 changed = true;
                 if (tvSim) setTimeout(() => start(round, true), 4500);
             }
-            if (changed || sounds.size) publish();
+            if (room.mode !== 'viewer' && (changed || sounds.size)) publish();
             if (team) {
                 draw(localCtx, sharedView(entries));
-            } else if (solo) draw(localCtx, entries[0].game);
+            } else if (solo || room.mode === 'host') draw(localCtx, (entries.find(p => p.id === room.selfId) || entries[0]).game);
             else {
                 renderBoards(entries, pilot => active(pilot) && !pilot.online ? 'Reconnecting…' : label(stateFor(pilot)), draw);
             }

@@ -86,8 +86,11 @@ const CityBomber = (() => {
             game.y += game.descent;
             game.passes++;
         }
+        // Once the last obstacle is down, any flight — solo or team — starts
+        // its landing approach straight away instead of waiting to descend to
+        // the runway one pass at a time.
         const runwayClear = game.buildings.every(b => !b.floors);
-        if (game.team && runwayClear) game.y += LANDING_SPEED * dt;
+        if (runwayClear) game.y += LANDING_SPEED * dt;
         const collision = game.buildings.some(b => b.floors && Math.abs(game.x - b.x) < b.width / 2 + 7
             && game.y + 4 >= GROUND - b.floors * FLOOR);
         if (collision || (game.y + 4 >= GROUND && !runwayClear)) {

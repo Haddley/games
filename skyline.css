@@ -25,6 +25,14 @@ button, select, input {
 button:disabled { opacity: .65; cursor: default; }
 .primary { background: var(--accent); color: #231527; border-color: transparent; font-weight: 900; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .65rem; padding: clamp(1rem, 3vw, 2rem); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: .65rem; padding: clamp(1rem, 3vw, 2rem); display: grid; gap: .85rem; }
+#home-cards { display: grid; gap: .85rem; }
+#home-cards .slbl { font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+#home-cards .tag { font-size: .72rem; font-weight: 800; color: var(--accent); }
+#home-cards hr { border: 0; border-top: 1px solid var(--line); margin: .9rem 0 .55rem; width: 100%; }
+#home-cards label { width: 100%; }
+#home-cards input { width: 100%; }
+.tv #menu { max-width: 46rem; margin-inline: auto; }
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(2.1rem, 8vw, 5rem); line-height: .93; letter-spacing: -.075em; text-transform: uppercase; }
 h2 { font-size: clamp(1.35rem, 3.7vw, 2.3rem); }

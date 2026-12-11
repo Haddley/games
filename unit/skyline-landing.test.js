@@ -150,7 +150,7 @@ test('a four-pilot bomb falls more slowly and an off-center hit loses damage', (
     assert.equal(target.floors, before - 1);
 });
 
-test('the team starts its landing approach after the last obstacle is destroyed', () => {
+test('any flight starts its landing approach after the last obstacle is destroyed', () => {
     const team = CityBomber.create({ team: true });
     const competitive = CityBomber.create();
     for (const game of [team, competitive]) {
@@ -161,7 +161,7 @@ test('the team starts its landing approach after the last obstacle is destroyed'
         for (let frame = 0; frame < 240; frame++) CityBomber.step(game, tick);
     }
     assert.equal(team.phase, 'landed');
-    assert.equal(competitive.phase, 'flying');
+    assert.equal(competitive.phase, 'landed');
 });
 
 test('a bomb can be dropped again as soon as the last one hits, while its blast is still visible', () => {

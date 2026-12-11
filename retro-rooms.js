@@ -5,6 +5,7 @@ const RetroRooms = (() => {
 
     function connect(prefix, options) {
         const seats = new Map();
+        const viewerConns = new Set();
         const identity = clientId() || Math.random().toString(36).slice(2);
         let mode = '';
         let room = '';
@@ -13,7 +14,8 @@ const RetroRooms = (() => {
         let joinAttempt = 0;
         let order = 0;
         let name = savedName().slice(0, 16);
-        const online = seat => Boolean(seat.conn?.open);
+        let latest = { phase: 'menu' };
+        const online = seat => seat.local || Boolean(seat.conn?.open);
 
         const roster = () => [...seats.values()].sort((a, b) => a.slot - b.slot).map(seat => ({
             id: seat.id, name: seat.name, slot: seat.slot, online: online(seat), awaySince: seat.awaySince
@@ -26,22 +28,38 @@ const RetroRooms = (() => {
         }
 
         function publish(view, frameFor) {
+            latest = view;
             for (const seat of seats.values()) {
-                if (online(seat)) seat.conn.send({ type: 'view', view: { ...view, self: seat.id }, frame: frameFor?.(seat.id) ?? null });
+                if (online(seat) && seat.conn) seat.conn.send({ type: 'view', view: { ...view, self: seat.id }, frame: frameFor?.(seat.id) ?? null });
+            }
+            for (const conn of viewerConns) {
+                if (conn.open) conn.send({ type: 'view', view: { ...view, self: null } });
             }
         }
 
         function sendFrame(id, frame) {
             const seat = seats.get(id);
-            if (seat && online(seat) && !seat.conn.bufferSize) seat.conn.send({ type: 'frame', frame });
+            if (seat && online(seat) && seat.conn && !seat.conn.bufferSize) seat.conn.send({ type: 'frame', frame });
         }
 
         function bind(conn) {
             let seat;
+            let viewer = false;
             conn.on('data', msg => {
                 if (!msg || typeof msg.type !== 'string') return;
                 if (seat?.conn === conn) {
                     options.onInput(seat.id, msg, seat.id === captain());
+                    return;
+                }
+                if (viewer) return;
+                if (msg.type === 'join_viewer') {
+                    // A spectator TV displays every player's world but takes no seat,
+                    // never counts toward the four-player limit, and may join or leave
+                    // at any moment — even mid-round.
+                    viewer = true;
+                    viewerConns.add(conn);
+                    conn.send({ type: 'view', view: { ...latest, self: null } });
+                    conn.on('close', () => viewerConns.delete(conn));
                     return;
                 }
                 if (msg.type !== 'join' || typeof msg.id !== 'string' || !/^[a-z0-9]{3,24}$/i.test(msg.id)) return;
@@ -70,7 +88,13 @@ const RetroRooms = (() => {
             });
         }
 
-        function host() {
+        // Open the room on this device. `play` chooses the host's role:
+        //   false — the TV shape: this screen renders every board, holds no seat,
+        //           and the first connected phone is the captain.
+        //   true  — host & play: this device ALSO takes seat 0 as a player, its
+        //           inputs are applied locally by the game, and any TV shows the
+        //           worlds by watching the room (viewer).
+        function open(play) {
             if (mode) return;
             if (typeof Peer !== 'function') {
                 options.notice('TV rooms are unavailable. You can still play solo.');
@@ -78,12 +102,13 @@ const RetroRooms = (() => {
             }
             mode = 'opening';
             room = makeRoomCode();
-            options.notice('Opening TV room…');
+            if (play) { saveName(name); saveRole('phone'); } else saveRole('tv');
+            options.notice('Opening room…');
             tvPeer = hostPeer(prefix + room, {
                 onOpen() {
                     if (mode !== 'opening') return;
-                    mode = 'tv';
-                    saveRole('tv');
+                    mode = play ? 'host' : 'tv';
+                    if (play) seats.set(identity, { id: identity, name, slot: 0, order: ++order, conn: null, awaySince: null, local: true });
                     options.notice('');
                     options.onRoster();
                 },
@@ -92,10 +117,22 @@ const RetroRooms = (() => {
                     if (mode === 'opening') {
                         tvPeer.destroy();
                         mode = '';
-                        options.notice('Could not open the TV room. Try again.');
+                        options.notice('Could not open the room. Try again.');
                     } else options.notice('The room broker disconnected.');
                 }
             });
+        }
+
+        function host() {
+            if (mode) return;
+            name = savedName().slice(0, 16);
+            open(false);
+        }
+
+        function hostAndPlay(pilotName) {
+            if (mode) return;
+            name = trimName(pilotName);
+            open(true);
         }
 
         function reset(message) {
@@ -106,7 +143,7 @@ const RetroRooms = (() => {
             options.notice(message);
         }
 
-        function join(code, pilotName) {
+        function join(code, pilotName, role = 'player') {
             if (mode) return;
             room = code.trim().toUpperCase();
             if (typeof Peer !== 'function' || !/^[A-Z]{4}$/.test(room)) {
@@ -114,10 +151,14 @@ const RetroRooms = (() => {
                 return;
             }
             name = trimName(pilotName);
-            saveName(name);
-            saveRole('player');
-            mode = 'phone';
-            options.notice('Joining room ' + room + '…');
+            if (role === 'viewer') {
+                mode = 'viewer';
+            } else {
+                saveName(name);
+                saveRole('player');
+                mode = 'phone';
+            }
+            options.notice(role === 'viewer' ? 'Watching room ' + room + '…' : 'Joining room ' + room + '…');
             dial(++joinAttempt, false);
         }
 
@@ -135,7 +176,7 @@ const RetroRooms = (() => {
                     let opened = false;
                     conn.on('open', () => {
                         opened = true;
-                        conn.send({ type: 'join', id: identity, name });
+                        conn.send({ type: mode === 'viewer' ? 'join_viewer' : 'join', id: identity, name });
                     });
                     conn.on('error', fail);
                     conn.on('close', () => {
@@ -180,7 +221,8 @@ const RetroRooms = (() => {
         return {
             get mode() { return mode; },
             get code() { return room; },
-            host, join, roster, captain, publish, sendFrame, prune, qr,
+            get selfId() { return mode === 'host' ? identity : null; },
+            host, hostAndPlay, join, roster, captain, publish, sendFrame, prune, qr,
             send(msg) { if (link?.open) link.send(msg); }
         };
     }

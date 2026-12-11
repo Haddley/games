@@ -26,7 +26,14 @@
         h1 { font-size: clamp(2.35rem, 8.8vw, 6rem); line-height: .95; letter-spacing: -.07em; text-transform: uppercase; color: var(--pink); }
         h2 { font-size: clamp(1.4rem, 4vw, 2.6rem); }
         .card { display: grid; gap: .85rem; background: var(--card); border: 1px solid var(--edge); padding: clamp(1rem, 4vw, 2.7rem); border-radius: .65rem; }
-        #menu { padding-block: clamp(1.3rem, 7vw, 4.3rem); }
+        #menu { padding-block: clamp(.8rem, 4vw, 2rem); }
+        .tv #menu { max-width: 46rem; margin-inline: auto; }
+        #home-cards { display: grid; gap: .85rem; margin-top: .6rem; }
+        #home-cards .slbl { font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+        #home-cards .tag { font-size: .72rem; font-weight: 800; color: var(--pink); }
+        #home-cards hr { border: 0; border-top: 1px solid var(--edge); margin: .9rem 0 .55rem; width: 100%; }
+        #home-cards label { width: 100%; }
+        #home-cards input { width: 100%; }
         .summary { max-width: 48ch; }
         .help { color: var(--muted); line-height: 1.5; }
         .actions { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
@@ -49,24 +56,24 @@
             border: 2px solid var(--edge); border-radius: .42rem; display: block; margin: 0 auto;
             width: min(100%, 76dvh * 320 / 200); height: auto; image-rendering: pixelated; background: #000;
         }
-        #pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.35rem, 2vw, 1rem); }
-        .position {
+        #pad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.35rem, 2vw, 1rem); }
+        .move {
             display: grid; place-content: center; gap: .25rem; padding-inline: .15rem; min-height: 3.9rem;
             background: var(--card); touch-action: manipulation; user-select: none;
         }
-        .position span { font-size: 1.4em; line-height: 1; }
-        .position[aria-pressed="true"] { border-color: transparent; color: #21152d; background: var(--cyan); }
+        .move span { font-size: 1.4em; line-height: 1; }
+        .move:active { border-color: transparent; color: #21152d; background: var(--cyan); }
         #scoreline { color: var(--muted); font-variant-numeric: tabular-nums; }
         .tv main { width: 100%; max-width: none; }
         .tv #lobby { min-height: 76dvh; align-content: center; justify-content: center; font-size: clamp(1rem, 2.4vmin, 1.55rem); }
         .tv #scoreline { width: min(100%, 76dvh * 320 / 200); margin-inline: auto; }
         .controller #game { margin-top: clamp(1rem, 5vh, 3.4rem); }
-        .controller .position { min-height: clamp(6rem, 32dvh, 16rem); font-size: clamp(.85rem, 4vw, 1.65rem); }
-        .controller .position span { font-size: clamp(2.4rem, 10vw, 5rem); }
+        .controller .move { min-height: clamp(6rem, 32dvh, 16rem); font-size: clamp(.85rem, 4vw, 1.65rem); }
+        .controller .move span { font-size: clamp(2.4rem, 10vw, 5rem); }
         .controller #scoreline { font-size: clamp(.9rem, 4vw, 1.6rem); }
         @media (orientation: landscape) and (max-height: 34rem) {
             .controller #game { margin-top: .45rem; }
-            .controller .position { min-height: 42dvh; }
+            .controller .move { min-height: 42dvh; }
         }
     </style>
     <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -74,9 +81,9 @@
     <script defer src="common.js?v=20261210-4b00673"></script>
     <script defer src="p2p.js?v=20261210-4b00673"></script>
     <script defer src="audio.js?v=20261210-4b00673"></script>
-    <script defer src="retro-rooms.js?v=1"></script>
-    <script defer src="bouncingbabies-play.js?v=3"></script>
-    <script defer src="bouncingbabies.js?v=2"></script>
+    <script defer src="retro-rooms.js?v=3"></script>
+    <script defer src="bouncingbabies-play.js?v=6"></script>
+    <script defer src="bouncingbabies.js?v=12"></script>
 </head>
 <body>
     <main>
@@ -86,18 +93,10 @@
             <div id="sound-togs"></div>
         </header>
         <p id="notice" role="status"></p>
-        <section id="menu" class="card">
+        <section id="menu">
             <h1>Bouncing Babies</h1>
-            <p class="help summary">Move the firefighters’ net through three positions to bounce each baby to the waiting ambulance.</p>
-            <div id="choices" class="actions">
-                <button type="button" id="solo" class="primary">Play solo</button>
-                <button type="button" id="host">Host on TV</button>
-            </div>
-            <form id="join" class="actions">
-                <label>Player name<input id="pilot" maxlength="16" autocomplete="nickname" data-save-name style="text-transform:none"></label>
-                <label>Room code<input id="code" maxlength="4" autocapitalize="characters" autocomplete="off"></label>
-                <button type="submit">Join as controller</button>
-            </form>
+            <p class="help summary">Move the firefighters’ net left and right to bounce each baby into the waiting ambulance.</p>
+            <div id="home-cards"></div>
         </section>
         <section id="lobby" class="card" hidden>
             <h2>Join Bouncing Babies</h2>
@@ -106,12 +105,12 @@
                 <div><p>Room code</p><strong id="room-code"></strong></div>
             </div>
             <p id="roster" class="help arcade-roster"></p>
-            <p id="lobby-hint" class="help">Scan to join. Up to four players can rescue together.</p>
+            <p id="lobby-hint" class="help">Scan to join. Up to four players can rescue together — extra TVs can watch by entering the code.</p>
         </section>
         <section id="remote-start" class="card" hidden>
             <h2>Ready to catch?</h2>
             <p id="brief-roster" class="help arcade-roster"></p>
-            <p id="start-hint" class="help">Watch your playfield on the TV. Tap Left, Middle, or Right to move your net.</p>
+            <p id="start-hint" class="help">Watch your playfield on the TV. Tap ← or → to move your net.</p>
             <div class="actions"><button type="button" id="start" class="primary">Start rescue</button></div>
         </section>
         <section id="game" hidden>
@@ -119,12 +118,11 @@
             <div id="boards" class="arcade-boards" hidden></div>
             <p id="controller-name" class="arcade-controller-name" hidden></p>
             <p id="scoreline"></p>
-            <div id="pad" role="group" aria-label="Net position">
-                <button class="position" data-lane="0" type="button" aria-pressed="true"><span>1</span>Left</button>
-                <button class="position" data-lane="1" type="button" aria-pressed="false"><span>2</span>Middle</button>
-                <button class="position" data-lane="2" type="button" aria-pressed="false"><span>3</span>Right</button>
+            <div id="pad" role="group" aria-label="Move net">
+                <button class="move" data-delta="-1" type="button"><span>←</span>Left</button>
+                <button class="move" data-delta="1" type="button"><span>→</span>Right</button>
             </div>
-            <p id="keys" class="help">Press 1, 2, 3, or the arrow keys to move the net.</p>
+            <p id="keys" class="help">Press ← → to move the net, or 1, 2, 3 to jump to a position.</p>
         </section>
         <section id="results" class="card" hidden>
             <h2>Rescue over</h2>

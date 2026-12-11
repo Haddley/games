@@ -3,7 +3,7 @@ const test = require('node:test');
 const game = require('../bouncingbabies-play.js');
 
 const frame = 1 / 60;
-const deadline = baby => baby.start + game.DURATIONS[baby.leg];
+const deadline = baby => baby.start + baby.legMs[baby.leg];
 
 test('three correctly placed catches rescue a baby at the ambulance, not at the third catch', () => {
     const state = game.create(1);
@@ -22,7 +22,7 @@ test('five misses end the rescue, and an invalid lane cannot move the net', () =
     const state = game.create(1);
     assert.equal(game.move(state, 3), false);
     game.move(state, 2);
-    for (let i = 0; i < 1800 && state.phase === 'playing'; i++) game.step(state, frame);
+    for (let i = 0; i < 2400 && state.phase === 'playing'; i++) game.step(state, frame);
     assert.equal(state.chances, 0);
     assert.equal(state.saved, 0);
     assert.equal(state.phase, 'over');
@@ -41,7 +41,7 @@ test('a delayed move catches the baby within the grace window and keeps the next
     game.move(state, 0);
     assert.ok(game.step(state, frame).includes('bounce'));
     assert.equal(baby.leg, 1);
-    assert.equal(deadline(baby), landing + game.DURATIONS[1]);
+    assert.equal(deadline(baby), landing + baby.legMs[1]);
     assert.deepEqual(game.pointFor(baby, state.time), game.POSITIONS[1]);
 });
 
@@ -59,7 +59,7 @@ test('the catch window expires without a move', () => {
 test('overlapping waves leave time to move between each scheduled catch', () => {
     const state = game.create(17);
     let overlap = false;
-    for (let i = 0; i < 30000 && state.wave < 9; i++) {
+    for (let i = 0; i < 50000 && state.wave < 9; i++) {
         const airborne = state.babies.filter(baby => baby.leg < 3).sort((a, b) => deadline(a) - deadline(b));
         const [first, second] = airborne;
         if (second) {
@@ -88,4 +88,50 @@ test('missed catches do not change the shared launch schedule', () => {
     }
     assert.equal(clean.chances, 5);
     assert.equal(missed.chances, 4);
+});
+
+test('every planned wave keeps catches in different lanes at least a gap apart', () => {
+    for (let wave = 1; wave <= 10; wave++) {
+        const state = game.create(23);
+        state.wave = wave;
+        state.quota = 11 + Math.min(12, wave);
+        game.planWave(state);
+        for (let i = 0; i < state.schedule.length; i++) {
+            for (let j = i + 1; j < state.schedule.length; j++) {
+                if (state.schedule[j] - state.schedule[i] > state.flight + state.gap) break;
+                for (let x = 0; x < 3; x++) {
+                    for (let y = 0; y < 3; y++) {
+                        if (x === y) continue;
+                        const apart = Math.abs(state.schedule[i] + state.catchOffsets[x] - state.schedule[j] - state.catchOffsets[y]);
+                        assert.ok(apart >= state.gap, 'wave ' + wave + ' launches ' + i + ',' + j + ' lanes ' + x + ',' + y + ' only ' + apart + ' apart');
+                    }
+                }
+            }
+        }
+    }
+});
+
+test('wave one flies a single slow baby at a time, and later waves grow denser and faster', () => {
+    const state = game.create(23);
+    let previous = null;
+    for (let wave = 1; wave <= 9; wave++) {
+        if (wave > 1) {
+            state.wave = wave;
+            state.quota = 11 + Math.min(12, wave);
+            game.planWave(state);
+        }
+        if (wave === 1) {
+            for (let i = 1; i < state.schedule.length; i++) {
+                assert.ok(state.schedule[i] - state.schedule[i - 1] >= state.flight, 'wave 1 keeps one baby airborne at a time');
+            }
+            assert.equal(state.pace, 1.06);
+        }
+        const duration = state.schedule[state.schedule.length - 1] - state.schedule[0] + state.flight;
+        const density = state.quota / duration;
+        if (previous) {
+            assert.ok(density > previous.density, 'wave ' + wave + ' is denser than wave ' + (wave - 1));
+            assert.ok(state.pace <= previous.pace, 'wave ' + wave + ' is not slower than wave ' + (wave - 1));
+        }
+        previous = { density, pace: state.pace };
+    }
 });
