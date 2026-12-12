@@ -81,6 +81,10 @@ let sfxGain;
     // Attract/demo modes, like the launcher's TV sim / Player sim buttons open
     // for the other games: bots play the game locally — no room, no network.
     const params = new URLSearchParams(location.search);
+    // The scoreboard link: ?tv=CODE (or ?scoreboard=CODE) opens straight onto
+    // the big screen - a code joins the room as a watching TV, no clicks.
+    const watchParam = params.get('tv') ?? params.get('scoreboard');
+    const watchCode = (watchParam || '').slice(0, 4).toUpperCase();
     const mode = params.get('mode');
     const tvSim = mode === 'tvsimulation';
     const playerSim = mode === 'playersimulation';
@@ -248,6 +252,11 @@ let sfxGain;
             phase = 'lobby';
             text('room-code', room.code);
             room.qr($('qr'));
+            const linkWrap = $('watch-link-wrap');
+            if (linkWrap) {
+                linkWrap.hidden = false;
+                $('watch-link').href = location.pathname + '?tv=' + room.code;
+            }
         }
         publish();
     }
@@ -549,6 +558,16 @@ let sfxGain;
         text('notice', '');
     }
     renderMenu();
+    // The scoreboard link opens in TV layout at once; with a valid code it
+    // also joins the room as a watching TV, so a second screen goes straight
+    // to the scoreboard.
+    if (watchParam !== null) {
+        document.body.classList.add('tv');
+        if (/^[A-Z]{4}$/.test(watchCode) && !solo && !room.mode) {
+            unlock();
+            room.join(watchCode, 'TV', 'viewer');
+        }
+    }
     // Tapping a role chip commits it — from then on the page behaves like a
     // normal open (the remembered role drives promotion and inert states).
     window.addEventListener('dsh-role', () => { if (!room.mode && !solo) { qrSilent = false; renderMenu(); } });
