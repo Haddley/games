@@ -26,12 +26,13 @@ screen into a shared scoreboard.
 | ⭕ Tic Tac Toe | [ticktacktoe.html](https://haddley.github.io/games/ticktacktoe.html) | 2–8 — knockout tournament on the TV, or head-to-head on two phones |
 | 🐇 Plump Trek | [plumptrek.html](https://haddley.github.io/games/plumptrek.html) | 2–12 — roll-and-move chaos; pick one of 30 trekkers, Gimmick cards, a Build rule, and a Finale that decides how you win |
 | ✊ Rock Paper Scissors | [rockpaperscissors.html](https://haddley.github.io/games/rockpaperscissors.html) | 2–12 — the captain picks: battle royale (everyone throws at once) or a knockout bracket (two at a time, first to two) |
+| ⚡ Buzzers | [buzzers.html](https://haddley.github.io/games/buzzers.html) | 2–12 — turn phones into large colored buzz controllers for a TV quiz room; first phone to buzz wins the round |
 | 🛩️ Sky Kid | [skykid.html](https://haddley.github.io/games/skykid.html) | 1–2 — take off, loop past enemy fire, bomb the target, and land to bank your bonus. Play solo or host on a TV with QR-joined phone controllers |
 | 🌇 Skyline Landing | [skyline-landing.html](https://haddley.github.io/games/skyline-landing.html) | 1–4 — clear the skyline before landing. Solo, or host from a phone or the TV with QR-joined controllers; extra TVs can watch the whole room. Based on [Megastyle's C64 game](https://megastyle.itch.io/citybomber-4k) |
 | 🛩️ Skyline Team | [skyline-team.html](https://haddley.github.io/games/skyline-team.html) | 1–4 — share one city and clear the runway together. Everyone must land safely to advance. Solo, phone- or TV-hosted rooms, and extra TVs can watch |
 
 Run the seeded Skyline Team balance checks with `node sim/skyline-team.js 200`. The optional second argument changes the seed offset. The three simulated skills differ in drop timing, missed opportunities, and whether they wait for a teammate's bomb.
-| 🚒 Bouncing Babies | [bouncingbabies.html](https://haddley.github.io/games/bouncingbabies.html) | 1–4 — move the net between three positions and bounce each baby into the ambulance. Solo, or host on a phone or the TV with QR-joined controllers; extra TVs can watch the whole room |
+| 🚑 Bouncing Babies | [bouncingbabies.html](https://haddley.github.io/games/bouncingbabies.html) | 1–4 — move the net between three positions and bounce each baby into the ambulance. Solo, or host on a phone or the TV with QR-joined controllers; extra TVs can watch the whole room |
 
 ## Connections
 

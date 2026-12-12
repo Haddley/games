@@ -16,7 +16,11 @@ const RetroRooms = (() => {
         let order = 0;
         let name = savedName().slice(0, 16);
         let latest = { phase: 'menu' };
-        const online = seat => seat.local || Boolean(seat.conn?.open);
+        // Presence follows common.js: an open connection is only a start — the
+        // seat must also have been heard from within PRESENCE_MS. A flat battery
+        // therefore stops counting, exactly like the self-contained games.
+        const online = seat => seat.local || Boolean(seat.conn?.open
+            && (!seat.seen || Date.now() - seat.seen < 13000));
 
         const roster = () => [...seats.values()].sort((a, b) => a.slot - b.slot).map(seat => ({
             id: seat.id, name: seat.name, slot: seat.slot, logo: seat.logo || '', online: online(seat), awaySince: seat.awaySince
@@ -30,6 +34,7 @@ const RetroRooms = (() => {
 
         function publish(view, frameFor) {
             latest = view;
+            // The game publishes its own test-facing globals (it knows its rows).
             for (const seat of seats.values()) {
                 if (online(seat) && seat.conn) seat.conn.send({ type: 'view', view: { ...view, self: seat.id }, frame: frameFor?.(seat.id) ?? null });
             }
@@ -48,7 +53,10 @@ const RetroRooms = (() => {
             let viewer = false;
             conn.on('data', msg => {
                 if (!msg || typeof msg.type !== 'string') return;
+
                 if (seat?.conn === conn) {
+                    seat.seen = Date.now();
+                    if (msg.type === 'hb') return;   // presence-only; not a game input
                     options.onInput(seat.id, msg, seat.id === captain());
                     return;
                 }
@@ -70,18 +78,36 @@ const RetroRooms = (() => {
                 }
                 if (msg.type !== 'join' || typeof msg.id !== 'string' || !/^[a-z0-9]{3,24}$/i.test(msg.id)) return;
                 prune();
-                const reserved = seats.get(msg.id);
-                if (reserved && online(reserved)) {
+                const sameDevice = seats.get(msg.id);
+                if (sameDevice && online(sameDevice)) {
                     conn.send({ type: 'rejected', reason: 'That pilot is already connected.' });
                     return;
                 }
+                const byName = sameDevice ? null
+                    : [...seats.values()].find(s => !s.local && s.name === trimName(msg.name));
+                if (byName) {
+                    // The common.js rule: a name ALWAYS reclaims its seat, in the
+                    // lobby and mid-game alike, so a reconnecting phone is the same
+                    // row, never a ghost. (Two people called Ben share a seat - the
+                    // documented family-party tradeoff.) An open, recently-heard
+                    // connection is taken over, never rejected.
+                    seats.delete(byName.id);
+                    byName.id = msg.id;
+                    byName.conn = conn;
+                    byName.awaySince = null;
+                    byName.seen = Date.now();
+                    seats.set(msg.id, byName);
+                    options.onRoster();
+                    return;
+                }
+                const reserved = sameDevice;
                 if (!reserved && (!options.accepting() || seats.size >= limit)) {
                     conn.send({ type: 'rejected', reason: options.accepting() ? `All ${limit} seats are taken.` : 'A round is in progress. Join after it ends.' });
                     return;
                 }
                 const slot = reserved?.slot ?? Array.from({ length: limit }, (_, i) => i)
                     .find(i => ![...seats.values()].some(player => player.slot === i));
-                seat = { id: msg.id, name: reserved?.name || trimName(msg.name), logo: reserved?.logo || (msg.logo || ''), slot, order: reserved?.order ?? ++order, conn, awaySince: null };
+                seat = { id: msg.id, name: reserved?.name || trimName(msg.name), logo: reserved?.logo || (msg.logo || ''), slot, order: reserved?.order ?? ++order, conn, awaySince: null, seen: Date.now() };
                 seats.set(seat.id, seat);
                 options.onRoster();
             });
@@ -108,6 +134,9 @@ const RetroRooms = (() => {
             }
             mode = 'opening';
             room = makeRoomCode();
+            // The test harness (and several games' joinURL patterns) read the room
+            // code from a global, exactly like the self-contained games' `roomCode`.
+            try { window.roomCode = room; } catch (_) {}
             if (play) { saveName(name); saveRole('phone'); } else saveRole('tv');
             options.notice('Opening room…');
             tvPeer = hostPeer(prefix + room, {
@@ -182,9 +211,16 @@ const RetroRooms = (() => {
                     }
                     link = conn;
                     let opened = false;
+                    try {
+                        window.hostConn = conn;
+                        window.send = (c, m) => c.send(m);
+                    } catch (_) {}
                     conn.on('open', () => {
                         opened = true;
                         conn.send({ type: mode === 'viewer' ? 'join_viewer' : 'join', id: identity, name, logo });
+                        if (mode !== 'viewer') {
+                            try { startHeartbeat(() => { if (link && link.open) link.send({ type: 'hb' }); }); } catch (_) {}
+                        }
                     });
                     conn.on('error', fail);
                     conn.on('close', () => {

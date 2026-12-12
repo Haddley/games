@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Buzzers</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%23111d38' width='100' height='100' rx='20'/><text x='50' y='68' font-size='52' text-anchor='middle'>⚡</text></svg>">
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <script src="common.js?v=20261210-4b00673"></script>
+    <script src="p2p.js?v=20261210-4b00673"></script>
+    <script src="retro-rooms.js?v=20261210-4b00673"></script>
+    <style>
+        :root { color-scheme: dark; --ink:#07101f; --panel:#17254a; --paper:#eef5ff; --muted:#91a4ca; --gold:#ffd45a; }
+        * { box-sizing:border-box; }
+        body { margin:0; min-height:100dvh; background:linear-gradient(145deg,#07101f,#17254a); color:var(--paper); font-family:system-ui,sans-serif; }
+        button,input { font:inherit; }
+        button { cursor:pointer; }
+        #app { min-height:100dvh; display:grid; place-items:center; padding:18px; }
+        .home,.phone { width:min(100%,520px); text-align:center; }
+        h1 { margin:0 0 6px; font-size:clamp(2rem,9vw,4rem); letter-spacing:.08em; }
+        .subtitle { color:var(--muted); margin:0 0 22px; }
+        .card { background:rgba(23,37,74,.92); border:2px solid rgba(145,164,202,.24); border-radius:22px; padding:22px; box-shadow:0 18px 44px rgba(0,0,0,.32); }
+        .actions { display:grid; gap:10px; }
+        .btn { border:0; border-radius:14px; min-height:52px; padding:12px 18px; background:#6d67ff; color:white; font-weight:900; }
+        .btn.secondary { background:#263861; }
+        .btn.wide { width:100%; }
+        .input { width:100%; min-height:52px; border:2px solid #405790; border-radius:12px; background:#09152b; color:white; padding:12px 14px; font-size:1rem; }
+        .row { display:flex; gap:8px; }
+        .row .input { flex:1; min-width:0; }
+        .notice { min-height:22px; color:#ffc9a8; margin-top:10px; }
+        .tv { width:100vw; height:100dvh; padding:3vmin 4vmin; display:flex; flex-direction:column; }
+        .tv-head { display:flex; justify-content:space-between; align-items:center; }
+        .tv-title { font-size:4vmin; font-weight:900; letter-spacing:.08em; }
+        .room-code { color:var(--gold); font-size:5vmin; font-weight:900; letter-spacing:.35em; }
+        .tv-main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(280px,1fr) 31vmin; gap:3vmin; align-items:center; }
+        .qr-card,.result-card { background:rgba(23,37,74,.94); border-radius:2vmin; text-align:center; }
+        .qr-card { padding:3vmin; }
+        #qr { width:min(42vmin,420px); margin:1vmin auto 0; background:white; border-radius:1.5vmin; overflow:hidden; }
+        #qr svg { width:100%; height:auto; display:block; }
+        .join-word { color:var(--muted); font-size:2.2vmin; }
+        .roster { display:flex; flex-wrap:wrap; justify-content:center; gap:1vmin; margin-top:2vmin; }
+        .seat { min-width:14vmin; border-radius:1.4vmin; padding:1vmin 1.4vmin; background:#263861; font-size:1.8vmin; font-weight:800; }
+        .seat[data-color="0"] { background:#e53935; } .seat[data-color="1"] { background:#1e88e5; }
+        .seat[data-color="2"] { background:#43a047; } .seat[data-color="3"] { background:#f9a825; color:#1b1400; }
+        .seat[data-color="4"] { background:#8e24aa; } .seat[data-color="5"] { background:#ef6c00; }
+        .seat[data-color="6"] { background:#00897b; } .seat[data-color="7"] { background:#3949ab; }
+        .seat[data-color="8"] { background:#d81b60; } .seat[data-color="9"] { background:#6d4c41; }
+        .seat[data-color="10"] { background:#546e7a; } .seat[data-color="11"] { background:#5e35b1; }
+        .result-card { height:min(70vmin,720px); display:grid; place-items:center; padding:3vmin; }
+        .result-card.open { border:3px solid #4768b3; }
+        .result-card.winner { border:3px solid var(--gold); box-shadow:0 0 5vmin rgba(255,212,90,.38); }
+        .winner-name { font-size:7vmin; font-weight:1000; line-height:1.05; }
+        .winner-color { width:10vmin; height:10vmin; border-radius:50%; margin:0 auto 2vmin; }
+        .winner-note { color:var(--muted); font-size:2.2vmin; }
+        .reset { margin-top:2vmin; min-height:7vmin; font-size:2vmin; }
+        .buzzer { width:min(72vw,300px); height:min(72vw,300px); border-radius:50%; border:0; color:white;
+            background:radial-gradient(circle at 38% 28%,#ff9e9e,#e53935 58%,#9c1717); box-shadow:0 18px 0 #681010,0 28px 55px rgba(229,57,53,.4);
+            font-size:clamp(2.2rem,13vw,4rem); font-weight:1000; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+        .buzzer:active { transform:translateY(12px); box-shadow:0 6px 0 #681010,0 12px 24px rgba(229,57,53,.35); }
+        .buzzer[data-color="1"] { background:radial-gradient(circle at 38% 28%,#90caf9,#1e88e5 58%,#0d47a1); box-shadow:0 18px 0 #0d3778,0 28px 55px rgba(30,136,229,.4); }
+        .buzzer[data-color="2"] { background:radial-gradient(circle at 38% 28%,#a5d6a7,#43a047 58%,#1b5e20); box-shadow:0 18px 0 #17491a,0 28px 55px rgba(67,160,71,.4); }
+        .buzzer[data-color="3"] { background:radial-gradient(circle at 38% 28%,#fff59d,#f9a825 58%,#ef6c00); color:#1b1400; box-shadow:0 18px 0 #9a4a00,0 28px 55px rgba(249,168,37,.4); }
+        .buzzer[data-color="4"] { background:radial-gradient(circle at 38% 28%,#ce93d8,#8e24aa 58%,#4a148c); box-shadow:0 18px 0 #3b106e,0 28px 55px rgba(142,36,170,.4); }
+        .buzzer[data-color="5"] { background:radial-gradient(circle at 38% 28%,#ffcc80,#ef6c00 58%,#e65100); box-shadow:0 18px 0 #9a3700,0 28px 55px rgba(239,108,0,.4); }
+        .buzzer[data-color="6"] { background:radial-gradient(circle at 38% 28%,#80cbc4,#00897b 58%,#004d40); box-shadow:0 18px 0 #00372f,0 28px 55px rgba(0,137,123,.4); }
+        .buzzer[data-color="7"] { background:radial-gradient(circle at 38% 28%,#9fa8da,#3949ab 58%,#1a237e); box-shadow:0 18px 0 #151d67,0 28px 55px rgba(57,73,171,.4); }
+        .buzzer[data-color="8"] { background:radial-gradient(circle at 38% 28%,#f48fb1,#d81b60 58%,#880e4f); box-shadow:0 18px 0 #650938,0 28px 55px rgba(216,27,96,.4); }
+        .buzzer[data-color="9"] { background:radial-gradient(circle at 38% 28%,#bcaaa4,#6d4c41 58%,#3e2723); box-shadow:0 18px 0 #2f1d19,0 28px 55px rgba(109,76,65,.4); }
+        .buzzer[data-color="10"] { background:radial-gradient(circle at 38% 28%,#b0bec5,#546e7a 58%,#263238); box-shadow:0 18px 0 #1c272b,0 28px 55px rgba(84,110,122,.4); }
+        .buzzer[data-color="11"] { background:radial-gradient(circle at 38% 28%,#b39ddb,#5e35b1 58%,#311b92); box-shadow:0 18px 0 #251566,0 28px 55px rgba(94,53,177,.4); }
+        .buzzer:disabled { filter:grayscale(.65); opacity:.65; transform:translateY(12px); box-shadow:0 6px 0 #333,0 12px 24px rgba(0,0,0,.25); }
+        .phone-status { margin-top:34px; min-height:64px; font-weight:900; }
+        .phone-status .small { color:var(--muted); display:block; margin-top:6px; font-weight:700; }
+        @media (max-width:700px) { .tv-main { grid-template-columns:1fr; } .tv { overflow:auto; } #qr { width:min(44vw,260px); } }
+    </style>
+</head>
+<body>
+    <main id="app"></main>
+    <script>
+        typeof mountScene === 'function' && mountScene('carnival');
+        const app = document.getElementById('app');
+        const MAX_PLAYERS = 12;
+        const state = { mode:'home', notice:'', self:null, winner:null, open:true, round:1, roster:[] };
+        const COLORS = ['#e53935','#1e88e5','#43a047','#f9a825','#8e24aa','#ef6c00','#00897b','#3949ab','#d81b60','#6d4c41','#546e7a','#5e35b1'];
+        let buzzes = [];
+
+        const room = RetroRooms.connect('BUZZ-', {
+            limit: MAX_PLAYERS,
+            accepting: () => state.open,
+            notice: message => { state.notice = message || ''; render(); },
+            onRoster: publish,
+            onInput: (id, msg) => {
+                if (msg?.type === 'buzz' && state.open && !buzzes.includes(id)) {
+                    buzzes = [id];
+                    state.open = false;
+                    publish();
+                    if (navigator.vibrate) navigator.vibrate([80,40,120]);
+                }
+            },
+            onView: view => {
+                state.self = view.self;
+                state.open = view.open;
+                state.round = view.round;
+                state.roster = view.roster || [];
+                state.winner = view.winner || null;
+                if (view.self) state.mode = 'phone';
+                else if (room.mode === 'tv') state.mode = 'tv';
+                render();
+            }
+        });
+
+        function publish() {
+            if (!room || typeof room.publish !== 'function') return;
+            const roster = room.roster();
+            state.roster = roster;
+            const winner = buzzes.length ? roster.find(p => p.id === buzzes[0]) || null : null;
+            state.winner = winner;
+            room.publish({ open: state.open, round: state.round, winner, roster });
+            render();
+        }
+
+        function escBuzz(value) {
+            return typeof esc === 'function' ? esc(value) : String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        function resetRound() {
+            buzzes = [];
+            state.open = true;
+            state.round += 1;
+            state.winner = null;
+            publish();
+        }
+
+        function buzz() {
+            if (state.open) room.send({ type:'buzz' });
+        }
+
+        function render() {
+            if (state.mode === 'tv') {
+                const winner = state.winner;
+                const roster = state.roster;
+                app.innerHTML = `<section class="tv">
+                    <header class="tv-head"><div class="tv-title">⚡ BUZZERS</div><div class="room-code">${room.code}</div></header>
+                    <div class="tv-main">
+                        <div class="qr-card">
+                            <div class="join-word">Scan to join · ROUND ${state.round}</div>
+                            <div id="qr"></div>
+                            <div class="roster">${roster.map(p => `<div class="seat" data-color="${p.slot}">${escBuzz(p.name)}</div>`).join('')}</div>
+                        </div>
+                        <div class="result-card ${winner ? 'winner' : 'open'}">
+                            ${winner ? `<div><div class="winner-color" style="background:${COLORS[winner.slot % COLORS.length]}"></div><div class="winner-name">${escBuzz(winner.name)}</div><div class="winner-note">FIRST BUZZ</div><button class="btn reset" onclick="resetRound()">NEXT ROUND</button></div>`
+                                : `<div><div style="font-size:9vmin">⚡</div><div class="winner-name">READY</div><div class="winner-note">${roster.length ? 'Waiting for a buzzer…' : 'Waiting for players…'}</div><button class="btn reset" onclick="resetRound()">RESET ROUND</button></div>`}
+                        </div>
+                    </div>
+                </section>`;
+                const qr = document.getElementById('qr');
+                if (qr) room.qr(qr);
+                return;
+            }
+
+            if (state.mode === 'phone') {
+                const me = state.roster.find(p => p.id === state.self);
+                const winner = state.winner;
+                const iWon = winner?.id === state.self;
+                const iAmLocked = !state.open && !iWon;
+                const color = me?.slot ?? 0;
+                app.innerHTML = `<section class="phone">
+                    <h1>⚡</h1>
+                    <div class="subtitle">${escBuzz(me?.name || 'Player')} · ROUND ${state.round}</div>
+                    <button class="buzzer" data-color="${color}" ${!state.open ? 'disabled' : ''} onclick="buzz()">BUZZ</button>
+                    <div class="phone-status">${iWon ? 'YOU ARE FIRST!' : iAmLocked ? 'A buzzer won the round' : 'Press when you know'}
+                        <span class="small">${winner ? escBuzz(winner.name) + ' buzzed first' : 'Waiting for the TV'}</span>
+                    </div>
+                </section>`;
+                return;
+            }
+
+            const name = typeof savedName === 'function' ? savedName() : '';
+            const code = new URL(location.href).searchParams.get('room') || '';
+            app.innerHTML = `<section class="home"><h1>⚡ BUZZERS</h1><p class="subtitle">Simple phone buzzers for the TV</p>
+                <div class="card">
+                    <div class="actions">
+                        <button class="btn wide" onclick="openTV()">Open buzzer board</button>
+                        <div style="height:4px"></div>
+                        <input class="input" id="join-name" data-save-name maxlength="16" value="${escBuzz(name)}" placeholder="Your name">
+                        <div class="row"><input class="input" id="join-code" maxlength="4" value="${escBuzz(code)}" placeholder="ROOM"><button class="btn" onclick="joinPhone()">Join</button></div>
+                    </div>
+                    <div class="notice">${escBuzz(state.notice)}</div>
+                </div>
+            </section>`;
+            if (typeof mountControls === 'function') mountControls();
+        }
+
+        function openTV() {
+            state.mode = 'tv';
+            state.open = true;
+            room.host();
+        }
+
+        function joinPhone() {
+            const name = document.getElementById('join-name').value.trim();
+            const code = document.getElementById('join-code').value.trim();
+            if (typeof saveName === 'function') saveName(name);
+            room.join(code, name || 'Player');
+            state.mode = 'phone';
+            render();
+        }
+
+        window.resetRound = resetRound;
+        window.buzz = buzz;
+        window.openTV = openTV;
+        window.joinPhone = joinPhone;
+
+        const bootCode = new URL(location.href).searchParams.get('room');
+        if (bootCode && /^[A-Z]{4}$/i.test(bootCode)) {
+            room.join(bootCode, typeof savedName === 'function' ? savedName() : 'Player');
+            state.mode = 'phone';
+        }
+        render();
+    </script>
+</body>
+</html>

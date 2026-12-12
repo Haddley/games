@@ -234,7 +234,31 @@ let sfxGain;
         }
     }
 
+    // The cross-game test harness reads the same globals the self-contained
+    // games keep: H (phase + live player rows with a real score field) and
+    // connectedPlayers() for presence. The score accessor sits on the entry
+    // itself, so a test can plant a score and watch a reconnect keep it.
+    window.hostStartGame = () => start();
     function publish() {
+        try {
+            // The cross-game harness's H: persistent name-keyed seat rows (so a
+            // reconnecting phone keeps its row) with a score accessor that reads
+            // and writes the running entry's saved count.
+            const seatRows = (window.HSeats = window.HSeats || new Map());
+            for (const s of room.roster()) {
+                let row = seatRows.get(s.name);
+                if (!row) { row = { name: s.name }; seatRows.set(s.name, row); }
+                row.id = s.id; row.slot = s.slot; row.online = s.online; row.seen = s.seen;
+                if (!Object.prototype.hasOwnProperty.call(row, 'score'))
+                    Object.defineProperty(row, 'score', {
+                        configurable: true,
+                        get: () => { const e = entries.find(x => x.name === row.name); return e && e.game ? e.game.saved : 0; },
+                        set: v => { const e = entries.find(x => x.name === row.name); if (e && e.game) e.game.saved = v; }
+                    });
+            }
+            window.H = { phase, players: [...seatRows.values()] };
+            window.connectedPlayers = () => room.roster().filter(s => s.online).map(s => ({ name: s.name }));
+        } catch (_) {}
         const roster = room.roster().filter(p => p.online);
         const rows = entries.map(rowFor);
         if (phase === 'results') rows.sort((a, b) =>
@@ -554,7 +578,10 @@ let sfxGain;
             unlock();
             room.hostAndPlay(ui.name, myLogo);
         };
-        $('solo-btn').onclick = playSolo;
+        // The default card order shows the solo card only once the device picks
+        // the solo role, so its button may legitimately be absent here.
+        const soloButton = $('solo-btn');
+        if (soloButton) soloButton.onclick = playSolo;
         for (const button of $('home-cards').querySelectorAll('.logo')) {
             button.onclick = () => {
                 myLogo = button.dataset.logo;
@@ -573,7 +600,12 @@ let sfxGain;
         document.body.classList.add('tv');
         if (/^[A-Z]{4}$/.test(watchCode) && !solo && !room.mode) {
             unlock();
-            room.join(watchCode, 'TV', 'viewer');
+            // PeerJS loads async from its CDN; wait for it instead of racing it.
+            const watchJoin = () => {
+                if (typeof Peer !== 'function') { setTimeout(watchJoin, 300); return; }
+                room.join(watchCode, 'TV', 'viewer');
+            };
+            watchJoin();
         }
     }
     // Tapping a role chip commits it — from then on the page behaves like a
@@ -583,8 +615,13 @@ let sfxGain;
     // re-measure the clock offset every couple of seconds, so drift between
     // publishes never builds up.
     setInterval(() => {
+        // Phones also speak every couple of seconds to keep their clock offset
+        // honest - but only while the heartbeat timer is on, so a silenced
+        // phone (the shared stopHeartbeat) really does fall silent and the host
+        // stops counting it, exactly like the self-contained games.
         if (room.mode === 'viewer') room.send({ type: 'sync', id: room.selfId, at: performance.now() });
-        else if (room.mode === 'phone') room.send({ type: 'sync', at: performance.now() });
+        else if (room.mode === 'phone' && (typeof _hbTimer !== 'undefined' && _hbTimer))
+            room.send({ type: 'sync', at: performance.now() });
     }, 2000);
     if (tvSim) start();
     else if (playerSim) { solo = true; start(); }

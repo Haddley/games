@@ -9,7 +9,7 @@ const GAMES = [
     'letterstorm', 'familytrivia', 'fibbers', 'doodleparty', 'oddsheep', 'herdmind',
     'categoryclash', 'bestguess', 'brokenpencil', 'moonlightvillage', 'goinggone',
     'bingo', 'liarsdice', 'cornerthemarket', 'ticktacktoe', 'rockpaperscissors', 'lastlaugh',
-    'buzzin', 'plumptrek', 'kingscorner', 'blackjack', 'gofish', 'idoubtit', 'lastcard',
+    'buzzin', 'buzzers', 'plumptrek', 'kingscorner', 'blackjack', 'gofish', 'idoubtit', 'lastcard',
     'bigmouth',
     'splitsville',
     'glossary',
