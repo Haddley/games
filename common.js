@@ -800,18 +800,22 @@ function hostInviteHTML(code, joinUrl) {
 // device has other modes and that the switch above is how to get to them. The switch is
 // never inert in any state — it is the only way back.
 const ROLE_KEYS = ['tv', 'phone', 'player'];
+// 'solo' is opt-in: a game passes it (roles + a solo card) only when it has a
+// real single-player mode. Party games that need other humans never show it.
 const ROLE_META = {
     tv:     { icon: '📺', label: 'Big screen', card: 'tv',   live: ['tv'] },
     phone:  { icon: '🗣️', label: 'Host here',  card: 'host', live: ['you', 'host'] },
-    player: { icon: '📱', label: 'Join games', card: 'join', live: ['you', 'join'] }
+    player: { icon: '📱', label: 'Join games', card: 'join', live: ['you', 'join'] },
+    solo:   { icon: '🎮', label: 'Play solo',  card: 'solo', live: ['you', 'solo'] }
 };
 const ROLE_ORDER = {
     '':       ['tv', 'you', 'join', 'host'],
     tv:       ['tv', 'you', 'join', 'host'],
     phone:    ['you', 'host', 'join', 'tv'],
-    player:   ['you', 'join', 'host', 'tv']
+    player:   ['you', 'join', 'host', 'tv'],
+    solo:     ['you', 'solo', 'join', 'host', 'tv']
 };
-function isRoleKey(r) { return ROLE_KEYS.indexOf(r) >= 0; }
+function isRoleKey(r) { return !!ROLE_META[r]; }
 function currentRole() { const r = savedRole(); return isRoleKey(r) ? r : ''; }
 function setRoleGlobal(r) {
     saveRole(r);
@@ -867,7 +871,12 @@ function roleSwitchHTML(opts) {
     // games" hovering over them looks like two different products. Overriding only the words
     // that clash keeps one implementation and one behaviour.
     const labels = o.labels || {};
-    const btns = ROLE_KEYS.map(k => {
+    // opts.roles adds the opt-in 'solo' choice (and can trim others); without it
+    // the switch keeps the three classic roles, unchanged.
+    const keys = Array.isArray(o.roles)
+        ? o.roles.filter(k => ROLE_META[k])
+        : ROLE_KEYS;
+    const btns = keys.map(k => {
         const m = ROLE_META[k];
         const text = labels[k] || m.label;
         return `<button type="button" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}"` +
@@ -888,8 +897,11 @@ function roleSwitchHTML(opts) {
 function homeCardsHTML(cards, opts) {
     const o = opts || {};
     const role = o.silent ? '' : currentRole();
-    const order = ROLE_ORDER[role] || ROLE_ORDER[''];
-    const meta = role ? ROLE_META[role] : null;
+    // A stored 'solo' role in a game without a solo card falls back to the
+    // default order, so nothing ends up greyed out for a missing card.
+    let meta = role ? ROLE_META[role] : null;
+    if (meta && !(cards && cards[meta.card])) meta = null;
+    const order = ROLE_ORDER[meta ? role : ''] || ROLE_ORDER[''];
     return order.map(k => {
         const html = (cards && cards[k]) || '';
         if (!html) return '';

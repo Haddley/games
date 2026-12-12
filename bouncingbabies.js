@@ -524,19 +524,27 @@ let sfxGain;
             <div class="slbl">Start a game</div>
             <button type="button" id="host-play-btn" class="primary">🗣️ Host &amp; play on this phone</button>
             <p class="help">No TV handy? This phone hosts the game and joins in as a player.</p>
-            <hr>
-            <button type="button" id="solo-btn">🎮 Play solo on this device</button>
-            <p class="help">One firefighter, one net, on this screen — no network at all.</p>
+        </div>`;
+        // The fourth THIS-DEVICE choice: solo needs no captain, no room, no
+        // network — the same one-net rescue, alone.
+        const soloCard = `
+        <div class="card">
+            <div class="slbl">This device</div>
+            <button type="button" id="solo-btn" class="primary">🎮 Play solo</button>
+            <p class="help">One firefighter, one net, on this screen — no network, no captain.</p>
         </div>`;
         // Ordering, promotion and the inert states come from common.js's homeCardsHTML,
         // exactly as in letterstorm/bigmouth; the role switch re-renders on 'dsh-role'.
         // On a ?room= link the page opens with "Join games" selected (display-only —
         // nothing is written until a chip is tapped), and the join card highlighted.
         $('home-cards').innerHTML =
-            (typeof roleSwitchHTML === 'function' ? roleSwitchHTML(qrSilent ? { current: 'player' } : {}) : '') +
+            (typeof roleSwitchHTML === 'function'
+                ? roleSwitchHTML(qrSilent ? { current: 'player', roles: ['tv', 'phone', 'player', 'solo'] }
+                    : { roles: ['tv', 'phone', 'player', 'solo'] })
+                : '') +
             (typeof homeCardsHTML === 'function'
-                ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard }, { silent: qrSilent })
-                : tvCard + youCard + joinCard + hostCard);
+                ? homeCardsHTML({ tv: tvCard, you: youCard, join: joinCard, host: hostCard, solo: soloCard }, { silent: qrSilent })
+                : tvCard + youCard + joinCard + hostCard + soloCard);
         $('host-tv').onclick = () => { if (!solo && !room.mode) { unlock(); room.host(); } };
         $('watch-tv').onclick = window.bbWatch;
         $('join-btn').onclick = joinRoom;
