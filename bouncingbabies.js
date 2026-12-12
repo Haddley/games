@@ -59,6 +59,7 @@ let sfxGain;
     let soloWave = 0;        // solo: this device's current wave
     let comment = null;      // host-side: the latest room commentary line
     let commentSeq = 0;
+    let spokenStage = -1;    // last intro caption stage spoken, so each is said once
     let previousFrame = 0;
     let hostClock = { t: 0, at: 0 };   // spectator-side estimate of the host's sim clock
     let syncs = [];                     // host-side: clock-sync pings awaiting their echo
@@ -342,6 +343,10 @@ let sfxGain;
         introGame = BouncingBabies.create(Math.floor(Math.random() * 2 ** 32));
         introGame.quota = 3;
         BouncingBabies.planWave(introGame);
+        spokenStage = -1;
+        // The spoken introduction: the title first, then one line per caption
+        // stage, through the same voice toggle as the commentary.
+        say('Bouncing Babies!');
         publish();
     }
 
@@ -858,6 +863,12 @@ let sfxGain;
             events.forEach(event => beep(event));
             draw(localCtx, introGame);
             const stage = introGame.saved > 0 ? 2 : (introGame.babies[0]?.leg >= 1 ? 1 : 0);
+            if (stage !== spokenStage) {
+                spokenStage = stage;
+                say(stage === 0 ? 'Move the net to catch the baby.'
+                    : stage === 1 ? 'Bounce it! One net, three bounces.'
+                    : 'Saved, into the ambulance! Tap skip to start.');
+            }
             if (stage === 0) {
                 fieldCaption('MOVE THE NET', WIDTH / 2, 28, cyan, 12);
                 fieldCaption('TO CATCH THE BABY', WIDTH / 2, 42, white, 9);
