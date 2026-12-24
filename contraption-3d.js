@@ -218,7 +218,10 @@ export function createCabin(container, { onControl, onPress = () => {}, onSessio
         skyKey = '';
     }
     if (Sky.weak(renderer.getContext())) goLite();
+    // ?sky=0 builds no scenery at all (dark windows), for a machine that freezes while building it
+    const noSky = new URLSearchParams(location.search).get('sky') === '0';
     function surround(dt, still) {
+        if (noSky) return;
         if (!lite) { slow = dt >= .09 ? slow + 1 : 0; if (slow >= 20) goLite(); }
         still ||= lite;
         if (!still) clockNow += dt;
