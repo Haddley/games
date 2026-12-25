@@ -420,7 +420,8 @@ float box(vec3 rd, vec3 lo, vec3 hi, out vec3 n) {
     float tin = max(max(a.x, a.y), a.z), tout = min(min(b.x, b.y), b.z);
     n = vec3(0);
     if (tin > tout || tin < 0.0) return 1e5;
-    n = tin == a.x ? vec3(-sign(rd.x), 0, 0) : tin == a.y ? vec3(0, -sign(rd.y), 0) : vec3(0, 0, -sign(rd.z));
+    // 0.0, not 0: on Windows sign() gives a whole number, and with three of those the compiler cannot choose a vec3
+    n = tin == a.x ? vec3(-sign(rd.x), 0.0, 0.0) : tin == a.y ? vec3(0.0, -sign(rd.y), 0.0) : vec3(0.0, 0.0, -sign(rd.z));
     return tin;
 }
 // flat ground with two tones of growth, lit; returns how far off it is
@@ -1377,7 +1378,7 @@ void main() {
     // the picture writing on the temple stones, drawn once
     function glyphSheet() {
         const c = document.createElement('canvas'); c.width = c.height = 512;
-        const g = c.getContext('2d');
+        const g = c.getContext('2d', { willReadFrequently: true });
         for (let col = 0; col < 8; col++) for (let row = 0; row < 8; row++) ContraptionEras.glyph(g, (col * 3 + row * 7 + (col * row) % 5) % 10, col * 64 + 32, row * 64 + 32, 2.3);
         g.fillStyle = 'rgba(90,50,20,.55)'; for (let col = 0; col < 8; col += 2) g.fillRect(col * 64 - 1, 0, 3, 512);
         return c;

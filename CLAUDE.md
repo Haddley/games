@@ -734,6 +734,13 @@ Each place is compiled as its own program (`ContraptionSky.fragment(scene)`; one
 to build), got ready ahead of time in journey order (`ContraptionEras.ahead`). A browser with no graphics chip gets
 still scenery.
 
+## VR on a Windows PC
+
+`xr-compat.js` (every page with a Three.js import map loads it) hides WebXR "layers" on Windows: with it,
+a Rift CV1 in Edge showed only "The page isn't responding". The Contraption also creates its context
+`xrCompatible` and keeps painted canvases in memory (`willReadFrequently`) so a graphics reset cannot blank
+it. On Windows the shader compiler is Direct3D's: `sign()` is an int, so never mix it with bare `0` in a vec.
+
 ## Giant's Pantry (WebXR)
 
 `giantspantryplan.md` has the design and netcode. Each critter phone owns its own movement and **judges its

@@ -175,3 +175,34 @@ test('the three simulations play themselves', async ({ page }) => {
     await expect.poll(() => page.evaluate(() => window.contraption.game?.seq ?? 0), { timeout: 60_000 }).toBeGreaterThan(1);
     expect(errors).toEqual([]);
 });
+
+test('the cabin comes back after the graphics are reset', async ({ page }) => {
+    const errors = []; watch(page, errors);
+    await page.setViewportSize(TV);
+    await page.addInitScript(() => {                       // note how each drawing surface is asked for
+        const real = HTMLCanvasElement.prototype.getContext;
+        window.asked = { gl: [], plain: 0 };
+        HTMLCanvasElement.prototype.getContext = function (kind, how) {
+            if (kind === 'webgl2') window.asked.gl.push(how);
+            if (kind === '2d' && !this.isConnected && this.width >= 128 && /contraption-3d/.test(new Error().stack) && !how?.willReadFrequently) window.asked.plain++;
+            return real.call(this, kind, how);
+        };
+    });
+    await page.goto('/contraption.html?seed=5');
+    await page.locator('#solo-btn').click();
+    await expect.poll(() => page.evaluate(() => window.contraption.cabin?.sky || ''), { timeout: 40_000 }).not.toBe('');
+    const asked = await page.evaluate(() => window.asked);
+    expect(asked.gl.some(a => a?.xrCompatible), 'graphics made ready for a headset from the start').toBe(true);
+    expect(asked.plain, 'no painted picture is left to the graphics chip').toBe(0);
+    await page.evaluate(async () => {
+        const lose = document.querySelector('#cabin canvas').getContext('webgl2').getExtension('WEBGL_lose_context');
+        lose.loseContext(); await new Promise(r => setTimeout(r, 500)); lose.restoreContext();
+    });
+    await expect.poll(() => page.evaluate(() => window.contraption.cabin.sky), { timeout: 40_000, message: 'the scenery is rebuilt' }).not.toBe('');
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: 'screenshots/contraption-after-reset.png' });
+    const state = await page.evaluate(() => ({ move: window.contraption.next(), seq: window.contraption.game.seq }));
+    await tap(page, state.move);
+    await expect.poll(() => page.evaluate(() => window.contraption.game.seq)).toBeGreaterThan(state.seq);
+    expect(errors.filter(e => !/context/i.test(e))).toEqual([]);
+});

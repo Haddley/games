@@ -7,11 +7,14 @@ const hex = name => new THREE.Color(C.HEX[name]).getHex();
 const mat = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: .55, metalness: .25, ...extra });
 const BRASS = 0xc89b3c, IRON = 0x3a3540, WOOD = 0x5a3a26;
 
+// Every painted picture is kept in ordinary memory: one held by the graphics chip is wiped if the
+// chip resets (seen on a Windows PC as VR started), and the walls and signs vanish.
+const KEEP = { willReadFrequently: true };
 function canvasPanel(w, h, pw, ph) {
     const canvas = document.createElement('canvas'); canvas.width = pw; canvas.height = ph;
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, transparent: true }));
-    return { mesh, g: canvas.getContext('2d'), w: pw, h: ph, refresh: () => { texture.needsUpdate = true; } };
+    return { mesh, g: canvas.getContext('2d', KEEP), w: pw, h: ph, refresh: () => { texture.needsUpdate = true; } };
 }
 function write(panel, lines, { bg = 'rgba(20,12,10,.9)', size = 40, color = '#fff1dc', align = 'center' } = {}) {
     const { g, w, h } = panel;
@@ -28,7 +31,7 @@ function write(panel, lines, { bg = 'rgba(20,12,10,.9)', size = 40, color = '#ff
 function label(text, w = .26, h = .045) { const p = canvasPanel(w, h, Math.round(w * 1600), Math.round(h * 1600)); write(p, [text], { size: 40, color: '#ffd36b' }); return p.mesh; }
 function patternTexture(color, pattern) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', KEEP);
     g.fillStyle = C.HEX[color]; g.fillRect(0, 0, 128, 128); g.fillStyle = '#fbf6ea';
     if (pattern === 'striped') for (let y = 8; y < 128; y += 32) g.fillRect(0, y, 128, 13);
     if (pattern === 'spotted') for (let y = 16; y < 128; y += 32) for (let x = 16; x < 128; x += 42) { g.beginPath(); g.arc(x + (y % 64 ? 20 : 0), y, 11, 0, 7); g.fill(); }
@@ -44,7 +47,7 @@ const ball = (r, material, x, y, z) => mesh(new THREE.SphereGeometry(r, 20, 14),
 // Kept darker and softer than the stations, so what has to be pressed still stands out.
 function painting(w, h, paint) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    paint(c.getContext('2d'), w, h);
+    paint(c.getContext('2d', KEEP), w, h);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
 }
@@ -123,7 +126,11 @@ function gear(r, teeth, color) {
 }
 
 export function createCabin(container, { onControl, onPress = () => {}, onSession = () => {}, onTick = () => {} }) {
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    // Made ready for a headset from the start. Otherwise entering VR asks the browser to move the graphics
+    // over then, which on some PCs resets them ("Context Lost") just as the headset wants a picture.
+    const surface = document.createElement('canvas');
+    const gl = surface.getContext('webgl2', { antialias: true, alpha: true, xrCompatible: !!navigator.xr, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer(gl ? { canvas: surface, context: gl, antialias: true } : { antialias: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     renderer.xr.enabled = true;
     renderer.xr.setReferenceSpaceType('local-floor');
@@ -245,11 +252,19 @@ export function createCabin(container, { onControl, onPress = () => {}, onSessio
         }
     }
 
+    // If the graphics are reset anyway, Three.js rebuilds its own side; the scenery is ours to redo,
+    // a program at a time and in the background (all at once would hang the page).
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+        painters.clear(); skyKey = ''; viewing = null; round.strip = 0;
+        lookName = ''; dashKey = ''; for (const p of Object.values(parts)) if (p?.painted) p.key = '';
+        scene.traverse(o => { for (const m of [o.material].flat()) if (m?.map) m.map.needsUpdate = true; });
+    });
+
     function redecorate() {
         const name = ContraptionEras.skyFor(state).name;
         if (name === lookName) return;
         lookName = name; look = ContraptionInterior.of(name);
-        for (const { map, paint } of sheets) { const c = map.image, g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, look); map.needsUpdate = true; }
+        for (const { map, paint } of sheets) { const c = map.image, g = c.getContext('2d', KEEP); g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, look); map.needsUpdate = true; }
         for (const m of trims) m.color.set(look.trim[0]);
         lamp.color.setHex(look.lamp); air.color.setHex(look.lamp).lerp(new THREE.Color(0xffffff), .5);
     }

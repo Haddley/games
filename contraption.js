@@ -244,7 +244,7 @@
         else room.send(id === 'depart' ? { type: 'go' } : { type: 'press', id });
     }
     async function loadCabin() {
-        cabinLoading ||= import('./contraption-3d.js?v=23').then(m => {
+        cabinLoading ||= import('./contraption-3d.js?v=24').then(m => {
             cabin = m.createCabin($('cabin'), { onControl, onTick: tick, onPress: () => note(420, .04, 'square', .08), onSession: on => { if (!on && !DEMO) { inside = false; lastKey = ''; show(); } } });
             return cabin;
         });
